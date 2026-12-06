@@ -242,13 +242,27 @@ No frontend framework, including Vue, React, or Angular, may be assumed by the b
 
 The WebSocket protocol must support these message categories:
 
-- **Request:** an operation name and its parameters, without requiring a request identifier at this stage.
-- **Response:** the operation's result or error, without mandating a corresponding request identifier.
-- **Notification:** an event identifier/type and associated event data, without requiring a preceding request.
+- **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
+- **Response:** the operation's result or error, without mandating a corresponding request identifier; its precise envelope remains to be defined.
+- **Notification:** an event identifier/type and associated event data, without requiring a preceding request; specific warning notifications follow `RTCA029`.
+
+**Approved frontend request envelope:**
+
+```json
+{
+  "type": "request",
+  "operation": "search",
+  "params": {
+    "folders": ["INBOX"]
+  }
+}
+```
+
+This example illustrates **only the envelope**, not a complete valid advanced-search request; `RTRM014` additionally requires effective search criteria. The `type` discriminates the message category, `operation` identifies the requested operation, and `params` is its JSON object of parameters.
 
 **Do not require `request_id` or another universal request identifier in the initial protocol solely to correlate requests and responses.** This does not prohibit identifiers if a concrete operation or the finalized transport protocol establishes a justified need.
 
-The exact JSON property names, message schemas, and mechanism for associating responses with outstanding independent queries and queued operations remain **undecided**. The previously approved query-supersession and side-effect-operation queuing behavior in `RTCA030`–`RTCA033` remains in force; do not infer a correlation mechanism from those concurrency rules.
+The precise **response envelope**, the remaining general notification schemas, and the mechanism for associating responses with outstanding independent queries and queued operations remain **undecided**. The previously approved query-supersession and side-effect-operation queuing behavior in `RTCA030`–`RTCA033` remains in force; do not infer a correlation mechanism from those concurrency rules.
 
 #### RTCA028 — Protocol version negotiation
 
