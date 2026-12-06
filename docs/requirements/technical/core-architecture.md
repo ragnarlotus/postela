@@ -298,6 +298,8 @@ An ordinary operation failure must not terminate other requests, the authenticat
 
 An invalid or expired session must produce a recognizable session error and definitive disconnection, requiring new authentication. The client is responsible for presenting localized messages.
 
+**RTCA029 is complete for the approved scope.** The general WebSocket message envelope and any necessary response-correlation mechanism remain in `RTCA027`; the comprehensive, cross-module error-code catalog may be specified separately without reopening this requirement.
+
 #### RTCA030 — Query supersession and queued operations per session
 
 Separate **replaceable read-only queries** from **operations with side effects**. The decision applies within an individual authenticated client session; a request from one session must not cancel or discard work initiated by another session of the same account.
