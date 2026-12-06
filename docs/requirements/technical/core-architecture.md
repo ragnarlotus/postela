@@ -276,7 +276,15 @@ Backend-originated warning notifications must not, solely because they were sent
 3. Place this object in the error-bearing response associated with the originating request, under the generic WebSocket response envelope to be finalized in `RTCA027`.
 4. The client uses `code` to select a localized user-facing message. `message` is diagnostic information rather than prelocalized display text; `details` provides context without requiring a separate error-object schema for every operation.
 
-The **concrete warning-notification schema, request-correlation fields for warnings, and warning-repeat policy** remain subject to separate decisions. The surrounding WebSocket envelope schema also remains under `RTCA027`.
+**Common warning notification and ordered delivery after a partial result:**
+
+1. Send a separate WebSocket JSON notification with `type: "operation_warning"` and a `warning` object containing the same required `code` and `message` fields and optional structured `details` as the shared error object. The client uses `warning.code` to select a localized toast message and may use `warning.details` for context.
+2. Example: `{ "type": "operation_warning", "warning": { "code": "search-incomplete", "message": "Some folders could not be searched", "details": { "failed_folders": [{ "folder": "Archive", "error": "IMAP connection failed" }] } } }`.
+3. First send the successful response containing only the results obtained, then **immediately send its warning notification through the same session WebSocket, with no other outgoing message interleaved between them**. Coordinate outbound writes/queueing to guarantee that order and adjacency even if other backend operations are concurrent.
+4. **Do not include `request_id`** in this warning notification or require request-identifier correlation for displaying it. The warning is an autonomous frontend toast notification, not part of the successful result JSON.
+5. Sending the warning does not, by itself, invalidate or release search caches; retain the independently defined IMAP state-change invalidation rules.
+
+The **warning-repeat policy** remains undecided. The general WebSocket request/response envelope is still defined separately under `RTCA027`; the warning-notification shape and delivery ordering above are approved here.
 
 An ordinary operation failure must not terminate other requests, the authenticated session, or its WebSocket.
 
