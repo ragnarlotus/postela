@@ -284,7 +284,15 @@ Backend-originated warning notifications must not, solely because they were sent
 4. **Do not include `request_id`** in this warning notification or require request-identifier correlation for displaying it. The warning is an autonomous frontend toast notification, not part of the successful result JSON.
 5. Sending the warning does not, by itself, invalidate or release search caches; retain the independently defined IMAP state-change invalidation rules.
 
-The **warning-repeat policy** remains undecided. The general WebSocket request/response envelope is still defined separately under `RTCA027`; the warning-notification shape and delivery ordering above are approved here.
+**Warning repetition policy:**
+
+1. Emit **one warning per newly detected partial-operation failure**, immediately after that operation's available-result response as specified above. The warning reflects the partial failure detected in that execution, not the mere existence of previously recorded failure information.
+2. For advanced searches, issue a warning when the **initial search** has partial mailbox failures, or when an explicitly **new search** has partial failures.
+3. **Do not resend the previous warning** when serving later pages from the same cached incomplete search result. Reusing an already-known partial result is not a new failure.
+4. If the cached search result is independently invalidated and a subsequent page request **regenerates** the search, report any **new partial failures from that regeneration** with a new warning. This also applies if the same mailboxes fail again during the new execution.
+5. Apply the same principle to other operations: reuse of a previously produced partial result does not, by itself, justify another warning; a newly executed operation with a newly detected partial failure does.
+
+The general WebSocket request/response envelope remains separately defined under `RTCA027`; this requirement fixes the warning notification, its adjacent delivery, and its repeat policy.
 
 An ordinary operation failure must not terminate other requests, the authenticated session, or its WebSocket.
 
