@@ -82,6 +82,12 @@ It must recognize `OLDNAME` for renames, `\\NonExistent` for deletions, and `\\S
 
 Multiple `LIST` responses may describe a single operation. A response without these attributes must not, on its own, be treated as proof that a folder has just been created.
 
+**Backend-driven folder-tree refresh:** When the backend detects a folder-structure or subscription change from unsolicited `LIST` responses, it must query the IMAP server for the **complete current folder tree** rather than attempting to derive the new tree solely from individual `LIST` notifications. The change must first be established from the available information; do not assume that every unsolicited `LIST` response proves a new folder was created.
+
+Use the **same data schema as the successful explicit folder-tree query** to push the complete current tree over the existing WebSocket to the authorized sessions, following `RTSN008` and the backend-pushed state-update envelope in `RTCA027`. The update must be directly applicable by the client: do not send a change-only event requiring a follow-up fetch and do not compute or transmit differences between the prior and current trees.
+
+If retrieving the complete updated tree fails, do not send a partial, empty, or fabricated replacement tree. Send **only** the existing `{ "type": "error", "code": "mail-state-refresh-failed" }` asynchronous notification for that failed refresh, with optional contextual `data` under `RTSN008`.
+
 **Related functional requirements:** RFSN005, RFSN008.
 
 ### Data updates and client communication
