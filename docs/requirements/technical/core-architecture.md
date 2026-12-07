@@ -458,6 +458,8 @@ Keep queue capacity and maximum waiting time administrator-configurable. Reject 
 
 No session's queued work may directly block or exhaust another session's independent queue.
 
+**RTCA033 is complete for the approved scope.** The bounded, per-session FIFO execution queue for accepted side-effecting operations, identifiable capacity/timeout errors, separation from replaceable queries and outbound responses, and isolation between sessions are established. Concrete default capacity and wait-time values belong to the backend configuration requirements and will be set using implementation and performance evidence.
+
 #### RTCA034 — Bounded outbound WebSocket queues
 
 Each connected session must have its own **bounded outbound WebSocket queue**, with configurable capacity.
