@@ -513,6 +513,8 @@ Logs must include relevant account, session, and request identifiers when needed
 
 Logs must **never include passwords, session tokens, message bodies, or other authentication secrets**.
 
+**RTCA037 is complete for the approved scope.** Log traceability must use relevant identifiers only when needed to diagnose operations, while minimizing unnecessary personal information. Sensitive contents and authentication secrets are excluded from logs at every configured level, including `DEBUG`.
+
 #### RTCA038 — Built-in log rotation
 
 Postela must manage its own log-file rotation by size.
