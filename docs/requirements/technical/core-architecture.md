@@ -307,7 +307,9 @@ For general notifications, `type` directly identifies the event without an extra
 
 **Do not require `request_id` or another universal request identifier in the initial protocol solely to correlate requests and responses.** This does not prohibit identifiers if a concrete operation or the finalized transport protocol establishes a justified need.
 
-The event-specific notification schemas and the mechanism for associating responses with outstanding independent queries and queued operations remain **undecided**. The `operation` field alone does not distinguish simultaneous requests for the same operation. The previously approved query-supersession and side-effect-operation queuing behavior in `RTCA030`–`RTCA033` remains in force; do not infer a correlation mechanism from those concurrency rules.
+**Responses to accepted side-effecting operations are ordered by their per-session FIFO acceptance order:** emit their responses in that same order, including when multiple queued operations share the same `operation` name. Do not send a later operation's response before an earlier accepted operation's response, even if later work finishes first. If an operation produces an `operation_warning`, send that warning immediately after its response without interleaving another outgoing message, as established in `RTCA029`. This ordering applies to the side-effecting operation queue of the given session, not to independent queries or other sessions.
+
+The event-specific notification schemas and the mechanism for associating responses with outstanding **independent queries** remain **undecided**. The `operation` field alone does not distinguish simultaneous requests for the same operation. The previously approved query-supersession and side-effect-operation queuing behavior in `RTCA030`–`RTCA033` remains in force.
 
 #### RTCA028 — Protocol version negotiation
 
@@ -387,7 +389,7 @@ An operation must release its IMAP connection when it completes or times out.
 
 #### RTCA033 — Bounded per-session queue for side-effecting operations
 
-Maintain a **FIFO queue per authenticated session for accepted side-effecting operations**, preserving their arrival order. A later frontend request must not supersede, reorder, or discard queued operations merely because they are older. Execute them in queue order subject to available resources and the established safe completion/uncertain-outcome rules.
+Maintain a **FIFO queue per authenticated session for accepted side-effecting operations**, preserving their arrival order. A later frontend request must not supersede, reorder, or discard queued operations merely because they are older. Execute them in queue order subject to available resources and the established safe completion/uncertain-outcome rules. **Publish their responses in the same FIFO order**, including responses from multiple instances of the same operation, following the response-ordering rule in `RTCA027`.
 
 Keep queue capacity and maximum waiting time administrator-configurable. Reject an operation with an identifiable capacity/timeout error if it cannot be accepted or exceeds its permitted wait; do not silently drop an accepted operation in favor of a newer one. The previously approved WebSocket-disconnection handling in `RTCA035` remains in force.
 
