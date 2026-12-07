@@ -250,7 +250,8 @@ The WebSocket protocol must support these message categories:
 
 - **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
 - **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier.
-- **Notification:** an asynchronous JSON object whose `type` directly identifies the event and whose `data` contains its event-specific payload, without requiring a preceding request. The separately approved `operation_warning` notification keeps its `warning` object under `RTCA029`.
+- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be change-only signals requiring a separate frontend refresh request.
+- **User-facing event notification:** an asynchronous JSON object whose `type` identifies an event intended to inform the user (for example, new-mail arrival) and whose `data` holds relevant event information. Such notifications are **separate from state updates** and do not require a frontend data fetch. The separately approved `operation_warning` notification keeps its `warning` object under `RTCA029`.
 
 **Approved frontend request envelope:**
 
@@ -298,18 +299,35 @@ Failed operation:
 
 The response's `operation` identifies the requested operation. A successful response contains `result`, whereas a failed response contains `error` following the shared object defined in `RTCA029`. **Never include both** `result` and `error` in the same response.
 
-**Approved general asynchronous notification envelope:**
+**Asynchronous backend-pushed state update (illustrative example):**
 
 ```json
 {
-  "type": "folder_changed",
+  "type": "folder_counters_updated",
+  "data": {
+    "folder": "INBOX",
+    "messages": 12,
+    "unseen": 3
+  }
+}
+```
+
+This example carries **actual refreshed values** for the frontend to apply directly; a bare `folder_changed` event identifying only a folder is **not** a substitute for sending the updated state.
+
+**Separate user-facing event notification (illustrative example):**
+
+```json
+{
+  "type": "new_mail",
   "data": {
     "folder": "INBOX"
   }
 }
 ```
 
-For general notifications, `type` directly identifies the event without an extra `type: "notification"` wrapper or a second event-name field. `data` contains the event-specific information; the exact event catalog and payload contracts belong to their corresponding functional and technical requirements. **Exception:** `operation_warning` retains its previously approved `{ "type": "operation_warning", "warning": { ... } }` shape under `RTCA029`; it does not gain a `data` wrapper.
+Backend-pushed state updates and user-facing notifications share the same asynchronous `type`/`data` envelope, but serve different purposes: **update the client's current data** versus **inform the user**. One IMAP event may produce one or more state updates and, when appropriate, an independent user-facing event. The frontend must not be required to request updated data in response to the user-facing event.
+
+For asynchronous messages, `type` directly identifies the update or event without an extra `type: "notification"` wrapper or a second event-name field. `data` carries the updated state or event-specific information. These examples illustrate the distinction and envelope, **not an approved catalog of event names or finalized field schemas**; exact payload contracts belong to their corresponding functional and technical requirements. **Exception:** `operation_warning` retains its previously approved `{ "type": "operation_warning", "warning": { ... } }` shape under `RTCA029`; it does not gain a `data` wrapper.
 
 **Do not require `request_id` or another universal request identifier in the initial protocol solely to correlate requests and responses.** This does not prohibit identifiers if a concrete operation or the finalized transport protocol establishes a justified need.
 
@@ -338,7 +356,7 @@ The `operation` name identifies the active replaceable query within its authenti
 
 For a request missing its operation name, use `code: "missing-operation"` with an appropriate technical `message`. `data.details` is optional, following `RTCA029`.
 
-**RTCA027 is complete for the approved scope.** Request, response, asynchronous notification, and protocol-error envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
+**RTCA027 is complete for the approved scope.** Request, response, asynchronous backend-pushed state update, user-facing event notification, and protocol-error envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
 
 #### RTCA028 — Protocol revision validation during HTTPS login
 
