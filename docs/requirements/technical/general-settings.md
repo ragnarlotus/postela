@@ -82,7 +82,7 @@ The administrator must be able to configure these three values through layered T
 
 At startup, the backend must verify that **minimum ≤ default ≤ maximum**, and that the values are valid positive integers. An inconsistent configuration must fail validation under `RTCA007`.
 
-A user's `page_size` override must be validated against the effective configured interval. A folder-list page contains **conversations** when grouping is active, and **individual messages** otherwise. **Advanced-search pages always contain individual matching messages** and reuse the same effective `page_size` and administrator-configured bounds, without a distinct search page-size configuration.
+A user's `page_size` override must be validated against the effective configured interval. The backend must include these effective administrator-controlled bounds as `client_config.page_size_min` and `client_config.page_size_max` in the successful HTTPS login response (`RTCA015`), so clients can constrain their page-size controls. The bounds are **not user-editable preferences**; the selected `page_size` remains an account-wide user preference, and the backend remains authoritative for validation. A folder-list page contains **conversations** when grouping is active, and **individual messages** otherwise. **Advanced-search pages always contain individual matching messages** and reuse the same effective `page_size` and administrator-configured bounds, without a distinct search page-size configuration.
 
 **Related requirements:** RFGS002; RTCA004–RTCA008.
 
