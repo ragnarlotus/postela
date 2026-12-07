@@ -350,9 +350,26 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 2. Example: `{ "type": "protocol_hello", "version": 1 }`. This is a protocol-negotiation message, not an ordinary `RTCA027` operation request; no per-request version parameter is required.
 3. The backend must compare that revision with its own for **exact equality** before processing application operations. Reject operations sent before negotiation has completed; do not execute or queue them as eligible work.
 4. When the protocol revisions match, the backend must send `{ "type": "protocol_ready", "version": 1 }`, using its **actual current integer protocol revision** in the `version` field. This confirms successful negotiation and that the connection is ready to process application operations. `protocol_ready` is a protocol control message, not an ordinary operation response.
-5. The frontend must **not submit application operations before receiving `protocol_ready`**, and the backend must not process them before negotiation succeeds. The exact incompatible-revision error envelope remains to be agreed separately.
+5. The frontend must **not submit application operations before receiving `protocol_ready`**, and the backend must not process them before negotiation succeeds.
+6. If the client and backend revisions **do not match exactly**, send a `protocol_error` notification using the error fields defined by `RTCA027`, with `code: "incompatible-protocol"`, a technical `message`, and `details` containing the integer `client_version` and `server_version` values. Example:
 
-Incompatible revisions must produce a specific error followed by controlled WebSocket closure, **without automatic reconnection attempts**. Protocol incompatibility alone must not invalidate an otherwise valid user session.
+   ```json
+   {
+     "type": "protocol_error",
+     "data": {
+       "code": "incompatible-protocol",
+       "message": "Client protocol revision is incompatible",
+       "details": {
+         "client_version": 1,
+         "server_version": 2
+       }
+     }
+   }
+   ```
+
+7. After sending this incompatibility error, **close the WebSocket in a controlled manner**. The frontend must report that its protocol version is incompatible and the client needs updating; it must **not attempt automatic reconnection** for the same incompatibility. The authenticated session itself remains valid.
+
+Protocol incompatibility must not invalidate an otherwise valid authenticated session. The specific WebSocket close code remains governed by the shared connection-close policy and is not introduced here.
 
 #### RTCA029 — Consistent errors and session failures
 
