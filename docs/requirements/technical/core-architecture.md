@@ -314,9 +314,23 @@ The `operation` name identifies the active replaceable query within its authenti
 **Handling invalid client requests:**
 
 1. If a valid JSON request identifies an `operation` but the operation is **unknown** or its `params` are **invalid**, return a `type: "response"` message containing that received `operation` and an identifiable `error` object following `RTCA029`. Do not execute the invalid request; the error does not by itself close the WebSocket or invalidate the authenticated session.
-2. If the incoming message is **not valid JSON**, or cannot identify a request's `operation` because that field is missing, send a standalone `type: "protocol_error"` event rather than fabricating a response bound to an unknown operation. Its detailed payload remains to be specified.
+2. If the incoming message is **not valid JSON**, or cannot identify a request's `operation` because that field is missing, send a standalone `type: "protocol_error"` event rather than fabricating a response bound to an unknown operation. Use a `data` object with required stable `code` and technical `message` strings, and optional structured `details`, reusing the common error fields of `RTCA029`. Use the distinct codes `invalid-json` and `missing-operation` for these respective cases.
 3. Keep the WebSocket and valid authenticated session open for these ordinary protocol/request-validation failures. Existing security, session-expiration, and protocol-version rules may independently require disconnecting; this rule must not override those conditions.
 4. Ensure the client receives error information instead of waiting indefinitely for an invalid request to succeed. Neither kind of validation failure requires a `request_id`.
+
+**Approved `protocol_error` notification example:**
+
+```json
+{
+  "type": "protocol_error",
+  "data": {
+    "code": "invalid-json",
+    "message": "Malformed JSON message"
+  }
+}
+```
+
+For a request missing its operation name, use `code: "missing-operation"` with an appropriate technical `message`. `data.details` is optional, following `RTCA029`.
 
 #### RTCA028 — Protocol version negotiation
 
