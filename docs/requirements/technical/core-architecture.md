@@ -426,6 +426,8 @@ Distinguish **replaceable query results** from **side effects that must be prese
 
 Backend-originated notifications and account monitoring are independent of frontend query supersession. Continue enforcing configurable resource-concurrency limits and timeouts, with isolated session state and coordinated shared resource/WebSocket access. Classify operations and any cross-operation exclusions explicitly as their protocol contracts are defined; no global client-request cancellation stream is assumed.
 
+**RTCA030 is complete for the approved scope.** Its general per-session supersession, execution, side-effect preservation, and response dispatch rules are established. Classify each concrete operation and any necessary cross-operation exclusions in that operation's own protocol contract; do not maintain a duplicate classification inventory here.
+
 #### RTCA031 — Automatic cancellation of superseded queries
 
 The initial protocol must **not require a separate client-initiated cancellation command** or a cancel request keyed by a request identifier. Instead, receipt of a newer replaceable query automatically supersedes earlier unfinished queries of the **same `operation` in that session**, as established in `RTCA030`. Any additional exclusions between distinct operations require their own explicit definition.
