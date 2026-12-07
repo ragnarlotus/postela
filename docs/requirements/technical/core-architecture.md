@@ -338,7 +338,12 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 
 The WebSocket protocol must be semantically versioned (`MAJOR.MINOR.PATCH`).
 
-A client must communicate its supported protocol version when connecting. The backend must verify compatibility before accepting application operations.
+**Initial client protocol greeting:**
+
+1. After establishing the authenticated WebSocket, the frontend must send a JSON message with `type: "protocol_hello"` and its supported `version` string as the **first WebSocket application message**.
+2. Example: `{ "type": "protocol_hello", "version": "1.0.0" }`. This is a protocol-negotiation message, not an ordinary `RTCA027` operation request; no per-request version parameter is required.
+3. The backend must validate the supplied version and establish protocol compatibility **before processing any application operation**. Reject application operations sent before negotiation has completed; do not execute or queue them as eligible work.
+4. The **backend greeting response and precise compatibility rules** will be agreed separately; this decision establishes only the frontend's initial message and the requirement to complete negotiation before operations.
 
 Incompatible versions must produce a specific error followed by controlled connection closure, **without automatic reconnection attempts**. Protocol incompatibility alone must not invalidate an otherwise valid user session.
 
