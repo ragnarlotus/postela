@@ -24,7 +24,7 @@ The backend must preserve each mailbox's full server-provided name, hierarchy se
 
 **Folder-tree response contract:** A successful initial or explicit request for the folder hierarchy delivers `type: "folder_tree"` with `data` holding the complete hierarchy. This is the **same message type and data schema** used for backend-initiated hierarchy refreshes under `RTSN006`; do not maintain a separate response-specific representation. This is the explicitly defined successful folder-inventory exception under `RTCA027`. If an explicit retrieval fails, return the standard request-bound `type: "response"` with `error` and the corresponding operation name.
 
-**Nested hierarchy representation:** `data.folders` must be an array of root-level folder objects. Each folder object has a `path` containing its **full server-provided mailbox name** and a `children` array containing its **direct subfolder objects recursively**; folders with no children have `children: []`. Do **not** include a redundant `parent` path field: parent-child relationships are expressed by nesting. Preserve the server's actual hierarchy and separator rather than deriving paths by joining names with an assumed `/` separator. Each folder retains the applicable status, subscription, selectability, hierarchy-separator, and special-folder metadata already specified above; nesting does not remove any of these fields.
+**Nested hierarchy representation:** `data.folders` must be an array of root-level folder objects. Each folder object has a `path` containing its **full server-provided mailbox name**, a `name` containing its **individual mailbox component** (derived using the server-provided hierarchy separator, or the full name for a root mailbox), and a `children` array containing its **direct subfolder objects recursively**; folders with no children have `children: []`. Do **not** include a redundant `parent` path field: parent-child relationships are expressed by nesting. Preserve the server's actual hierarchy and separator rather than deriving paths by joining names with an assumed `/` separator. Each folder retains the applicable status, subscription, selectability, hierarchy-separator, and special-folder metadata already specified above; nesting does not remove any of these fields.
 
 Illustrative hierarchy fragment (other folder metadata omitted):
 
@@ -35,12 +35,15 @@ Illustrative hierarchy fragment (other folder metadata omitted):
     "folders": [
       {
         "path": "INBOX",
+        "name": "INBOX",
         "children": [
           {
             "path": "INBOX/Proyectos",
+            "name": "Proyectos",
             "children": [
               {
                 "path": "INBOX/Proyectos/Cliente A",
+                "name": "Cliente A",
                 "children": []
               }
             ]
@@ -49,6 +52,7 @@ Illustrative hierarchy fragment (other folder metadata omitted):
       },
       {
         "path": "Sent",
+        "name": "Sent",
         "children": []
       }
     ]
