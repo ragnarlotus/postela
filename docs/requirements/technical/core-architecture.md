@@ -470,6 +470,8 @@ When its outbound queue reaches the defined limit, only the affected WebSocket m
 
 The client must recover current state after reconnecting; the backend does not need to persist and replay missed notifications.
 
+**RTCA034 is complete for the approved scope.** Outbound WebSocket queues are bounded and isolated per connected session; exceeding capacity closes only the affected WebSocket while preserving the authenticated session for reconnection. Clients recover their state after reconnecting, without server-side replay of missed notifications. The default queue capacity belongs to backend configuration requirements and will be set using implementation and performance evidence.
+
 #### RTCA035 — Outstanding work after WebSocket loss
 
 If a WebSocket disconnects unexpectedly:
