@@ -130,7 +130,7 @@ This does not introduce a second token type for different clients: cookie and Be
 
 #### RTCA015 — Authentication flow and WebSocket establishment
 
-The initial login and session creation must use HTTPS. The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If incompatible, reject the login with a structured HTTPS error and do not authenticate, create a session, or establish a WebSocket.
+The initial login and session creation must use HTTPS. The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If `protocol_version` is missing, invalid, or incompatible, reject the login with the structured HTTPS error specified in `RTCA028`; do not authenticate, create a session, or establish a WebSocket.
 
 After successful protocol-revision validation and authentication, the backend binds the accepted `protocol_version` to the session. The client then establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message. The backend must also validate the session-bound protocol revision during WebSocket establishment and reconnection; there is **no further protocol greeting or negotiation through the WebSocket**.
 
@@ -364,6 +364,12 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 4. For this error, return **HTTP 409 Conflict** with the structured `incompatible-protocol` error object specified above. The frontend must distinguish this from invalid credentials, inform the user that the client needs updating, and must not retry the same incompatible login automatically. **Do not authenticate the user, create a session, or open a WebSocket.** The enclosing HTTP login error response format remains governed by the HTTP authentication contract.
 5. Once compatibility and authentication succeed, **bind the accepted protocol revision to the authenticated session**. Validate it when the session is used to establish or reestablish its WebSocket. A WebSocket reconnect using a still-valid session must not require sending credentials or negotiating the protocol again; a session-bound mismatch must prevent WebSocket establishment without changing the existing session-expiration and revocation policies.
 6. **Do not use the former WebSocket negotiation messages `protocol_hello` or `protocol_ready`**. No WebSocket negotiation timer or pre-operation greeting is needed: the client opens its authenticated WebSocket only after successful HTTPS login.
+
+**Missing or invalid protocol revision in the HTTPS login request:**
+
+- Return **HTTP 400 Bad Request** with the stable error code `invalid-protocol-version` when `protocol_version` is **absent**, is not a JSON integer (for example `"1"`), or is not a positive integer (for example `-1` or `0`).
+- Distinguish invalid inputs from a **valid positive integer that differs from the server revision**: the latter remains **HTTP 409 Conflict** with `incompatible-protocol`.
+- In all these cases, reject the request **before authenticating the user** or creating a session; do not establish a WebSocket. Use the existing structured HTTP login error response contract.
 
 #### RTCA029 — Consistent errors and session failures
 
