@@ -190,7 +190,11 @@ Explicit logout must immediately invalidate **only the session being logged out*
 
 The backend must not persist sessions or session tokens for restoration after a process restart. **Restarting the backend invalidates all existing sessions**, and clients must authenticate again.
 
-A known invalid or expired session must receive a definitive authentication/session error. The client must not exhaust the three network-reconnection attempts when authentication is already known to be impossible.
+When the backend detects an invalid or expired session on an **established WebSocket**, it must communicate definitive session invalidation using close code `4001` under `RTSN015`, when that close frame can be delivered. A client that reliably receives this code must end its local session without attempting WebSocket reconnection.
+
+When a client attempts to **establish or reestablish** a WebSocket using an invalid or expired session, the backend must reject the handshake. The client cannot rely on receiving a `4001` WebSocket close frame or a readable authentication error from a rejected handshake. If the client cannot determine the rejection cause, it must apply the unexpected-disconnection retry policy under `RTSN014` and, if attempts fail, return to login under `RTSN016`. If session invalidation is already reliably known from a prior definitive signal, further retries are unnecessary.
+
+An HTTPS operation using an invalid session must return an explicit authentication/session error through HTTPS. None of these cases permits an expired session to be revived.
 
 #### RTCA022 — Global and per-account session limits
 
