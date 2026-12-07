@@ -22,6 +22,8 @@ Postela must obtain the complete hierarchy of available IMAP mailboxes for the a
 
 The backend must preserve each mailbox's full server-provided name, hierarchy separator, parent-child relationships, subscription information where provided, and attributes relevant to mailbox selectability and special-folder discovery. It must resolve effective special-folder roles according to `RTGS`, not infer them from folder names.
 
+**Folder-tree response contract:** A successful initial or explicit request for the folder hierarchy delivers `type: "folder_tree"` with `data` holding the complete hierarchy. This is the **same message type and data schema** used for backend-initiated hierarchy refreshes under `RTSN006`; do not maintain a separate response-specific representation. This is the explicitly defined successful folder-inventory exception under `RTCA027`. If an explicit retrieval fails, return the standard request-bound `type: "response"` with `error` and the corresponding operation name.
+
 **Folder status retrieval:**
 
 1. When the server supports `LIST-STATUS`, prefer `LIST` with `RETURN (STATUS (...))` to retrieve the hierarchy and the requested status values together.
