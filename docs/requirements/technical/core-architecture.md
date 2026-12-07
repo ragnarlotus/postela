@@ -250,7 +250,8 @@ The WebSocket protocol must support these message categories:
 
 - **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
 - **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier.
-- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be change-only signals requiring a separate frontend refresh request.
+- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be replaced by change-only signals requiring a separate frontend refresh request.
+- **Supplemental folder change event:** an asynchronous JSON object whose specific `type` identifies a confirmed folder change and whose `data` contains the affected paths. Under `RTSN006`, `folder_deleted` and `folder_updated` are sent **in addition to** the complete refreshed folder tree, to all sessions authorized for the account, regardless of which folder they are viewing. These events are not user-facing `info`/`warning`/`error` notifications and do not require a separate client fetch.
 - **Asynchronous notification:** an independent JSON object with required root fields `type` (severity: `"info"`, `"warning"`, or `"error"`) and `code` (stable event identifier), plus optional `data` for structured context. Notifications have **no `message` field**. The backend decides severity; the frontend chooses the localized display text by `code` and presentation by `type`. Notifications do not replace backend-pushed state updates or require a frontend refresh request.
 
 **Approved frontend request envelope:**
@@ -312,6 +313,33 @@ The response's `operation` identifies the requested operation. A successful resp
 ```
 
 This example carries **actual refreshed values** for the frontend to apply directly; a bare `folder_changed` event identifying only a folder is **not** a substitute for sending the updated state. For message-page updates, `data` must reuse the successful message-list query's result schema, including the complete visible-page messages and pagination, together with the affected folder and effective page/sorting context needed to check view relevance; see `RTSN009`. Do not define a separate message-list format for pushed updates.
+
+**Supplemental folder change event envelopes (approved under `RTSN006`):**
+
+Confirmed deletion:
+
+```json
+{
+  "type": "folder_deleted",
+  "data": {
+    "path": "INBOX/Proyectos"
+  }
+}
+```
+
+Confirmed rename:
+
+```json
+{
+  "type": "folder_updated",
+  "data": {
+    "old_path": "INBOX/Proyectos",
+    "new_path": "INBOX/Trabajo"
+  }
+}
+```
+
+Both events use the **same payload for every authorized session**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. The `folder_updated` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
 
 **Asynchronous notifications (illustrative examples):**
 
@@ -379,7 +407,7 @@ The `operation` name identifies the active replaceable query within its authenti
 
 For a request missing its operation name, use the same `type: "error"` with `code: "missing-operation"`. The optional `data` can carry structured context, but no diagnostic or user-facing message string.
 
-**RTCA027 is complete for the approved scope.** Request, response, asynchronous backend-pushed state update, and the unified `info`/`warning`/`error` notification envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
+**RTCA027 is complete for the approved scope.** Request, response, asynchronous backend-pushed state update, supplemental folder change event, and the unified `info`/`warning`/`error` notification envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
 
 #### RTCA028 — Protocol revision validation during HTTPS login
 
