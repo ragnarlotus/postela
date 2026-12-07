@@ -389,7 +389,7 @@ Folder deletion sequence, partial results, special-folder invalidation, and erro
 
 #### RTGS028 — Single administrator-configurable search limit
 
-Provide exactly **one** administrator-only TOML setting, `[search].max_results`, initially **500** in `config.default.toml`. Require a positive integer, validate it with the layered configuration rules of `RTCA004–RTCA008`, and do not expose it as an account or client preference or allow a per-request override.
+Provide exactly **one** administrator-only TOML setting, `[search].max_results`, initially **500** in `config.default.toml`. Require a positive integer, validate it with the layered configuration rules of `RTCA004–RTCA008`, and do not expose it as an account or client preference or allow a per-request override. Include its effective value as the read-only `client_config.search_max_results` field in the successful HTTPS login response (`RTCA015`) so clients can inform users of the current search limit. The backend remains authoritative for enforcement.
 
 This **single configuration value** applies to both (a) the total number of messages matching an advanced search and (b) the number of candidate messages that must be inspected with `UID FETCH BODYSTRUCTURE` to evaluate attachment-presence conditions. No second limit for MIME inspection is defined.
 
