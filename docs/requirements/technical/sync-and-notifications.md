@@ -150,9 +150,13 @@ The close reason must allow the client to recognize definitive session terminati
 
 The client application is responsible for reconnecting its WebSocket after an unexpected interruption, with **a maximum of three attempts**.
 
+Use a **fixed, client-configurable waiting interval** before each reconnection attempt, including the first; **do not increase the delay exponentially**. Use the same interval for all three attempts. A successful reconnection resets the attempt counter. The interval is configured on the client because it must be able to retry even while the backend is unreachable.
+
 If the connection is restored and the session remains valid, the client may resume without asking the user to enter credentials again. The backend's session-retention behavior while the WebSocket is unavailable will be specified in the session requirements.
 
-Retry intervals and timeouts remain to be determined.
+After three unsuccessful attempts, apply the definitive frontend failure handling in `RTSN016`. A received definitive close code under `RTSN015` suppresses reconnection instead.
+
+The **concrete fixed interval duration** and connection-attempt timeouts remain to be determined; no value is prescribed yet.
 
 **Related functional requirements:** RFSN015.
 
