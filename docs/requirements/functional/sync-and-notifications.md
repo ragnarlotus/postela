@@ -48,7 +48,7 @@ When a folder's contents or state changes, Postela must obtain and send the affe
 
 When the contents or message state of the folder currently being viewed change, Postela must reload **only the page of messages currently visible to the user**, preserving that session's selected pagination and sort order, and proactively send the refreshed result for the client to replace its displayed list. This refresh must not depend on a subsequent request from the client after being notified of the change.
 
-Postela must track the currently viewed folder, page, and sorting separately for each session so that concurrent sessions for the same account receive updates appropriate to their respective views.
+Postela must track the currently viewed folder, page, and sorting separately for each session so that concurrent sessions for the same account receive updates appropriate to their respective views. Requests to open a folder or change its page or sorting must update that session's view automatically. When the client navigates away from the message list without making another view-changing request, it must communicate that there is no longer an active folder; Postela must stop refreshing a message page for that session until a new folder view is established.
 
 For a folder that is not currently being viewed, Postela must update its counters without refreshing its message list. User-facing events, such as a new-mail notification, may be sent separately from the refreshed data.
 
