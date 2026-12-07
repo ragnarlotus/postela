@@ -244,7 +244,7 @@ The WebSocket protocol must support these message categories:
 
 - **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
 - **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier.
-- **Notification:** an event identifier/type and associated event data, without requiring a preceding request; specific warning notifications follow `RTCA029`.
+- **Notification:** an asynchronous JSON object whose `type` directly identifies the event and whose `data` contains its event-specific payload, without requiring a preceding request. The separately approved `operation_warning` notification keeps its `warning` object under `RTCA029`.
 
 **Approved frontend request envelope:**
 
@@ -292,9 +292,22 @@ Failed operation:
 
 The response's `operation` identifies the requested operation. A successful response contains `result`, whereas a failed response contains `error` following the shared object defined in `RTCA029`. **Never include both** `result` and `error` in the same response.
 
+**Approved general asynchronous notification envelope:**
+
+```json
+{
+  "type": "folder_changed",
+  "data": {
+    "folder": "INBOX"
+  }
+}
+```
+
+For general notifications, `type` directly identifies the event without an extra `type: "notification"` wrapper or a second event-name field. `data` contains the event-specific information; the exact event catalog and payload contracts belong to their corresponding functional and technical requirements. **Exception:** `operation_warning` retains its previously approved `{ "type": "operation_warning", "warning": { ... } }` shape under `RTCA029`; it does not gain a `data` wrapper.
+
 **Do not require `request_id` or another universal request identifier in the initial protocol solely to correlate requests and responses.** This does not prohibit identifiers if a concrete operation or the finalized transport protocol establishes a justified need.
 
-The remaining general notification schemas and the mechanism for associating responses with outstanding independent queries and queued operations remain **undecided**. The `operation` field alone does not distinguish simultaneous requests for the same operation. The previously approved query-supersession and side-effect-operation queuing behavior in `RTCA030`–`RTCA033` remains in force; do not infer a correlation mechanism from those concurrency rules.
+The event-specific notification schemas and the mechanism for associating responses with outstanding independent queries and queued operations remain **undecided**. The `operation` field alone does not distinguish simultaneous requests for the same operation. The previously approved query-supersession and side-effect-operation queuing behavior in `RTCA030`–`RTCA033` remains in force; do not infer a correlation mechanism from those concurrency rules.
 
 #### RTCA028 — Protocol version negotiation
 
