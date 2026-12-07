@@ -434,6 +434,8 @@ The initial protocol must **not require a separate client-initiated cancellation
 
 The backend must remove obsolete pending queries, request cancellation of obsolete running work where feasible, and suppress their obsolete display results even if the underlying work cannot be interrupted. Bound remaining work using resource and operation timeouts. **Never cancel an accepted side effect via query supersession**; separate obsolete display results from any side effects that have already started. An explicit cancellation protocol can be reconsidered only if a concrete later need justifies it.
 
+**RTCA031 is complete for the approved scope.** Query supersession automatically cancels obsolete pending work, requests cancellation of running work where feasible, and suppresses obsolete display responses. No separate frontend cancellation command or request identifier is required; accepted side effects remain protected under `RTCA030`.
+
 ### Operation concurrency and backpressure
 
 #### RTCA032 — Per-session IMAP operation concurrency
