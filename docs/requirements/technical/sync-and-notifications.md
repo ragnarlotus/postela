@@ -148,15 +148,15 @@ The close reason must allow the client to recognize definitive session terminati
 
 #### RTSN014 — WebSocket reconnection
 
-The client application is responsible for reconnecting its WebSocket after an unexpected interruption, with **a maximum of three attempts**.
+The client application is responsible for reconnecting its WebSocket after an unexpected interruption, with **a maximum of three attempts**. The allowed number of attempts, waiting interval, and per-attempt connection timeout are **administrator-configured by the backend** and communicated in the successful HTTPS login response as `client_config.reconnect_attempts`, `client_config.reconnect_interval_ms`, and `client_config.connect_timeout_ms` under `RTCA015`. The user must not be able to override these administrative settings via account or client preferences.
 
-Use a **fixed, client-configurable waiting interval** before each reconnection attempt, including the first; **do not increase the delay exponentially**. Use the same interval for all three attempts. A successful reconnection resets the attempt counter. The interval is configured on the client because it must be able to retry even while the backend is unreachable.
+Use the **same fixed interval before each reconnection attempt, including the first**; **do not increase the delay exponentially**. A successful reconnection resets the attempt counter. The client uses the configuration received at login even when the backend is temporarily unreachable.
 
 If the connection is restored and the session remains valid, the client may resume without asking the user to enter credentials again. The backend's session-retention behavior while the WebSocket is unavailable will be specified in the session requirements.
 
 After three unsuccessful attempts, apply the definitive frontend failure handling in `RTSN016`. A received definitive close code under `RTSN015` suppresses reconnection instead.
 
-The **concrete fixed interval duration** and connection-attempt timeouts remain to be determined; no value is prescribed yet.
+Concrete administrative defaults for the fixed interval and connection-attempt timeout remain to be determined; no numeric duration is prescribed here. The backend must coordinate session retention with the configured retry budget as specified in `RTCA020`.
 
 **Related functional requirements:** RFSN015.
 
