@@ -446,6 +446,8 @@ These connections are separate from the shared persistent account-monitoring con
 
 An operation must release its IMAP connection when it completes or times out.
 
+**RTCA032 is complete for the approved scope.** The per-session configurable concurrency limit, exclusion of the shared account-monitoring connection, and connection-release rules are established. The default limit and specific configuration keys belong to the backend configuration requirements and will be set using implementation and performance evidence rather than arbitrary values.
+
 #### RTCA033 — Bounded per-session queue for side-effecting operations
 
 Maintain a **FIFO execution queue per authenticated session for accepted side-effecting operations**, preserving their arrival order. A later frontend request must not supersede, reorder, or discard an accepted state-changing operation merely because it is older. Execute queued operations in order subject to available resources and the established safe completion/uncertain-outcome rules. **Do not impose a separate FIFO queue on their responses:** send each result or error when the operation completes, subject only to the response-and-warning adjacency rule in `RTCA029` and the technical outbound queue in `RTCA034`.
