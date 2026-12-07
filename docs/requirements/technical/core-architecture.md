@@ -371,6 +371,8 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 - Distinguish invalid inputs from a **valid positive integer that differs from the server revision**: the latter remains **HTTP 409 Conflict** with `incompatible-protocol`.
 - In all these cases, reject the request **before authenticating the user** or creating a session; do not establish a WebSocket. Use the existing structured HTTP login error response contract.
 
+**RTCA028 is complete for the approved scope.** The independent version numbers, exact-match revision validation during HTTPS login, structured HTTP 400/409 errors, and session-bound WebSocket compatibility checks are defined. General HTTPS login envelopes and other authentication details remain governed by their corresponding requirements.
+
 #### RTCA029 — Consistent errors and session failures
 
 Operation failures must use stable, language-independent error codes, with enough detail for the client to select an appropriate user-facing message.
