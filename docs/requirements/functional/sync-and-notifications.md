@@ -80,7 +80,9 @@ After successfully reconnecting to the mail server, Postela must resume monitori
 
 #### RFSN014 — Mail-server reconnection failure
 
-If all three mail-server reconnection attempts fail, Postela must end the affected session and inform the user that it cannot connect to the mail server.
+If all three mail-server reconnection attempts fail, Postela must invalidate all affected sessions associated with the failed shared monitoring connection. For affected sessions whose WebSocket remains connected, Postela must communicate the definitive mail-server connectivity failure so the client can end its local session and inform the user without further WebSocket reconnection attempts.
+
+For affected sessions whose WebSocket is already disconnected, Postela must invalidate the session without attempting to notify an unavailable client. If the client later attempts to reconnect, the invalidated session must be rejected; the client then follows the agreed WebSocket reconnection-failure behavior and returns to login if its attempts fail. Do not promise delivery of the original IMAP failure reason to a disconnected client.
 
 #### RFSN015 — Reconnecting a client to the backend
 
