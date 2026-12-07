@@ -359,7 +359,7 @@ max_results = 500
 
 `sort_by` must be validated against `date`, `folder`, `sender_name`, `sender_email`, and `subject`; `sort_direction` must accept `asc` or `desc`. Administrator overrides use the layered configuration rules of RTCA004–RTCA008.
 
-A client may choose a different field and direction for an individual search request without writing an account preference or changing the administrator's defaults. The backend must announce effective available options and apply the agreed fallbacks when requested message metadata is unavailable. Global search-result sorting is performed by Postela using message metadata, without depending on server-side IMAP `SORT` support.
+The backend must include the effective administrator search-sort defaults in the successful HTTPS login response as read-only `client_config.search_sort_by` and `client_config.search_sort_direction` (`RTCA015`). A client may choose a different field and direction for an individual search request without writing an account preference or changing the administrator's defaults. The backend must announce effective available options and apply the agreed fallbacks when requested message metadata is unavailable. Global search-result sorting is performed by Postela using message metadata, without depending on server-side IMAP `SORT` support.
 
 The metadata-based global ordering, multi-folder merge, and pagination algorithms belong to `RTRM`.
 
