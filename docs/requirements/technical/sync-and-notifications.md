@@ -146,9 +146,12 @@ Monitoring may be considered restored only after these steps succeed. A failure 
 
 #### RTSN013 — Final IMAP reconnection failure
 
-After all three IMAP reconnection attempts fail, the backend must send a reason identifying the mail-server connectivity failure, intentionally close the affected client's WebSocket connection, and terminate the affected session.
+After all three IMAP reconnection attempts fail, the backend must **invalidate every affected session** that relies on the failed shared account-monitoring connection, whether or not its WebSocket is currently connected.
 
-The close reason must allow the client to recognize definitive session termination without starting another three WebSocket reconnection attempts for the same failure.
+- **Connected affected sessions:** close each established WebSocket with the definitive application close code `4002` defined in `RTSN015`, identifying the mail-server connectivity failure. The receiving frontend must end its local session, inform the user of the IMAP connectivity failure, and **must not begin another WebSocket reconnection cycle**.
+- **Disconnected affected sessions:** invalidate the session directly without attempting to send a close frame or notification to a nonexistent WebSocket. If such a client later attempts to establish a WebSocket using the invalidated session, the backend must reject the handshake. Because the browser cannot rely on receiving a `4002` close frame for an unestablished WebSocket, the frontend follows the existing `RTSN014` retry policy and then returns to login under `RTSN016` if reconnection fails.
+
+This behavior does not add a separate endpoint, notification message, or recovery mechanism. No notification delivery to a disconnected client is guaranteed.
 
 **Related functional requirements:** RFSN014, RFSN016.
 
