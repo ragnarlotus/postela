@@ -134,6 +134,8 @@ The initial login and session creation must use HTTPS. The client must include t
 
 After successful protocol-revision validation and authentication, the backend binds the accepted `protocol_version` to the session. The client then establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message. The backend must also validate the session-bound protocol revision during WebSocket establishment and reconnection; there is **no further protocol greeting or negotiation through the WebSocket**.
 
+**Administrator-controlled client runtime settings:** The successful HTTPS login response must supply a `client_config` object containing the effective WebSocket reconnection policy: `reconnect_attempts` (positive integer, at most three), `reconnect_interval_ms` (positive integer, fixed delay before each attempt), and `connect_timeout_ms` (positive integer, timeout for each connection attempt). These values come from the backend's effective layered administrative configuration, not from account preferences, client-specific stored preferences, or user-editable settings. The frontend must retain the received policy for reconnections even if the backend later becomes unreachable. The login response must not expose unrelated internal configuration or secrets. Other settings needed by clients must be defined explicitly by their respective functional contracts, rather than automatically disclosing the full TOML configuration.
+
 The backend must continue enforcing session validity and authorization for operations made over an established WebSocket.
 
 The client may optionally provide a stable application identifier (`client_id`) during HTTPS login. If omitted, the session's `client_id` must be `null`; mail functions and account-wide preferences must remain available without it.
@@ -178,7 +180,7 @@ An unexpected WebSocket disconnection must not immediately invalidate an otherwi
 
 A session with an active, usable client connection may remain valid while the connection and activity continue.
 
-When its WebSocket disconnects, the backend must retain the session for a **configurable reconnection period**. If the client does not reconnect before the period expires, the backend must invalidate the session and release its resources.
+When its WebSocket disconnects, the backend must retain the session for a **configurable reconnection period**. The administrator-controlled retention period must be long enough to cover the maximum configured client reconnection attempts, including their fixed delays and per-attempt connection timeouts, with a safety margin. These parameters are controlled by the backend and provided to the client during successful HTTPS login under `RTCA015`. If the client does not reconnect before the retention period expires, the backend must invalidate the session and release its resources. Browser suspension or prolonged network failure can still outlast the retention period; a subsequently rejected reconnection must not revive an expired session.
 
 A valid reconnection must not create or count as a second session.
 
