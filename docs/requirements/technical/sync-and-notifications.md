@@ -90,23 +90,25 @@ The client may be implemented using any technology capable of speaking the defin
 
 **Related functional requirements:** RFSN009.
 
-#### RTSN008 — Notification routing
+#### RTSN008 — Monitoring-event processing and per-session updates
 
-The backend must associate each detected IMAP change with its account and route notifications only to sessions authorized for that account.
+The backend must associate each detected IMAP change with its account and process it to produce **updated client state**, delivered only to sessions authorized for that account. The frontend must not be required to receive a change-only notification and then initiate a separate refresh request for data that the backend can retrieve and send directly.
 
-The notification protocol must distinguish changes affecting messages, flags, or folder structure and must identify the affected folder.
+The backend must retain the **current presentation context separately for each authenticated session**, including the open folder (if any), visible page, and selected sorting criteria and direction. The context must reflect the client's current view, be updated or cleared as the view changes, and must not be shared between sessions of the same account. Existing client requests may establish or update this context; the exact protocol mechanism for view changes remains to be defined without introducing unnecessary duplicate requests.
 
-The precise WebSocket message format remains an implementation decision.
+On an IMAP change, the backend must determine which authorized sessions' views are affected, retrieve the appropriate current data, and send state updates over each session's WebSocket. Folder counters and folder-tree changes must also be delivered as updated data rather than bare 'something changed' signals. Avoid retrieving an unrelated message page for a session not viewing the affected folder.
+
+A separate **user-facing event notification**, such as new-mail arrival, may accompany the updated data when appropriate; it is distinct from the state update and does not trigger a mandatory client-side refetch. The concrete event names and payload shapes remain to be specified in their protocol contracts.
 
 **Related functional requirements:** RFSN006–RFSN010.
 
-#### RTSN009 — Reloading the visible message page
+#### RTSN009 — Backend-driven refresh of the visible message page
 
-When the client requests a refresh of the open folder following a change, the backend must retrieve **only the currently visible page of messages**, using the requested pagination and sort order, through an on-demand IMAP connection.
+When an IMAP change affects a folder currently visible in an authenticated session, the backend must retrieve **only that session's currently visible message page**, using its stored pagination and sort order under `RTSN008`, through an on-demand IMAP connection, and proactively send the refreshed page over the session's WebSocket. The frontend replaces its displayed message list with the received state; it must not need to request a second refresh in response to a change-only event.
 
-The client replaces its displayed message list with the response. The backend must not calculate differences between successive message lists, fetch unrelated pages, or identify individual changed message UIDs solely to refresh the list.
+The backend must not calculate differences between successive message lists, fetch unrelated pages, or identify individual changed message UIDs solely to refresh the list. If the affected folder is not open in a session, only its relevant counters and folder state need updating for that session.
 
-For folders that are not open, only the relevant counters and folder state need updating.
+Backend-driven refreshes must use the **current** per-session presentation context; outdated work for a previous folder, page, or sort selection must not overwrite a newer view. A separate new-mail event intended for user notification may be sent alongside refreshed data, without replacing the state update.
 
 **Related functional requirements:** RFSN006, RFSN007.
 
