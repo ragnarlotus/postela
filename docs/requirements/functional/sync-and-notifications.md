@@ -58,6 +58,8 @@ If Postela cannot retrieve the information needed for an automatic state update,
 
 The folder tree presented to the user must reflect folder creation, deletion, renaming, and subscription changes without a manual refresh. When Postela detects such a change, it must retrieve the **complete current folder tree** and proactively send it to affected authorized clients using the same data structure as an explicit folder-tree query. The frontend must not need to request a refresh in response to a change-only event; Postela must not calculate or transmit differences between trees. If the updated tree cannot be retrieved, Postela sends only the previously defined `mail-state-refresh-failed` error notification and does not send replacement tree data.
 
+If the successfully refreshed tree confirms that a folder open in one or more sessions has been deleted, Postela must clear the active-folder view for **those sessions only**, avoid retrieving messages from the deleted folder, and deliver the updated tree. This confirmed deletion is not, by itself, a synchronization error.
+
 ### Real-time communication
 
 #### RFSN009 — Bidirectional communication
