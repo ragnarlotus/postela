@@ -336,25 +336,22 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 
 #### RTCA028 — Protocol version negotiation
 
-The WebSocket protocol must be semantically versioned (`MAJOR.MINOR.PATCH`).
+**Maintain two independent versions:**
 
-**Independent application and protocol versions:**
-
-1. Maintain **two separate version numbers**: the Postela application/release version and the WebSocket protocol version. Improving or releasing Postela does **not** by itself change the protocol version.
-2. Increment the protocol version only when its communication contract changes, independently of the application's release number. Compatible protocol changes remain within the same major version; breaking changes require a new protocol major version.
-3. Each deployed backend release implements **one current protocol contract and one implementation of its business logic**. It must not retain parallel historical protocol implementations, run separate backend versions, or branch business logic according to an incoming client protocol version just to support older clients.
-4. A client is admitted only if its version is compatible with the backend's current protocol contract; incompatible clients must update. **Do not guarantee indefinite backward compatibility** or silently adapt incompatible clients.
-5. The precise acceptance rules for differing minor and patch versions, including any negotiation outcome fields, remain to be decided separately. A common major version alone must not be used to claim compatibility without verifying the actual contract.
-6. If future concrete requirements justify a compatibility adapter confined to the protocol boundary, assess that change separately rather than introducing version-specific business logic preemptively.
+1. The **Postela application/release version** uses semantic versioning (`MAJOR.MINOR.PATCH`). Improvements and releases that do not alter the communication contract leave the protocol revision unchanged.
+2. The **WebSocket protocol revision** is a **positive, sequential integer** (`1`, `2`, `3`, …), independent of the Postela release version. Increment it whenever the client–backend communication contract changes, regardless of whether the change is small, additive, or breaking. Do not classify protocol changes as major, minor, or patch.
+3. Each deployed backend release exposes **one current protocol revision and one implementation of its business logic**. Do not maintain parallel historical protocol implementations or version-dependent business logic simply to support older clients.
+4. **Accept a client only when its protocol revision matches the backend's revision exactly.** Any different revision is incompatible, regardless of whether it is older or newer; the client must update to use the current contract. No backward-compatibility guarantee, adapter, or multi-version negotiation is required.
+5. If a concrete future requirement justifies backward compatibility, evaluate an explicitly scoped protocol-boundary adapter separately rather than introducing multiple versions of business logic in advance.
 
 **Initial client protocol greeting:**
 
-1. After establishing the authenticated WebSocket, the frontend must send a JSON message with `type: "protocol_hello"` and its supported `version` string as the **first WebSocket application message**.
-2. Example: `{ "type": "protocol_hello", "version": "1.0.0" }`. This is a protocol-negotiation message, not an ordinary `RTCA027` operation request; no per-request version parameter is required.
-3. The backend must validate the supplied version and establish protocol compatibility **before processing any application operation**. Reject application operations sent before negotiation has completed; do not execute or queue them as eligible work.
-4. The **backend greeting response and precise compatibility rules** will be agreed separately; this decision establishes only the frontend's initial message and the requirement to complete negotiation before operations.
+1. After establishing the authenticated WebSocket, the frontend must send a JSON message with `type: "protocol_hello"` and its protocol `version` as a **positive JSON integer** in the **first WebSocket application message**.
+2. Example: `{ "type": "protocol_hello", "version": 1 }`. This is a protocol-negotiation message, not an ordinary `RTCA027` operation request; no per-request version parameter is required.
+3. The backend must compare that revision with its own for **exact equality** before processing application operations. Reject operations sent before negotiation has completed; do not execute or queue them as eligible work.
+4. The **successful backend greeting response** remains to be agreed separately; this requirement establishes the initial client message and exact-match acceptance rule.
 
-Incompatible versions must produce a specific error followed by controlled connection closure, **without automatic reconnection attempts**. Protocol incompatibility alone must not invalidate an otherwise valid user session.
+Incompatible revisions must produce a specific error followed by controlled WebSocket closure, **without automatic reconnection attempts**. Protocol incompatibility alone must not invalidate an otherwise valid user session.
 
 #### RTCA029 — Consistent errors and session failures
 
