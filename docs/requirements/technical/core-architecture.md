@@ -523,6 +523,8 @@ The log directory, maximum size per file, and maximum number of retained files m
 
 Concurrent goroutine logging and rotation must be coordinated safely. Compression and an external rotation dependency are not required for the initial release.
 
+**RTCA038 is complete for the approved scope.** Postela rotates log files internally by size, with configurable directory, per-file size and retention count; old files are removed as needed, and concurrent writes/rotation must be safe. Default values and concrete configuration keys belong to the backend configuration requirements. Neither compression nor external log-rotation tooling is required for the initial release.
+
 ### Service lifecycle and deployment
 
 #### RTCA039 — Startup validation and initialization
