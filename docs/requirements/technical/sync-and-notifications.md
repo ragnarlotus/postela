@@ -161,7 +161,7 @@ The client application is responsible for reconnecting its WebSocket after an un
 
 Use the **same fixed interval before each reconnection attempt, including the first**; **do not increase the delay exponentially**. A successful reconnection resets the attempt counter. The client uses the configuration received at login even when the backend is temporarily unreachable.
 
-If the connection is restored and the session remains valid, the client may resume without asking the user to enter credentials again. The backend's session-retention behavior while the WebSocket is unavailable will be specified in the session requirements.
+If the connection is restored and the session remains valid, the client may resume without asking the user to enter credentials again. The backend derives the disconnected-session retention period from this retry budget plus a small fixed margin, as specified in `RTCA020`.
 
 After three unsuccessful attempts, apply the definitive frontend failure handling in `RTSN016`. A received definitive close code under `RTSN015` suppresses reconnection instead.
 
@@ -217,4 +217,4 @@ These tests establish compatibility for the tested environment. **They do not co
 
 ## Open technical decisions
 
-Retry delays and timeouts (including TCP Keepalive timing values), outstanding operation-specific WebSocket payload details, and how long the backend retains a session after WebSocket loss remain to be specified. TCP Keepalive is the selected initial idle IMAP monitoring-connection detection mechanism under `RTSN011`. The definitive WebSocket close codes `4001`–`4003` are defined in `RTSN015`. Remaining choices must preserve the functional behavior defined in the related `RFSN` requirements.
+Retry delays and timeouts (including TCP Keepalive timing values), and outstanding operation-specific WebSocket payload details remain to be specified. Disconnected-session retention is derived from the WebSocket retry budget under `RTCA020`. TCP Keepalive is the selected initial idle IMAP monitoring-connection detection mechanism under `RTSN011`. The definitive WebSocket close codes `4001`–`4003` are defined in `RTSN015`. Remaining choices must preserve the functional behavior defined in the related `RFSN` requirements.
