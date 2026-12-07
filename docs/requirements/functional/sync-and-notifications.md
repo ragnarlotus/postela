@@ -94,7 +94,9 @@ If the connection closes without a received indication of intentional terminatio
 
 #### RFSN017 — Backend reconnection failure
 
-If all three attempts to reconnect to the backend fail, the client must log the user out, end its local session, and explain that it cannot connect to the backend.
+If all three attempts to reconnect to the backend fail, the client must end its local authenticated session and return to the login screen **without automatically attempting a new login**. Exhausting WebSocket reconnection attempts alone must not be presented as a confirmed backend-connectivity failure.
+
+If the user subsequently attempts to log in and the backend cannot be reached via HTTPS, the client must then explain the connectivity failure. The backend separately invalidates the disconnected session after its configured retention period; this cleanup must not depend on the client being able to send a logout request.
 
 #### RFSN018 — Restoring client state after reconnection
 
