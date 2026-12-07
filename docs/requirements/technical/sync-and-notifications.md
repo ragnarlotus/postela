@@ -58,6 +58,8 @@ The backend's IMAP client must continuously process unsolicited server responses
 
 Message and flag changes are received through `STATUS` responses; folder structure and subscription changes are received through `LIST` responses. Event handlers must not block the connection's response-reading loop.
 
+Although `NOTIFY` subscribes to `MessageNew` and `MessageExpunge`, for a mailbox that is not selected both can produce an unsolicited `STATUS` response (`RFC 5465`, sections 5.2–5.3), rather than a distinct event-type indicator. Consequently, a `STATUS` change alone must not be presented to the frontend as a confirmed arrival of new mail or as a confirmed message deletion. The backend may identify a more specific change only when the information actually available establishes it.
+
 **Related functional requirements:** RFSN001–RFSN005.
 
 #### RTSN005 — Handling partial STATUS responses
@@ -118,9 +120,9 @@ Clearing an already inactive view must also succeed. It must not invalidate the 
 
 On an IMAP change, the backend must determine which authorized sessions' views are affected, retrieve the appropriate current data, and send state updates over each session's WebSocket. Folder counters and folder-tree changes must also be delivered as updated data rather than bare 'something changed' signals. Avoid retrieving an unrelated message page for a session not viewing the affected folder.
 
-**If the backend cannot retrieve data needed for an automatic frontend state update, it must send only an asynchronous error notification describing that refresh failure to the affected session, without sending an incomplete, empty, or fabricated state update.** This is a backend-initiated notification, not an error response to a frontend request. The error uses the common language-independent `code`, diagnostic `message`, and optional `details` conventions of `RTCA029`; its exact asynchronous event name and payload contract remain to be defined. The frontend retains its previously displayed data, without treating the failed refresh as a successful update.
+**If the backend cannot retrieve data needed for an automatic frontend state update, it must send only an asynchronous error notification to the affected session, explaining that a change was detected on the mail server but the updated information could not be retrieved.** Do not assert that a new message arrived, a message was removed, or another specific change occurred unless independently confirmed. Do not send an incomplete, empty, or fabricated state update. This is a backend-initiated notification, not an error response to a frontend request. The error uses the common language-independent `code`, diagnostic `message`, and optional `details` conventions of `RTCA029`; its exact asynchronous event name and payload contract remain to be defined. The frontend retains its previously displayed data, without treating the failed refresh as a successful update.
 
-A separate **user-facing event notification**, such as new-mail arrival, may accompany the updated data when appropriate; it is distinct from the state update and does not trigger a mandatory client-side refetch. The concrete event names and payload shapes remain to be specified in their protocol contracts.
+A separate **user-facing event notification**, such as new-mail arrival, may accompany successfully updated data **only if that specific event is reliably established**; an ambiguous IMAP `STATUS` response is not enough to claim new mail. This notification is distinct from the state update and does not trigger a mandatory client-side refetch. The concrete event names and payload shapes remain to be specified in their protocol contracts.
 
 **Related functional requirements:** RFSN006–RFSN010.
 
@@ -132,7 +134,7 @@ When an IMAP change affects a folder currently visible in an authenticated sessi
 
 The backend must not calculate differences between successive message lists, fetch unrelated pages, or identify individual changed message UIDs solely to refresh the list. If the affected folder is not open in a session, only its relevant counters and folder state need updating for that session.
 
-Backend-driven refreshes must use the **current** per-session presentation context; outdated work for a previous folder, page, or sort selection, including work begun before the active folder was cleared, must not overwrite a newer view. A separate new-mail event intended for user notification may be sent alongside refreshed data, without replacing the state update. **When retrieval of the updated page fails, send only the refresh-error notification defined in `RTSN008` for that failure; do not send a replacement page or an additional new-mail event as part of the failed refresh.**
+Backend-driven refreshes must use the **current** per-session presentation context; outdated work for a previous folder, page, or sort selection, including work begun before the active folder was cleared, must not overwrite a newer view. A separate new-mail event intended for user notification may be sent alongside refreshed data, without replacing the state update. **When retrieval of the updated page fails, send only the generic refresh-error notification defined in `RTSN008` for that failure**: a mail-server change was detected but its updated data could not be retrieved. Do not send a replacement page or identify the change as new mail or deletion without reliable evidence.
 
 **Related functional requirements:** RFSN006, RFSN007.
 
