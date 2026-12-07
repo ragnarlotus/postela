@@ -26,7 +26,7 @@ The backend must preserve the server's namespace and hierarchy separators, rathe
 
 #### RFRM002 — Folder status and special-folder roles
 
-For each folder, Postela must provide the total message count, unread message count, and subscription state when the server supplies them.
+For each folder, Postela must provide the total message count, unread message count, and a required `subscribed: boolean | null` field: `true` for confirmed subscription, `false` for confirmed absence of subscription, and `null` when subscription status cannot be established from the available server information. Unknown status must never be treated as confirmed unsubscribed.
 
 It must also indicate the applicable special-folder role (`Sent`, `Drafts`, `Trash`, `Junk`, or `Archive`), resolved according to the user, administrator, and IMAP `SPECIAL-USE` policies established in `RTGS`.
 
@@ -51,7 +51,7 @@ The backend must not invent a global quota by adding unrelated or overlapping qu
 
 #### RFRM005 — Subscription status without subscription management
 
-Postela must expose each folder's IMAP subscription status, but its mailbox listing must not be restricted to subscribed folders.
+Postela must expose each folder's IMAP subscription status through the agreed `subscribed: boolean | null` field, but its mailbox listing must not be restricted to subscribed folders.
 
 Changing subscriptions using `SUBSCRIBE` or `UNSUBSCRIBE` is **deferred** from the initial release. A missing subscription must not hide an otherwise available folder from the backend's folder inventory.
 
