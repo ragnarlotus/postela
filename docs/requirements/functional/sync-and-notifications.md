@@ -52,6 +52,8 @@ Postela must track the currently viewed folder, page, and sorting separately for
 
 For a folder that is not currently being viewed, Postela must update its counters without refreshing its message list. User-facing events, such as a new-mail notification, may be sent separately from the refreshed data.
 
+If Postela cannot retrieve the information needed for an automatic state update, it must send **only an error notification** for that failed refresh, without sending replacement data or requiring the frontend to clear its existing display. This applies to automatic message-page, folder-counter, and folder-tree refresh failures.
+
 #### RFSN008 — Updating the folder tree
 
 The folder tree presented to the user must reflect folder creation, deletion, renaming, and subscription changes without a manual refresh. Postela must retrieve and send the updated folder-tree data directly to affected authorized clients, rather than only telling them that a folder changed and requiring a follow-up fetch.
