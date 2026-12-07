@@ -68,6 +68,10 @@ An unsolicited `STATUS` response may contain only the attributes affected by a c
 
 Relevant attributes include `MESSAGES`, `UNSEEN`, `UIDNEXT`, and `HIGHESTMODSEQ` when supplied. `HIGHESTMODSEQ` may indicate flag changes but must not be used to maintain an incremental local message store.
 
+**Folder-counter refresh:** When the unsolicited `STATUS` response provides all values required for the frontend's affected counters (including total messages and unread messages), use those values directly without making an additional IMAP query solely to retrieve the same counters. If any value required for a complete counter update is missing, retrieve the missing current values from the IMAP server before sending the update. Never substitute zero for an absent attribute or send an incomplete counter update to the frontend.
+
+Send the complete refreshed counters directly over the authorized sessions' WebSockets under `RTSN008`. If the additional retrieval fails, do not send a partial replacement: emit only the already-defined `mail-state-refresh-failed` asynchronous error notification for that failed refresh, as specified in `RTSN008`.
+
 **Related functional requirements:** RFSN002–RFSN004, RFSN006.
 
 #### RTSN006 — Handling LIST and folder changes
