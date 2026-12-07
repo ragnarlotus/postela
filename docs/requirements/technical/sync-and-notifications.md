@@ -158,11 +158,13 @@ Retry intervals and timeouts remain to be determined.
 
 #### RTSN015 — Identifying intentional WebSocket closure
 
-Intentional WebSocket termination must convey a reason identifiable by the client, using an appropriate WebSocket close code or an application message delivered before closing.
+**Identify definitive intentional WebSocket terminations using application-defined close codes in the private range `4000`–`4999`.** The frontend must interpret a reliably received definitive close code to determine the reason and **suppress automatic reconnection**, including when the session was terminated or the mail-monitoring connection failed definitively.
 
-A definitive termination reason must suppress automatic reconnection. If the client does not receive a reliable indication of intentional termination, it must apply the unexpected-disconnection retry policy.
+Do **not** require a separate JSON notification before closing solely to communicate this reason: the WebSocket close code is the protocol signal. A short close reason may supply technical context, but the client must identify the condition using the close code, not by parsing reason text.
 
-Exact close codes and message formats remain to be decided.
+If the client does **not** receive a reliably identifiable definitive close code (for example, because of an abrupt network interruption), it must follow the unexpected-disconnection retry policy in `RTSN014`. Do not infer intentional termination solely from a broken connection.
+
+**The exact private close-code assignments remain to be defined separately.** They must distinguish the definitive reasons that require different client handling, without introducing unnecessary codes.
 
 **Related functional requirements:** RFSN014, RFSN016.
 
