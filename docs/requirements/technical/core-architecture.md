@@ -249,9 +249,9 @@ No frontend framework, including Vue, React, or Angular, may be assumed by the b
 The WebSocket protocol must support these message categories:
 
 - **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
-- **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier.
-- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be replaced by change-only signals requiring a separate frontend refresh request.
-- **Supplemental folder change event:** an asynchronous JSON object whose specific `type` identifies a confirmed folder change and whose `data` contains the affected paths. Under `RTSN006`, `folder_created`, `folder_deleted`, and `folder_updated` are sent **in addition to** the complete refreshed folder tree, to all sessions authorized for the account, regardless of which folder they are viewing. These events are not user-facing `info`/`warning`/`error` notifications and do not require a separate client fetch.
+- **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier. **Exception:** successful folder-hierarchy retrieval, including initial loading, sends the same `type: "folder_tree"` and `data` contract as a later backend-pushed full-tree update; failures of the originating request still use the standard `response`/`error` envelope.
+- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be replaced by change-only signals requiring a separate frontend refresh request. The **complete folder hierarchy** always uses `type: "folder_tree"` with the same `data` schema, whether sent in response to an initial/explicit retrieval or after a server-side change.
+- **Supplemental folder change event:** an asynchronous JSON object whose specific `type` identifies a confirmed folder change and whose `data` contains the affected paths. Under `RTSN006`, `folder_created`, `folder_deleted`, and `folder_renamed` are sent **in addition to** the complete refreshed folder tree, to all sessions authorized for the account, regardless of which folder they are viewing. These events are not user-facing `info`/`warning`/`error` notifications and do not require a separate client fetch.
 - **Asynchronous notification:** an independent JSON object with required root fields `type` (severity: `"info"`, `"warning"`, or `"error"`) and `code` (stable event identifier), plus optional `data` for structured context. Notifications have **no `message` field**. The backend decides severity; the frontend chooses the localized display text by `code` and presentation by `type`. Notifications do not replace backend-pushed state updates or require a frontend refresh request.
 
 **Approved frontend request envelope:**
@@ -297,7 +297,7 @@ Failed operation:
 }
 ```
 
-The response's `operation` identifies the requested operation. A successful response contains `result`, whereas a failed response contains `error` following the shared object defined in `RTCA029`. **Never include both** `result` and `error` in the same response.
+The response's `operation` identifies the requested operation. A successful response contains `result`, whereas a failed response contains `error` following the shared object defined in `RTCA029`. **Never include both** `result` and `error` in the same response. The one approved success-envelope exception is folder-tree retrieval: it delivers `type: "folder_tree"` with `data` rather than a `type: "response"`/`result` message; folder-tree retrieval errors remain ordinary error responses bound to the operation.
 
 **Asynchronous backend-pushed state update (illustrative example):**
 
@@ -313,6 +313,8 @@ The response's `operation` identifies the requested operation. A successful resp
 ```
 
 This example carries **actual refreshed values** for the frontend to apply directly; a bare `folder_changed` event identifying only a folder is **not** a substitute for sending the updated state. For message-page updates, `data` must reuse the successful message-list query's result schema, including the complete visible-page messages and pagination, together with the affected folder and effective page/sorting context needed to check view relevance; see `RTSN009`. Do not define a separate message-list format for pushed updates.
+
+**Complete folder-tree delivery (initial/explicit retrieval and later changes):** The message always has `type: "folder_tree"` and `data` containing the complete hierarchy in the single folder-inventory schema defined by `RTRM001`. Do not define separate initial-response and update payload formats; this is the documented exception to the generic successful request-response envelope.
 
 **Supplemental folder change event envelopes (approved under `RTSN006`):**
 
@@ -342,7 +344,7 @@ Confirmed rename:
 
 ```json
 {
-  "type": "folder_updated",
+  "type": "folder_renamed",
   "data": {
     "old_path": "INBOX/Proyectos",
     "new_path": "INBOX/Trabajo"
@@ -350,7 +352,7 @@ Confirmed rename:
 }
 ```
 
-All three event types use the **same corresponding payload for every authorized session**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. **For each confirmed creation, deletion, or rename, first obtain the complete updated tree, then send the corresponding event before the full tree update over each authorized session's WebSocket, preserving that order per session.** If the tree cannot be retrieved, send neither the specific event nor a replacement tree; emit only the `mail-state-refresh-failed` notification under `RTSN006`. Folder subscription-only changes are communicated **only** via the refreshed folder tree and have no supplemental subscription event. Emit `folder_created` **only when creation is reliably confirmed**; an isolated unsolicited IMAP `LIST` response is not proof of creation. The `folder_updated` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
+All three event types use the **same corresponding payload for every authorized session**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. **For each confirmed creation, deletion, or rename, first obtain the complete updated tree, then send the corresponding event before the full tree update over each authorized session's WebSocket, preserving that order per session.** If the tree cannot be retrieved, send neither the specific event nor a replacement tree; emit only the `mail-state-refresh-failed` notification under `RTSN006`. Folder subscription-only changes are communicated **only** via the refreshed folder tree and have no supplemental subscription event. Emit `folder_created` **only when creation is reliably confirmed**; an isolated unsolicited IMAP `LIST` response is not proof of creation. The `folder_renamed` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
 
 **Asynchronous notifications (illustrative examples):**
 
