@@ -311,6 +311,13 @@ For general notifications, `type` directly identifies the event without an extra
 
 The `operation` name identifies the active replaceable query within its authenticated session; the latest query of that operation supersedes earlier unfinished queries of the same operation, regardless of `params`. Independent operations may complete and respond out of order. Cross-operation exclusions, if needed, must be specified explicitly for the affected operations rather than assumed globally.
 
+**Handling invalid client requests:**
+
+1. If a valid JSON request identifies an `operation` but the operation is **unknown** or its `params` are **invalid**, return a `type: "response"` message containing that received `operation` and an identifiable `error` object following `RTCA029`. Do not execute the invalid request; the error does not by itself close the WebSocket or invalidate the authenticated session.
+2. If the incoming message is **not valid JSON**, or cannot identify a request's `operation` because that field is missing, send a standalone `type: "protocol_error"` event rather than fabricating a response bound to an unknown operation. Its detailed payload remains to be specified.
+3. Keep the WebSocket and valid authenticated session open for these ordinary protocol/request-validation failures. Existing security, session-expiration, and protocol-version rules may independently require disconnecting; this rule must not override those conditions.
+4. Ensure the client receives error information instead of waiting indefinitely for an invalid request to succeed. Neither kind of validation failure requires a `request_id`.
+
 #### RTCA028 — Protocol version negotiation
 
 The WebSocket protocol must be semantically versioned (`MAJOR.MINOR.PATCH`).
