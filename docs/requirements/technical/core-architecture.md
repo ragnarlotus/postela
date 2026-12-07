@@ -291,8 +291,7 @@ Failed operation:
   "type": "response",
   "operation": "search",
   "error": {
-    "code": "invalid-search-criteria",
-    "message": "Search criteria are required"
+    "code": "invalid-search-criteria"
   }
 }
 ```
@@ -396,12 +395,11 @@ For a request missing its operation name, use the same `type: "error"` with `cod
 
 1. The client must provide its protocol revision as a **positive JSON integer** named `protocol_version` in the existing HTTPS login request, alongside the authentication data and any optional `client_id` defined by `RTCA015`. Example of the additional field only: `{ "protocol_version": 1 }`; this example is **not** the complete login request.
 2. **Before user authentication and session creation**, the backend must compare `protocol_version` with its current revision for **exact equality**.
-3. When revisions differ, return a structured **HTTPS login error** with the established shared error fields: `code: "incompatible-protocol"`, a technical `message`, and `details` containing integer `client_version` and `server_version`. For example, the error object:
+3. When revisions differ, return a structured **HTTPS login error** with the shared error fields: the stable `code: "incompatible-protocol"` and `details` containing integer `client_version` and `server_version`. Do not send a `message` string; the frontend supplies localized text for the code. For example, the error object:
 
    ```json
    {
      "code": "incompatible-protocol",
-     "message": "Client protocol revision is incompatible",
      "details": {
        "client_version": 1,
        "server_version": 2
@@ -432,12 +430,12 @@ Operation failures must use stable, language-independent error codes, with enoug
 
 Backend-originated warning notifications must not, solely because they were sent, terminate an active advanced search or discard its session cache. Any independent invalidation resulting from actual relevant IMAP state changes remains subject to the existing search-cache rules.
 
-**Common JSON error object for failed operations:**
+**Common JSON error object for failed operations and HTTPS requests:**
 
-1. Represent an operation error as a JSON object with a required stable, language-independent string `code`, a required technical diagnostic string `message`, and optional structured `details` for operation-specific context.
-2. For example: `{ "code": "folder-not-found", "message": "One or more requested folders do not exist", "details": { "folders": ["Archive/2025"] } }`.
-3. Place this object in the error-bearing response associated with the originating request, under the generic WebSocket response envelope to be finalized in `RTCA027`.
-4. The client uses `code` to select a localized user-facing message. `message` is diagnostic information rather than prelocalized display text; `details` provides context without requiring a separate error-object schema for every operation.
+1. Represent an error as a JSON object with a required stable, language-independent string `code` and optional structured `details` for operation-specific context. **Do not include a `message` field** in WebSocket error responses or HTTPS error responses.
+2. For example: `{ "code": "folder-not-found", "details": { "folders": ["Archive/2025"] } }`.
+3. Place this object in the error-bearing response associated with the originating request: under the `error` field of the WebSocket response envelope in `RTCA027`, or within the existing HTTP endpoint's error envelope. This shared object does not change the enclosing HTTP response shape or its status code.
+4. The frontend uses `code` to select a localized user-facing message; `details` supplies structured information when needed. The backend maintains documented meanings for the codes and retains technical diagnostics in server logs instead of transmitting them in an error `message`.
 
 **Common warning notification and ordered delivery after a partial result:**
 
@@ -455,7 +453,7 @@ Backend-originated warning notifications must not, solely because they were sent
 4. If the cached search result is independently invalidated and a subsequent page request **regenerates** the search, report any **new partial failures from that regeneration** with a new warning. This also applies if the same mailboxes fail again during the new execution.
 5. Apply the same principle to other operations: reuse of a previously produced partial result does not, by itself, justify another warning; a newly executed operation with a newly detected partial failure does.
 
-**The `message` field in the shared error object above applies only to failed-operation responses, not asynchronous notifications.** All asynchronous notifications use the root `type`/`code` and optional `data` contract of `RTCA027`, with no `message`. Maintain a documented mapping of notification codes to their meaning and emission conditions for frontend localization; store technical error diagnostics in backend logs.
+**No error or notification payload contains a `message` field.** Failed WebSocket operations and HTTPS requests return the shared `code`/`details` error object; asynchronous notifications use the root `type`/`code` and optional `data` contract of `RTCA027`. Maintain documented meanings and emission conditions for all error and notification codes for frontend localization, and store technical diagnostics in backend logs.
 
 The general WebSocket request/response envelope remains separately defined under `RTCA027`; this requirement fixes the warning notification, its adjacent delivery, and its repeat policy.
 
