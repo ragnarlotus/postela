@@ -361,7 +361,7 @@ For a request missing its operation name, use `code: "missing-operation"` with a
    }
    ```
 
-4. For this error, **do not authenticate the user, create a session, or open a WebSocket**. The frontend must report that its client needs updating and must not retry the same incompatible login automatically. The precise HTTP error status and login response envelope belong to the HTTP authentication contract.
+4. For this error, return **HTTP 409 Conflict** with the structured `incompatible-protocol` error object specified above. The frontend must distinguish this from invalid credentials, inform the user that the client needs updating, and must not retry the same incompatible login automatically. **Do not authenticate the user, create a session, or open a WebSocket.** The enclosing HTTP login error response format remains governed by the HTTP authentication contract.
 5. Once compatibility and authentication succeed, **bind the accepted protocol revision to the authenticated session**. Validate it when the session is used to establish or reestablish its WebSocket. A WebSocket reconnect using a still-valid session must not require sending credentials or negotiating the protocol again; a session-bound mismatch must prevent WebSocket establishment without changing the existing session-expiration and revocation policies.
 6. **Do not use the former WebSocket negotiation messages `protocol_hello` or `protocol_ready`**. No WebSocket negotiation timer or pre-operation greeting is needed: the client opens its authenticated WebSocket only after successful HTTPS login.
 
