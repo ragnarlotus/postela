@@ -128,7 +128,7 @@ The backend must detect when the persistent IMAP monitoring connection terminate
 
 The absence of IMAP notifications does not itself indicate failure. No separate periodic IMAP command (such as `NOOP`) is required solely for connection-health polling in the initial implementation.
 
-When an established monitoring connection is confirmed unusable, mark it unavailable and initiate the existing IMAP recovery procedure in `RTSN012`. The specific TCP Keepalive timing values and defaults remain to be determined.
+When an established monitoring connection is confirmed unusable, mark it unavailable and initiate the existing IMAP recovery procedure in `RTSN012`. **Defer choosing specific TCP Keepalive timing values and defaults until implementation testing** with Go and the target deployment operating system, where actual failure-detection behavior and platform support can be verified; do not fix arbitrary values in advance.
 
 **Related functional requirements:** RFSN011.
 
