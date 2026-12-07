@@ -182,7 +182,11 @@ These three codes identify **definitive** intentional disconnections. Unknown or
 
 #### RTSN016 — Final WebSocket reconnection failure
 
-After three unsuccessful WebSocket reconnection attempts, the client must clear its local session, log the user out, and display an error identifying the backend as unreachable.
+After three unsuccessful WebSocket reconnection attempts, the client must clear its local authenticated session and return to the login screen, **without attempting to reauthenticate automatically**. It must **not immediately display a definitive backend-connectivity error** merely because WebSocket reconnection failed; that failure alone does not establish whether the backend is unreachable or the session has expired.
+
+If the user then initiates a new HTTPS login and the backend cannot be reached, the client must display a backend-connectivity error for that login attempt. Other HTTPS login failures must be handled according to their respective authentication or protocol errors.
+
+A client-side logout after reconnection failure must **not require successfully notifying the backend**. The backend independently expires the disconnected session after its configured retention period under `RTCA020`; a successful explicit logout request, when deliverable, retains its immediate invalidation semantics under `RTCA021`.
 
 **Related functional requirements:** RFSN017.
 
