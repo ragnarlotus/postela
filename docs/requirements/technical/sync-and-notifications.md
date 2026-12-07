@@ -132,9 +132,11 @@ The exact method and timeouts for detecting inactive connections remain to be de
 
 After an unexpected IMAP disconnection, the backend must make **up to three reconnection attempts**.
 
+The backend must use the **same fixed waiting interval between consecutive IMAP reconnection attempts**, without exponential backoff. The interval must be configurable by the administrator through the backend's layered configuration; it is **independent of the frontend WebSocket reconnection interval** defined in `RTSN014` and is not a user-editable preference or part of `client_config`. The specific duration and IMAP connection/authentication timeouts remain to be determined.
+
 For each successful network reconnection, the backend must authenticate again, enable `CONDSTORE`, and reestablish the `NOTIFY PERSONAL` subscription with the events defined in RTSN003.
 
-Monitoring may be considered restored only after these steps succeed. Retry intervals and timeouts remain to be determined.
+Monitoring may be considered restored only after these steps succeed. A failure during authentication or subscription restoration does not count as restored monitoring; the backend must respect the same three-attempt limit.
 
 **Related functional requirements:** RFSN012, RFSN013.
 
