@@ -350,7 +350,7 @@ Confirmed rename:
 }
 ```
 
-All three event types use the **same corresponding payload for every authorized session**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. Emit `folder_created` **only when creation is reliably confirmed**; an isolated unsolicited IMAP `LIST` response is not proof of creation. The `folder_updated` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
+All three event types use the **same corresponding payload for every authorized session**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. Folder subscription-only changes are communicated **only** via the refreshed folder tree and have no supplemental subscription event. Emit `folder_created` **only when creation is reliably confirmed**; an isolated unsolicited IMAP `LIST` response is not proof of creation. The `folder_updated` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
 
 **Asynchronous notifications (illustrative examples):**
 
