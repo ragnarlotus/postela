@@ -251,7 +251,7 @@ The WebSocket protocol must support these message categories:
 - **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
 - **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier.
 - **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be replaced by change-only signals requiring a separate frontend refresh request.
-- **Supplemental folder change event:** an asynchronous JSON object whose specific `type` identifies a confirmed folder change and whose `data` contains the affected paths. Under `RTSN006`, `folder_deleted` and `folder_updated` are sent **in addition to** the complete refreshed folder tree, to all sessions authorized for the account, regardless of which folder they are viewing. These events are not user-facing `info`/`warning`/`error` notifications and do not require a separate client fetch.
+- **Supplemental folder change event:** an asynchronous JSON object whose specific `type` identifies a confirmed folder change and whose `data` contains the affected paths. Under `RTSN006`, `folder_created`, `folder_deleted`, and `folder_updated` are sent **in addition to** the complete refreshed folder tree, to all sessions authorized for the account, regardless of which folder they are viewing. These events are not user-facing `info`/`warning`/`error` notifications and do not require a separate client fetch.
 - **Asynchronous notification:** an independent JSON object with required root fields `type` (severity: `"info"`, `"warning"`, or `"error"`) and `code` (stable event identifier), plus optional `data` for structured context. Notifications have **no `message` field**. The backend decides severity; the frontend chooses the localized display text by `code` and presentation by `type`. Notifications do not replace backend-pushed state updates or require a frontend refresh request.
 
 **Approved frontend request envelope:**
@@ -316,6 +316,17 @@ This example carries **actual refreshed values** for the frontend to apply direc
 
 **Supplemental folder change event envelopes (approved under `RTSN006`):**
 
+Confirmed creation:
+
+```json
+{
+  "type": "folder_created",
+  "data": {
+    "path": "INBOX/Proyectos"
+  }
+}
+```
+
 Confirmed deletion:
 
 ```json
@@ -339,7 +350,7 @@ Confirmed rename:
 }
 ```
 
-Both events use the **same payload for every authorized session**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. The `folder_updated` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
+All three event types use the **same corresponding payload for every authorized session**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. Emit `folder_created` **only when creation is reliably confirmed**; an isolated unsolicited IMAP `LIST` response is not proof of creation. The `folder_updated` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
 
 **Asynchronous notifications (illustrative examples):**
 
