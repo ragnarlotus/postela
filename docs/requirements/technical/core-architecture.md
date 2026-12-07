@@ -312,7 +312,7 @@ The response's `operation` identifies the requested operation. A successful resp
 }
 ```
 
-This example carries **actual refreshed values** for the frontend to apply directly; a bare `folder_changed` event identifying only a folder is **not** a substitute for sending the updated state.
+This example carries **actual refreshed values** for the frontend to apply directly; a bare `folder_changed` event identifying only a folder is **not** a substitute for sending the updated state. For message-page updates, `data` must reuse the successful message-list query's result schema, including the complete visible-page messages and pagination, together with the affected folder and effective page/sorting context needed to check view relevance; see `RTSN009`. Do not define a separate message-list format for pushed updates.
 
 **Separate user-facing event notification (illustrative example):**
 
