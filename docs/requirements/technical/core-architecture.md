@@ -130,9 +130,9 @@ This does not introduce a second token type for different clients: cookie and Be
 
 #### RTCA015 — Authentication flow and WebSocket establishment
 
-The initial login and session creation must use HTTPS.
+The initial login and session creation must use HTTPS. The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If incompatible, reject the login with a structured HTTPS error and do not authenticate, create a session, or establish a WebSocket.
 
-After authentication, the client establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message.
+After successful protocol-revision validation and authentication, the backend binds the accepted `protocol_version` to the session. The client then establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message. The backend must also validate the session-bound protocol revision during WebSocket establishment and reconnection; there is **no further protocol greeting or negotiation through the WebSocket**.
 
 The backend must continue enforcing session validity and authorization for operations made over an established WebSocket.
 
@@ -334,42 +334,36 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 
 **RTCA027 is complete for the approved scope.** Request, response, asynchronous notification, and protocol-error envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
 
-#### RTCA028 — Protocol version negotiation
+#### RTCA028 — Protocol revision validation during HTTPS login
 
 **Maintain two independent versions:**
 
 1. The **Postela application/release version** uses semantic versioning (`MAJOR.MINOR.PATCH`). Improvements and releases that do not alter the communication contract leave the protocol revision unchanged.
-2. The **WebSocket protocol revision** is a **positive, sequential integer** (`1`, `2`, `3`, …), independent of the Postela release version. Increment it whenever the client–backend communication contract changes, regardless of whether the change is small, additive, or breaking. Do not classify protocol changes as major, minor, or patch.
+2. The **client–backend communication protocol revision** is a **positive, sequential integer** (`1`, `2`, `3`, …), independent of the Postela release version. Increment it whenever the communication contract changes, whether that change is small, additive, or breaking. Do not classify protocol changes as major, minor, or patch.
 3. Each deployed backend release exposes **one current protocol revision and one implementation of its business logic**. Do not maintain parallel historical protocol implementations or version-dependent business logic simply to support older clients.
 4. **Accept a client only when its protocol revision matches the backend's revision exactly.** Any different revision is incompatible, regardless of whether it is older or newer; the client must update to use the current contract. No backward-compatibility guarantee, adapter, or multi-version negotiation is required.
 5. If a concrete future requirement justifies backward compatibility, evaluate an explicitly scoped protocol-boundary adapter separately rather than introducing multiple versions of business logic in advance.
 
-**Initial client protocol greeting:**
+**HTTPS login protocol validation:**
 
-1. After establishing the authenticated WebSocket, the frontend must send a JSON message with `type: "protocol_hello"` and its protocol `version` as a **positive JSON integer** in the **first WebSocket application message**.
-2. Example: `{ "type": "protocol_hello", "version": 1 }`. This is a protocol-negotiation message, not an ordinary `RTCA027` operation request; no per-request version parameter is required.
-3. The backend must compare that revision with its own for **exact equality** before processing application operations. Reject operations sent before negotiation has completed; do not execute or queue them as eligible work.
-4. When the protocol revisions match, the backend must send `{ "type": "protocol_ready", "version": 1 }`, using its **actual current integer protocol revision** in the `version` field. This confirms successful negotiation and that the connection is ready to process application operations. `protocol_ready` is a protocol control message, not an ordinary operation response.
-5. The frontend must **not submit application operations before receiving `protocol_ready`**, and the backend must not process them before negotiation succeeds.
-6. If the client and backend revisions **do not match exactly**, send a `protocol_error` notification using the error fields defined by `RTCA027`, with `code: "incompatible-protocol"`, a technical `message`, and `details` containing the integer `client_version` and `server_version` values. Example:
+1. The client must provide its protocol revision as a **positive JSON integer** named `protocol_version` in the existing HTTPS login request, alongside the authentication data and any optional `client_id` defined by `RTCA015`. Example of the additional field only: `{ "protocol_version": 1 }`; this example is **not** the complete login request.
+2. **Before user authentication and session creation**, the backend must compare `protocol_version` with its current revision for **exact equality**.
+3. When revisions differ, return a structured **HTTPS login error** with the established shared error fields: `code: "incompatible-protocol"`, a technical `message`, and `details` containing integer `client_version` and `server_version`. For example, the error object:
 
    ```json
    {
-     "type": "protocol_error",
-     "data": {
-       "code": "incompatible-protocol",
-       "message": "Client protocol revision is incompatible",
-       "details": {
-         "client_version": 1,
-         "server_version": 2
-       }
+     "code": "incompatible-protocol",
+     "message": "Client protocol revision is incompatible",
+     "details": {
+       "client_version": 1,
+       "server_version": 2
      }
    }
    ```
 
-7. After sending this incompatibility error, **close the WebSocket in a controlled manner**. The frontend must report that its protocol version is incompatible and the client needs updating; it must **not attempt automatic reconnection** for the same incompatibility. The authenticated session itself remains valid.
-
-Protocol incompatibility must not invalidate an otherwise valid authenticated session. The specific WebSocket close code remains governed by the shared connection-close policy and is not introduced here.
+4. For this error, **do not authenticate the user, create a session, or open a WebSocket**. The frontend must report that its client needs updating and must not retry the same incompatible login automatically. The precise HTTP error status and login response envelope belong to the HTTP authentication contract.
+5. Once compatibility and authentication succeed, **bind the accepted protocol revision to the authenticated session**. Validate it when the session is used to establish or reestablish its WebSocket. A WebSocket reconnect using a still-valid session must not require sending credentials or negotiating the protocol again; a session-bound mismatch must prevent WebSocket establishment without changing the existing session-expiration and revocation policies.
+6. **Do not use the former WebSocket negotiation messages `protocol_hello` or `protocol_ready`**. No WebSocket negotiation timer or pre-operation greeting is needed: the client opens its authenticated WebSocket only after successful HTTPS login.
 
 #### RTCA029 — Consistent errors and session failures
 
