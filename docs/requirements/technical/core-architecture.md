@@ -483,6 +483,8 @@ If a WebSocket disconnects unexpectedly:
 
 The restored client must obtain current state as specified in [RTSN017](./sync-and-notifications.md).
 
+**RTCA035 is complete for the approved scope.** Work already executing may finish within its timeouts; queued work for the disconnected client is discarded, and the backend does not replay outstanding requests after reconnection. Operations with uncertain side effects must never be automatically repeated. The recovered client obtains current state according to `RTSN017`, without adding a separate request-recovery mechanism.
+
 ### Logging
 
 #### RTCA036 — Structured logs and configurable levels
