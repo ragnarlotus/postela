@@ -164,7 +164,15 @@ Do **not** require a separate JSON notification before closing solely to communi
 
 If the client does **not** receive a reliably identifiable definitive close code (for example, because of an abrupt network interruption), it must follow the unexpected-disconnection retry policy in `RTSN014`. Do not infer intentional termination solely from a broken connection.
 
-**The exact private close-code assignments remain to be defined separately.** They must distinguish the definitive reasons that require different client handling, without introducing unnecessary codes.
+**Approved definitive WebSocket close codes:**
+
+| Close code | Meaning | Required frontend behavior |
+| --- | --- | --- |
+| `4001` | Authenticated session expired or was invalidated | Do not reconnect automatically; require new authentication |
+| `4002` | Definitive IMAP monitoring connectivity failure after the allowed retries (`RTSN013`) | Do not reconnect automatically; end the affected session and inform the user of the mail-server connectivity failure |
+| `4003` | Intentional backend shutdown (`RTCA040`) | Do not reconnect automatically; end the local session and inform the user that the service was intentionally interrupted |
+
+These three codes identify **definitive** intentional disconnections. Unknown or absent definitive codes do not, on their own, justify suppressing the unexpected-disconnection retry policy. Do not introduce additional application close codes without a concrete reason.
 
 **Related functional requirements:** RFSN014, RFSN016.
 
@@ -192,4 +200,4 @@ These tests establish compatibility for the tested environment. **They do not co
 
 ## Open technical decisions
 
-Retry delays and timeouts, idle-connection failure detection, exact WebSocket message formats and close codes, and how long the backend retains a session after WebSocket loss remain to be specified. These choices must preserve the functional behavior defined in the related `RFSN` requirements.
+Retry delays and timeouts, idle-connection failure detection, outstanding operation-specific WebSocket payload details, and how long the backend retains a session after WebSocket loss remain to be specified. The definitive WebSocket close codes `4001`–`4003` are defined in `RTSN015`. Remaining choices must preserve the functional behavior defined in the related `RFSN` requirements.
