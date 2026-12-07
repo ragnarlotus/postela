@@ -535,6 +535,8 @@ A critical configuration or initialization failure must be logged and must preve
 
 Startup must **not depend on the availability of any configured IMAP, SMTP, or ManageSieve server**. Mail-server connections are established when needed for authentication, monitoring, or operations.
 
+**RTCA039 is complete for the approved scope.** The backend validates configuration and initializes required internal resources before accepting clients; critical startup errors are logged and block startup. Startup does not depend on IMAP, SMTP, or ManageSieve availability. Details of resource initialization remain the responsibility of their corresponding subsystems.
+
 #### RTCA040 — Graceful shutdown
 
 On an intentional shutdown, the backend must stop accepting new connections and requests, allow in-flight operations to finish within a configurable maximum shutdown period, and notify connected clients that the service is terminating.
