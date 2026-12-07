@@ -42,17 +42,19 @@ Postela must detect folder creation, deletion, renaming, and subscription change
 
 #### RFSN006 — Updating folder counters
 
-When a folder's contents or state changes, Postela must update the affected counters, including the total number of messages and the number of unread messages.
+When a folder's contents or state changes, Postela must obtain and send the affected updated counters, including the total number of messages and the number of unread messages, to authorized connected clients. The client must not have to request those counters as a consequence of receiving a change-only notification.
 
 #### RFSN007 — Refreshing the visible message page
 
-When the contents or message state of the folder currently being viewed change, Postela must reload **only the page of messages currently visible to the user**, preserving the selected pagination and sort order, and replace the displayed list with the refreshed result.
+When the contents or message state of the folder currently being viewed change, Postela must reload **only the page of messages currently visible to the user**, preserving that session's selected pagination and sort order, and proactively send the refreshed result for the client to replace its displayed list. This refresh must not depend on a subsequent request from the client after being notified of the change.
 
-For a folder that is not currently being viewed, Postela must update its counters without refreshing its message list.
+Postela must track the currently viewed folder, page, and sorting separately for each session so that concurrent sessions for the same account receive updates appropriate to their respective views.
+
+For a folder that is not currently being viewed, Postela must update its counters without refreshing its message list. User-facing events, such as a new-mail notification, may be sent separately from the refreshed data.
 
 #### RFSN008 — Updating the folder tree
 
-The folder tree presented to the user must reflect folder creation, deletion, renaming, and subscription changes without a manual refresh.
+The folder tree presented to the user must reflect folder creation, deletion, renaming, and subscription changes without a manual refresh. Postela must retrieve and send the updated folder-tree data directly to affected authorized clients, rather than only telling them that a folder changed and requiring a follow-up fetch.
 
 ### Real-time communication
 
