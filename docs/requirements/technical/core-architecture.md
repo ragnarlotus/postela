@@ -214,7 +214,7 @@ These session limits replace the previously considered independent global WebSoc
 
 All valid sessions for the same email address must share **one persistent IMAP monitoring connection for that account**, not one connection per session.
 
-The backend must distribute monitoring events only to sessions authorized for the corresponding account. Each client session retains its own WebSocket.
+The backend must process shared-account monitoring events and distribute resulting state updates and any separate user-facing event notifications only to sessions authorized for the corresponding account. Each client session retains its own WebSocket and independent presentation context under `RTSN008`.
 
 Connection establishment and the `NOTIFY PERSONAL` / `CONDSTORE` implementation are specified in [RTSN001–RTSN006](./sync-and-notifications.md).
 
