@@ -88,6 +88,8 @@ Use the **same data schema as the successful explicit folder-tree query** to pus
 
 If retrieving the complete updated tree fails, do not send a partial, empty, or fabricated replacement tree. Send **only** the existing `{ "type": "error", "code": "mail-state-refresh-failed" }` asynchronous notification for that failed refresh, with optional contextual `data` under `RTSN008`.
 
+**Deletion of a folder currently open in a session:** Once the refreshed tree confirms that the folder no longer exists, clear the active folder, page, and sorting context **only for sessions viewing that deleted folder**, using the same session-scoped invalidation guarantees as `RTSN008`. Suppress any pending message-page refreshes targeting that folder and do not initiate another message retrieval for it. Send the updated folder tree to all affected authorized sessions as usual. This is a successfully processed server-side deletion, **not** a `mail-state-refresh-failed` condition; the backend must not report a synchronization error merely because the previously open folder was removed.
+
 **Related functional requirements:** RFSN005, RFSN008.
 
 ### Data updates and client communication
