@@ -60,7 +60,7 @@ The folder tree presented to the user must reflect folder creation, deletion, re
 
 If the successfully refreshed tree confirms that a folder open in one or more sessions has been deleted, Postela must clear the active-folder view for **those sessions only**, avoid retrieving messages from the deleted folder, and deliver the updated tree. This confirmed deletion is not, by itself, a synchronization error.
 
-If the backend detects and confirms a **rename** of a folder currently open in one or more sessions, it must update those sessions' active-folder references to the new name **without resetting their selected page or sorting**, send the refreshed folder tree, and retrieve and deliver the visible message page using the new name. The user must not have to reopen the folder. Sessions that have already navigated elsewhere must not have their newer view overwritten.
+If the backend detects and confirms a **rename** of a folder currently open in one or more sessions, it must update those sessions' active-folder references to the new name **without resetting their selected page or sorting**, send the refreshed folder tree, and retrieve and deliver the visible message page using the new name. The same applies when a **parent folder is renamed** and an active descendant can be reliably identified at its corresponding new path in the refreshed tree. If that correspondence cannot be established with confidence, Postela must invalidate the affected session's active-folder view rather than assume a new path or fetch unrelated messages. The user must not have to reopen a folder whose new identity is confirmed. Sessions that have already navigated elsewhere must not have their newer view overwritten.
 
 ### Real-time communication
 
