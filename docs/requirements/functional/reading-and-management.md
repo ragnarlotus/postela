@@ -20,7 +20,7 @@ Messages and attachments remain on the IMAP server. Postela must **not persist m
 
 #### RFRM001 — Complete mailbox folder hierarchy
 
-Postela must provide the client with the full IMAP mailbox folder hierarchy available to the authenticated account, including each folder's full server-provided name, position in the hierarchy, and parent-child relationships. Successful initial or explicit hierarchy retrieval and subsequent backend-driven full-tree updates use the same `folder_tree` message type and data schema.
+Postela must provide the client with the full IMAP mailbox folder hierarchy available to the authenticated account, including each folder's full server-provided name, position in the hierarchy, and parent-child relationships. The `folder_tree` payload must represent the hierarchy as **nested folder objects**: `data.folders` contains root folders, each folder carries its full `path` and its direct descendants in a recursive `children` array, without a redundant `parent` field. Successful initial or explicit hierarchy retrieval and subsequent backend-driven full-tree updates use the same `folder_tree` message type and data schema.
 
 The backend must preserve the server's namespace and hierarchy separators, rather than assuming a particular folder naming convention.
 
