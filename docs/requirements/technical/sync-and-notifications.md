@@ -94,7 +94,27 @@ The client may be implemented using any technology capable of speaking the defin
 
 The backend must associate each detected IMAP change with its account and process it to produce **updated client state**, delivered only to sessions authorized for that account. The frontend must not be required to receive a change-only notification and then initiate a separate refresh request for data that the backend can retrieve and send directly.
 
-The backend must retain the **current presentation context separately for each authenticated session**, including the open folder (if any), visible page, and selected sorting criteria and direction. The context must reflect the client's current view, be updated or cleared as the view changes, and must not be shared between sessions of the same account. **The frontend's existing requests to open a folder, change the visible page, or change its sorting must establish or update that session's presentation context**, without any separate subscription or duplicate update request. Record the new context when processing the view-changing request, so work started for an earlier view cannot subsequently overwrite the current one. **When the frontend leaves the message list for a section that does not issue a view-changing query, it must explicitly inform the backend that no folder is currently active**; the backend must then clear the session's active-folder/page/sorting context. The exact operation name and payload for this explicit view-clear signal remain to be defined in the protocol contract.
+The backend must retain the **current presentation context separately for each authenticated session**, including the open folder (if any), visible page, and selected sorting criteria and direction. The context must reflect the client's current view, be updated or cleared as the view changes, and must not be shared between sessions of the same account. **The frontend's existing requests to open a folder, change the visible page, or change its sorting must establish or update that session's presentation context**, without any separate subscription or duplicate update request. Record the new context when processing the view-changing request, so work started for an earlier view cannot subsequently overwrite the current one. **When the frontend leaves the message list for a section that does not issue a view-changing query, it must explicitly inform the backend that no folder is currently active**; the backend must then clear the session's active-folder/page/sorting context. Use the explicit WebSocket operation `clear_active_folder` to clear the active folder view without issuing an IMAP command. The request must have no operation-specific parameters and use the standard `RTCA027` request envelope:
+
+```json
+{
+  "type": "request",
+  "operation": "clear_active_folder",
+  "params": {}
+}
+```
+
+On receipt of a valid request, the backend must immediately clear only the requesting session's active-folder/page/sorting context, suppress subsequent delivery of obsolete visible-page refreshes for that view, and return a standard successful response acknowledging completion, without performing any IMAP operation:
+
+```json
+{
+  "type": "response",
+  "operation": "clear_active_folder",
+  "result": {}
+}
+```
+
+Clearing an already inactive view must also succeed. It must not invalidate the authenticated session, stop account-level monitoring, or affect other sessions.
 
 On an IMAP change, the backend must determine which authorized sessions' views are affected, retrieve the appropriate current data, and send state updates over each session's WebSocket. Folder counters and folder-tree changes must also be delivered as updated data rather than bare 'something changed' signals. Avoid retrieving an unrelated message page for a session not viewing the affected folder.
 
