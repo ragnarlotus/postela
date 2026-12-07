@@ -124,7 +124,11 @@ Message data may be processed in memory as needed to fulfill a request; this doe
 
 The backend must detect when the persistent IMAP monitoring connection terminates or fails and mark it unavailable. Detection must not depend on the user issuing a new operation.
 
-The exact method and timeouts for detecting inactive connections remain to be decided.
+**Use TCP Keepalive as the initial mechanism for detecting silently broken persistent IMAP monitoring connections**, in addition to handling connection-close notifications and transport read/write errors. Its applicable timing parameters must be administrator-configurable through the backend's layered configuration, within the capabilities of the target operating system and Go TCP stack. Verify their effective support in the deployment environment rather than assuming identical behavior on all platforms.
+
+The absence of IMAP notifications does not itself indicate failure. No separate periodic IMAP command (such as `NOOP`) is required solely for connection-health polling in the initial implementation.
+
+When an established monitoring connection is confirmed unusable, mark it unavailable and initiate the existing IMAP recovery procedure in `RTSN012`. The specific TCP Keepalive timing values and defaults remain to be determined.
 
 **Related functional requirements:** RFSN011.
 
@@ -210,4 +214,4 @@ These tests establish compatibility for the tested environment. **They do not co
 
 ## Open technical decisions
 
-Retry delays and timeouts, idle-connection failure detection, outstanding operation-specific WebSocket payload details, and how long the backend retains a session after WebSocket loss remain to be specified. The definitive WebSocket close codes `4001`–`4003` are defined in `RTSN015`. Remaining choices must preserve the functional behavior defined in the related `RFSN` requirements.
+Retry delays and timeouts (including TCP Keepalive timing values), outstanding operation-specific WebSocket payload details, and how long the backend retains a session after WebSocket loss remain to be specified. TCP Keepalive is the selected initial idle IMAP monitoring-connection detection mechanism under `RTSN011`. The definitive WebSocket close codes `4001`–`4003` are defined in `RTSN015`. Remaining choices must preserve the functional behavior defined in the related `RFSN` requirements.
