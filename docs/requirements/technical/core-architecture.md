@@ -338,6 +338,15 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 
 The WebSocket protocol must be semantically versioned (`MAJOR.MINOR.PATCH`).
 
+**Independent application and protocol versions:**
+
+1. Maintain **two separate version numbers**: the Postela application/release version and the WebSocket protocol version. Improving or releasing Postela does **not** by itself change the protocol version.
+2. Increment the protocol version only when its communication contract changes, independently of the application's release number. Compatible protocol changes remain within the same major version; breaking changes require a new protocol major version.
+3. Each deployed backend release implements **one current protocol contract and one implementation of its business logic**. It must not retain parallel historical protocol implementations, run separate backend versions, or branch business logic according to an incoming client protocol version just to support older clients.
+4. A client is admitted only if its version is compatible with the backend's current protocol contract; incompatible clients must update. **Do not guarantee indefinite backward compatibility** or silently adapt incompatible clients.
+5. The precise acceptance rules for differing minor and patch versions, including any negotiation outcome fields, remain to be decided separately. A common major version alone must not be used to claim compatibility without verifying the actual contract.
+6. If future concrete requirements justify a compatibility adapter confined to the protocol boundary, assess that change separately rather than introducing version-specific business logic preemptively.
+
 **Initial client protocol greeting:**
 
 1. After establishing the authenticated WebSocket, the frontend must send a JSON message with `type: "protocol_hello"` and its supported `version` string as the **first WebSocket application message**.
