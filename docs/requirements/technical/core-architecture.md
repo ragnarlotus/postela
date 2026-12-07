@@ -251,7 +251,7 @@ The WebSocket protocol must support these message categories:
 - **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
 - **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier.
 - **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be change-only signals requiring a separate frontend refresh request.
-- **User-facing event notification:** an asynchronous JSON object whose `type` identifies an event intended to inform the user (for example, new-mail arrival) and whose `data` holds relevant event information. Such notifications are **separate from state updates** and do not require a frontend data fetch. The separately approved `operation_warning` notification keeps its `warning` object under `RTCA029`.
+- **Asynchronous notification:** an independent JSON object with required root fields `type` (severity: `"info"`, `"warning"`, or `"error"`) and `code` (stable event identifier), plus optional `data` for structured context. Notifications have **no `message` field**. The backend decides severity; the frontend chooses the localized display text by `code` and presentation by `type`. Notifications do not replace backend-pushed state updates or require a frontend refresh request.
 
 **Approved frontend request envelope:**
 
@@ -314,49 +314,73 @@ The response's `operation` identifies the requested operation. A successful resp
 
 This example carries **actual refreshed values** for the frontend to apply directly; a bare `folder_changed` event identifying only a folder is **not** a substitute for sending the updated state. For message-page updates, `data` must reuse the successful message-list query's result schema, including the complete visible-page messages and pagination, together with the affected folder and effective page/sorting context needed to check view relevance; see `RTSN009`. Do not define a separate message-list format for pushed updates.
 
-**Separate user-facing event notification (illustrative example):**
+**Asynchronous notifications (illustrative examples):**
+
+Information (only when the new-mail arrival is reliably established):
 
 ```json
 {
-  "type": "new_mail",
+  "type": "info",
+  "code": "new-mail",
   "data": {
     "folder": "INBOX"
   }
 }
 ```
 
-Backend-pushed state updates and user-facing notifications share the same asynchronous `type`/`data` envelope, but serve different purposes: **update the client's current data** versus **inform the user**. One IMAP event may produce one or more state updates and, when appropriate, an independent user-facing event. The frontend must not be required to request updated data in response to the user-facing event.
+Warning (an operation returned usable partial results):
 
-For asynchronous messages, `type` directly identifies the update or event without an extra `type: "notification"` wrapper or a second event-name field. `data` carries the updated state or event-specific information. These examples illustrate the distinction and envelope, **not an approved catalog of event names or finalized field schemas**; exact payload contracts belong to their corresponding functional and technical requirements. **Exception:** `operation_warning` retains its previously approved `{ "type": "operation_warning", "warning": { ... } }` shape under `RTCA029`; it does not gain a `data` wrapper.
+```json
+{
+  "type": "warning",
+  "code": "search-incomplete",
+  "data": {
+    "failed_folders": ["Archive"]
+  }
+}
+```
+
+Error (a change was detected but the refreshed state could not be retrieved):
+
+```json
+{
+  "type": "error",
+  "code": "mail-state-refresh-failed",
+  "data": {
+    "folder": "INBOX"
+  }
+}
+```
+
+**Distinguish backend-pushed state updates from notifications.** State updates retain their own update-specific `type` with refreshed values in `data`. Notifications use only the three severity types `info`, `warning`, or `error` with their **specific `code` at the root**; optional `data` holds contextual values, not the code or localized text. Notification payloads must not include `message` or the previously used `warning` wrapper. The backend must keep the meaning and emission conditions of each notification code documented. Frontends own localized strings, and diagnostic details belong in backend logs.
+
+A single IMAP change may produce one or more state updates and, only when justified, an independent user-facing notification. A notification never obliges the frontend to refetch state. The examples demonstrate the envelope and known use cases, not a complete catalog of codes or operation-specific `data` contracts.
 
 **Do not require `request_id` or another universal request identifier in the initial protocol solely to correlate requests and responses.** This does not prohibit identifiers if a concrete operation or the finalized transport protocol establishes a justified need.
 
-**Dispatch each valid response as soon as its result or error is available.** Do not impose a separate FIFO response-order requirement or hold a completed response solely to wait for another request. A newer replaceable query may supersede an older query's response under `RTCA030`–`RTCA031`; accepted side-effecting operations remain protected by their execution queue in `RTCA033`. When an operation produces an `operation_warning`, transmit the response and warning consecutively with no interleaved outgoing messages, as established in `RTCA029`. The bounded technical outbound WebSocket queue under `RTCA034` remains independent of application-level response ordering.
+**Dispatch each valid response as soon as its result or error is available.** Do not impose a separate FIFO response-order requirement or hold a completed response solely to wait for another request. A newer replaceable query may supersede an older query's response under `RTCA030`–`RTCA031`; accepted side-effecting operations remain protected by their execution queue in `RTCA033`. When an operation produces a `type: "warning"` notification, transmit the response and warning consecutively with no interleaved outgoing messages, as established in `RTCA029`. The bounded technical outbound WebSocket queue under `RTCA034` remains independent of application-level response ordering.
 
 The `operation` name identifies the active replaceable query within its authenticated session; the latest query of that operation supersedes earlier unfinished queries of the same operation, regardless of `params`. Independent operations may complete and respond out of order. Cross-operation exclusions, if needed, must be specified explicitly for the affected operations rather than assumed globally.
 
 **Handling invalid client requests:**
 
 1. If a valid JSON request identifies an `operation` but the operation is **unknown** or its `params` are **invalid**, return a `type: "response"` message containing that received `operation` and an identifiable `error` object following `RTCA029`. Do not execute the invalid request; the error does not by itself close the WebSocket or invalidate the authenticated session.
-2. If the incoming message is **not valid JSON**, or cannot identify a request's `operation` because that field is missing, send a standalone `type: "protocol_error"` event rather than fabricating a response bound to an unknown operation. Use a `data` object with required stable `code` and technical `message` strings, and optional structured `details`, reusing the common error fields of `RTCA029`. Use the distinct codes `invalid-json` and `missing-operation` for these respective cases.
+2. If the incoming message is **not valid JSON**, or cannot identify a request's `operation` because that field is missing, send a standalone asynchronous notification with `type: "error"` and the appropriate root `code`, rather than fabricating a response bound to an unknown operation. Use the distinct codes `invalid-json` and `missing-operation` for these respective cases, and include contextual `data` only if useful. Do not send a `message` field.
 3. Keep the WebSocket and valid authenticated session open for these ordinary protocol/request-validation failures. Existing security, session-expiration, and protocol-version rules may independently require disconnecting; this rule must not override those conditions.
 4. Ensure the client receives error information instead of waiting indefinitely for an invalid request to succeed. Neither kind of validation failure requires a `request_id`.
 
-**Approved `protocol_error` notification example:**
+**Approved malformed-request error notification example:**
 
 ```json
 {
-  "type": "protocol_error",
-  "data": {
-    "code": "invalid-json",
-    "message": "Malformed JSON message"
-  }
+  "type": "error",
+  "code": "invalid-json"
 }
 ```
 
-For a request missing its operation name, use `code: "missing-operation"` with an appropriate technical `message`. `data.details` is optional, following `RTCA029`.
+For a request missing its operation name, use the same `type: "error"` with `code: "missing-operation"`. The optional `data` can carry structured context, but no diagnostic or user-facing message string.
 
-**RTCA027 is complete for the approved scope.** Request, response, asynchronous backend-pushed state update, user-facing event notification, and protocol-error envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
+**RTCA027 is complete for the approved scope.** Request, response, asynchronous backend-pushed state update, and the unified `info`/`warning`/`error` notification envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
 
 #### RTCA028 — Protocol revision validation during HTTPS login
 
@@ -417,10 +441,10 @@ Backend-originated warning notifications must not, solely because they were sent
 
 **Common warning notification and ordered delivery after a partial result:**
 
-1. Send a separate WebSocket JSON notification with `type: "operation_warning"` and a `warning` object containing the same required `code` and `message` fields and optional structured `details` as the shared error object. The client uses `warning.code` to select a localized toast message and may use `warning.details` for context.
-2. Example: `{ "type": "operation_warning", "warning": { "code": "search-incomplete", "message": "Some folders could not be searched", "details": { "failed_folders": [{ "folder": "Archive", "error": "IMAP connection failed" }] } } }`.
+1. Send a separate asynchronous WebSocket notification with `type: "warning"`, a required root `code`, and optional contextual `data`, following `RTCA027`. The client presents it as a warning based on `type` and selects the localized text using `code`, without a diagnostic `message` field. This is separate from the error object used in request responses.
+2. Example: `{ "type": "warning", "code": "search-incomplete", "data": { "failed_folders": [{ "folder": "Archive" }] } }`.
 3. First send the successful response containing only the results obtained, then **immediately send its warning notification through the same session WebSocket, with no other outgoing message interleaved between them**. Coordinate outbound writes/queueing to guarantee that order and adjacency even if other backend operations are concurrent.
-4. **Do not include `request_id`** in this warning notification or require request-identifier correlation for displaying it. The warning is an autonomous frontend toast notification, not part of the successful result JSON.
+4. **Do not include `request_id`** in this warning notification or require request-identifier correlation for displaying it. The warning is an autonomous frontend notification, not part of the successful result JSON. Its severity is defined by `type` rather than inferred from `code`.
 5. Sending the warning does not, by itself, invalidate or release search caches; retain the independently defined IMAP state-change invalidation rules.
 
 **Warning repetition policy:**
@@ -430,6 +454,8 @@ Backend-originated warning notifications must not, solely because they were sent
 3. **Do not resend the previous warning** when serving later pages from the same cached incomplete search result. Reusing an already-known partial result is not a new failure.
 4. If the cached search result is independently invalidated and a subsequent page request **regenerates** the search, report any **new partial failures from that regeneration** with a new warning. This also applies if the same mailboxes fail again during the new execution.
 5. Apply the same principle to other operations: reuse of a previously produced partial result does not, by itself, justify another warning; a newly executed operation with a newly detected partial failure does.
+
+**The `message` field in the shared error object above applies only to failed-operation responses, not asynchronous notifications.** All asynchronous notifications use the root `type`/`code` and optional `data` contract of `RTCA027`, with no `message`. Maintain a documented mapping of notification codes to their meaning and emission conditions for frontend localization; store technical error diagnostics in backend logs.
 
 The general WebSocket request/response envelope remains separately defined under `RTCA027`; this requirement fixes the warning notification, its adjacent delivery, and its repeat policy.
 
