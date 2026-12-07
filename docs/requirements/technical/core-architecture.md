@@ -332,6 +332,8 @@ The `operation` name identifies the active replaceable query within its authenti
 
 For a request missing its operation name, use `code: "missing-operation"` with an appropriate technical `message`. `data.details` is optional, following `RTCA029`.
 
+**RTCA027 is complete for the approved scope.** Request, response, asynchronous notification, and protocol-error envelopes are defined above, together with the agreed per-session query supersession and response dispatch rules. Operation-specific payloads and event types remain governed by their respective requirements; additional cross-operation exclusions, if needed, must be specified for those operations.
+
 #### RTCA028 — Protocol version negotiation
 
 The WebSocket protocol must be semantically versioned (`MAJOR.MINOR.PATCH`).
