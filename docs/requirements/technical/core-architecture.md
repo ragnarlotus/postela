@@ -349,7 +349,8 @@ For a request missing its operation name, use `code: "missing-operation"` with a
 1. After establishing the authenticated WebSocket, the frontend must send a JSON message with `type: "protocol_hello"` and its protocol `version` as a **positive JSON integer** in the **first WebSocket application message**.
 2. Example: `{ "type": "protocol_hello", "version": 1 }`. This is a protocol-negotiation message, not an ordinary `RTCA027` operation request; no per-request version parameter is required.
 3. The backend must compare that revision with its own for **exact equality** before processing application operations. Reject operations sent before negotiation has completed; do not execute or queue them as eligible work.
-4. The **successful backend greeting response** remains to be agreed separately; this requirement establishes the initial client message and exact-match acceptance rule.
+4. When the protocol revisions match, the backend must send `{ "type": "protocol_ready", "version": 1 }`, using its **actual current integer protocol revision** in the `version` field. This confirms successful negotiation and that the connection is ready to process application operations. `protocol_ready` is a protocol control message, not an ordinary operation response.
+5. The frontend must **not submit application operations before receiving `protocol_ready`**, and the backend must not process them before negotiation succeeds. The exact incompatible-revision error envelope remains to be agreed separately.
 
 Incompatible revisions must produce a specific error followed by controlled WebSocket closure, **without automatic reconnection attempts**. Protocol incompatibility alone must not invalidate an otherwise valid user session.
 
