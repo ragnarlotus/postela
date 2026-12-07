@@ -505,6 +505,8 @@ Each failure log must provide enough structured context to identify the affected
 
 As with all logs, emission remains subject to the configured minimum logging level.
 
+**RTCA036 is complete for the approved scope.** The JSON log format, configurable `DEBUG`/`INFO`/`WARN`/`ERROR` levels, cross-subsystem failure logging, diagnostic context, and avoidance of redundant error logs are established, subject to the sensitive-data protections in `RTCA037`. The default log level and concrete configuration parameters belong to backend configuration requirements.
+
 #### RTCA037 — Traceability and sensitive-data protection
 
 Logs must include relevant account, session, and request identifiers when needed to diagnose an operation, while avoiding unnecessary disclosure of personal information.
