@@ -71,7 +71,7 @@ Invalid values for recognized settings, missing mandatory values, and incompatib
 
 **Unknown or obsolete keys in `config.toml` must be ignored and reported at `WARN` level**, identifying the affected key. They must not, by themselves, prevent startup.
 
-**Automatic resource sizing:** support the TOML string `"auto"` as an alternative to an explicit numeric value for the global session limit (`RTCA022`), composition message and attachment size limits (`RTCD025`), concurrent operation connection limits (`RTCA032`), and queue capacities (`RTCA033` and `RTCA034`). Per-account session limits and timeout durations do not accept `auto`. Resolve automatic values at startup using the effective memory, CPU and resource constraints assigned to the process or container, estimated resource consumption per session and operation, and a safety margin. Log the resolved values and enforce them as concrete limits. Explicit administrator values remain supported. Determine sizing formulas using implementation and performance-testing evidence; account for the relationship between concurrent operations, queued payloads, and message size so that automatically resolved limits are coherent. Do not treat `auto` as unlimited. The selected initial defaults remain unchanged until separately agreed.
+**Automatic resource sizing:** support the TOML string `"auto"` as an alternative to an explicit numeric value for the global session limit (`RTCA022`), composition message and attachment size limits (`RTCD025`), concurrent operation connection limits (`RTCA032`), and queue capacities (`RTCA033` and `RTCA034`). Per-account session limits and timeout durations do not accept `auto`. Resolve automatic values at startup using the effective memory, CPU and resource constraints assigned to the process or container, estimated resource consumption per session and operation, and a safety margin. Log the resolved values and enforce them as concrete limits. Explicit administrator values remain supported. Determine sizing formulas using implementation and performance-testing evidence; account for the relationship between concurrent operations, queued payloads, and message size so that automatically resolved limits are coherent. Do not treat `auto` as unlimited. Use `"auto"` as the default for all supported automatically sized limits; administrators may override these with explicit numeric values.
 
 #### RTCA008 — Configuration changes and restarts
 
@@ -256,11 +256,11 @@ Use the following initial administrative TOML defaults:
 
 ```toml
 [sessions]
-max_sessions = 100
+max_sessions = "auto"
 max_sessions_per_account = 3
 ```
 
-The default per-account limit is three sessions. The initial global value of 100 is provisional pending resource-capacity evaluation. The global `max_sessions` also accepts `"auto"` under `RTCA007`; per-account limits remain explicit numeric values. An optional exception is configured as follows:
+The default per-account limit is three sessions. The global `max_sessions` defaults to `"auto"` under `RTCA007`; per-account limits remain explicit numeric values. An optional exception is configured as follows:
 
 ```toml
 [mail.accounts."user@example.com"]
@@ -582,29 +582,29 @@ The backend must remove obsolete pending queries, request cancellation of obsole
 
 #### RTCA032 — Per-session IMAP operation concurrency
 
-Each session must have a configurable maximum number of **simultaneous on-demand IMAP connections used for mail operations**. The limit accepts `"auto"` under `RTCA007`.
+Each session must have a configurable maximum number of **simultaneous on-demand IMAP connections used for mail operations**. The limit defaults to `"auto"` under `RTCA007`.
 
 These connections are separate from the shared persistent account-monitoring connection, which is excluded from this limit.
 
 An operation must release its IMAP connection when it completes or times out.
 
-**RTCA032 is complete for the approved scope.** The per-session configurable concurrency limit, exclusion of the shared account-monitoring connection, and connection-release rules are established. The default limit and specific configuration keys belong to the backend configuration requirements and will be set using implementation and performance evidence rather than arbitrary values.
+**RTCA032 is complete for the approved scope.** The per-session configurable concurrency limit, exclusion of the shared account-monitoring connection, and connection-release rules are established. The specific configuration key and automatic sizing formula remain to be defined; the default is `"auto"`.
 
 #### RTCA033 — Bounded per-session queue for side-effecting operations
 
 Maintain a **FIFO execution queue per authenticated session for accepted side-effecting operations**, preserving their arrival order. A later frontend request must not supersede, reorder, or discard an accepted state-changing operation merely because it is older. Execute queued operations in order subject to available resources and the established safe completion/uncertain-outcome rules. **Do not impose a separate FIFO queue on their responses:** send each result or error when the operation completes, subject only to the response-and-warning adjacency rule in `RTCA029` and the technical outbound queue in `RTCA034`.
 
-Keep queue capacity and maximum waiting time administrator-configurable. The capacity accepts `"auto"` under `RTCA007`; the waiting time does not. Reject an operation with an identifiable capacity/timeout error if it cannot be accepted or exceeds its permitted wait; do not silently drop an accepted operation in favor of a newer one. The previously approved WebSocket-disconnection handling in `RTCA035` remains in force.
+Keep queue capacity and maximum waiting time administrator-configurable. The capacity defaults to `"auto"` under `RTCA007`; the waiting time does not accept `auto`. Reject an operation with an identifiable capacity/timeout error if it cannot be accepted or exceeds its permitted wait; do not silently drop an accepted operation in favor of a newer one. The previously approved WebSocket-disconnection handling in `RTCA035` remains in force.
 
 **Replaceable queries must not accumulate in this FIFO execution queue.** When resource limits prevent immediate execution, retain only the latest still-relevant query for the same `operation` within the session; remove superseded pending queries and cancel running ones where feasible under `RTCA030`–`RTCA031`, without interrupting an already started side effect. Queries of distinct independent operations remain subject to resource limits without superseding one another.
 
 No session's queued work may directly block or exhaust another session's independent queue.
 
-**RTCA033 is complete for the approved scope.** The bounded, per-session FIFO execution queue for accepted side-effecting operations, identifiable capacity/timeout errors, separation from replaceable queries and outbound responses, and isolation between sessions are established. Concrete default capacity and wait-time values belong to the backend configuration requirements and will be set using implementation and performance evidence.
+**RTCA033 is complete for the approved scope.** The bounded, per-session FIFO execution queue for accepted side-effecting operations, identifiable capacity/timeout errors, separation from replaceable queries and outbound responses, and isolation between sessions are established. The automatic capacity formula and numeric wait-time default will be set using implementation and performance evidence.
 
 #### RTCA034 — Bounded outbound WebSocket queues
 
-Each connected session must have its own **bounded outbound WebSocket queue**, with configurable capacity accepting `"auto"` under `RTCA007`.
+Each connected session must have its own **bounded outbound WebSocket queue**, with configurable capacity defaulting to `"auto"` under `RTCA007`.
 
 A slow or unresponsive client must not block IMAP notification processing or message delivery to other sessions.
 
@@ -612,7 +612,7 @@ When its outbound queue reaches the defined limit, only the affected WebSocket m
 
 After reconnection, the backend refreshes only enabled contexts with pending updates, as defined in `RTSN017`. Mark affected contexts as pending when delivery of their automatic state updates is uncertain. Do not persist or replay missed notifications or outbound payloads.
 
-**RTCA034 is complete for the approved scope.** Outbound WebSocket queues are bounded and isolated per connected session; exceeding capacity closes only the affected WebSocket while preserving the authenticated session for reconnection. Clients receive current data for pending enabled contexts after reconnecting under `RTSN017`, without server-side replay of missed notifications. The default queue capacity belongs to backend configuration requirements and will be set using implementation and performance evidence.
+**RTCA034 is complete for the approved scope.** Outbound WebSocket queues are bounded and isolated per connected session; exceeding capacity closes only the affected WebSocket while preserving the authenticated session for reconnection. Clients receive current data for pending enabled contexts after reconnecting under `RTSN017`, without server-side replay of missed notifications. The automatic queue-capacity formula will be set using implementation and performance evidence.
 
 #### RTCA035 — Outstanding work after WebSocket loss
 
