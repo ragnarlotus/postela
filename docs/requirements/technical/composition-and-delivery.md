@@ -128,3 +128,9 @@ Postela generates MIME boundaries and the corresponding headers. Clients are not
 Encode plain-text and HTML body parts as UTF-8 with `Content-Transfer-Encoding: quoted-printable`. Encode independent attachments and embedded resources using `Content-Transfer-Encoding: base64`.
 
 Use CRLF line endings in the MIME representation and limit encoded lines to 76 characters in accordance with RFC 2045. Preserve the original binary bytes of files through encoding and decoding. The body-transfer encoding must not depend on SMTP `8BITMIME` support. Header encoding and Unicode filename representation are defined separately.
+
+#### RTCD011 — Header and filename encoding
+
+Encode non-ASCII subjects and sender and recipient display names using UTF-8 encoded words in accordance with RFC 2047, and Unicode filenames using UTF-8 MIME parameter encoding in accordance with RFC 2231. Preserve Unicode characters, including emoji, and apply compliant header folding.
+
+Reject CR, LF, and NUL characters in client-supplied values destined for message headers to prevent header injection. Internationalized email addresses and SMTPUTF8 handling are defined separately.
