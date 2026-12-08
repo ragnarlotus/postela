@@ -359,6 +359,8 @@ The grouped-conversation listing (`thread_view = true`) has separate threading, 
 
 #### RTRM007 — Grouped conversation structure and folder-local quick filters
 
+**Grouped-conversation list delivery:** Successful explicit retrieval and automatic refresh of a grouped-conversation folder page both deliver `type: "thread_list"` with the same `data` schema under `RTSN009` and `RTCA027`. The payload includes the established representative-message metadata, aggregate conversation counters, pagination and effective view context. When grouping is unavailable and retrieval falls back to individual-message listing, use `type: "message_list"`. Failed explicit retrievals use the standard request-bound `type: "response"` with `error` and the corresponding operation name. This contract does not change advanced-search delivery.
+
 When the effective account preference is `thread_view = true`, Postela must use **`UID THREAD REFS`** on the selected IMAP mailbox to obtain the server-provided conversation structure.
 
 - Retrieve the **complete conversation structure of the selected folder**, including messages that do not match the currently active quick filters. Quick-filter application must not determine the initial membership of a conversation.
