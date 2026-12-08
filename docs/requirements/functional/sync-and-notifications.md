@@ -114,4 +114,6 @@ If the user subsequently attempts to log in and the backend cannot be reached vi
 
 After connectivity to the mail server or backend is successfully restored, Postela must rebuild the client application's state **as it would after sign-in**, without requesting credentials again if the session remains valid.
 
+During temporary disconnections, preserve all context flags and the active listing parameters of the existing authenticated session. Reconnection must not reset them, and the client need not communicate an unchanged context again. If its context changes, it sends the new context using the existing message.
+
 Recovery must include the complete folder tree (including counters) and the currently displayed message page. It must not retrieve every message in the account.
