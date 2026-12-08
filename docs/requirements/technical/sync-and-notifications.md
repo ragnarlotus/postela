@@ -275,8 +275,10 @@ The tests confirmed STARTTLS authentication, `ENABLE CONDSTORE`, `NOTIFY PERSONA
 
 These tests establish compatibility for the tested environment. **They do not constitute a final decision to adopt the library**, nor do they verify resilience during prolonged network outages or automatic reconnections.
 
-## Open technical decisions
+## Requirements status and deferred decisions
 
-Retry delays and timeouts (including TCP Keepalive timing values), and outstanding operation-specific WebSocket payload details remain to be specified. Disconnected-session retention is derived from the WebSocket retry budget under `RTCA020`. TCP Keepalive is the selected initial idle IMAP monitoring-connection detection mechanism under `RTSN011`. The definitive WebSocket close codes `4001`–`4003` are defined in `RTSN015`. Remaining choices must preserve the functional behavior defined in the related `RFSN` requirements.
+**RTSN001–RTSN017 are complete for the approved requirements scope.** The synchronization, context-dependent delivery, error handling and connection recovery requirements are agreed. This closes requirements definition, not implementation or functional validation.
+
+Concrete retry delays, timeouts and TCP Keepalive timing values are deferred to implementation testing. Outstanding operation-specific WebSocket payload details will be defined in the corresponding operation requirements. Disconnected-session retention is derived from the WebSocket retry budget under `RTCA020`. TCP Keepalive is the selected initial idle IMAP monitoring-connection detection mechanism under `RTSN011`. The definitive WebSocket close codes `4001`–`4003` are defined in `RTSN015`. Deferred details must preserve the approved functional behavior in the related `RFSN` requirements.
 
 **Deferred optimization idea — IMAP event bursts:** Do not implement batching, debouncing, or an intentional delay for IMAP-driven client-state refreshes initially. If real usage demonstrates excessive repeated refreshes for a folder, consider an inactivity-based debounce: as an illustrative possibility, wait about **2 seconds after the most recent event**, restarting that wait whenever another event for the same folder arrives within the window, and then refresh the latest state. The duration, grouping scope, effects on user-facing new-mail notifications, and behavior under sustained activity would require separate review. This is **only a future idea, not an approved implementation requirement**.
