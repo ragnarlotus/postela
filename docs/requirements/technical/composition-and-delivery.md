@@ -321,3 +321,23 @@ Check client-provided file sizes before admitting composition requests to the op
 Extend `read_message` under `RTRM008` to return `inline_resources` metadata using the `name`, `cid`, and IMAP `source` structure defined in `RTCD005` and `RTCD006`. When a validated inline image's `cid:` reference is replaced with a `data:` URL for display, retain its original Content-ID in a backend-generated `data-postela-cid` attribute on the corresponding image. Do not trust preexisting attributes with that name in received HTML.
 
 Do not duplicate the image bytes in the resource metadata because they are already present in the returned HTML. The client can reconstruct the `cid:` references when composing, saving, or sending a message and reference the unchanged MIME parts directly from IMAP instead of uploading them again. Preserve the existing HTML sanitization and passive-image validation rules of `RTRM008`.
+
+#### RTCD031 — Recovering draft composition context
+
+When `read_message` retrieves a message carrying the `\Draft` flag, include a `composition` object in its result containing the recovered composition context from `Postela-Draft-Context` under `RTCD015`:
+
+```json
+{
+  "composition": {
+    "identity_id": 1,
+    "mode": "reply",
+    "original": {
+      "folder": "INBOX",
+      "uidvalidity": 123456,
+      "uid": 789
+    }
+  }
+}
+```
+
+Apply the compatibility behavior of `RFCD020` when the draft was created by another client or its Postela metadata is absent or invalid. Do not invent an original-message identity. Omit the `composition` object when the retrieved message does not carry the `\Draft` flag.
