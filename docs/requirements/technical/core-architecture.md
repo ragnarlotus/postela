@@ -192,7 +192,9 @@ The `email`, `password`, and `protocol_version` fields are required. The `client
 
  The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If `protocol_version` is missing, invalid, or incompatible, reject the login with the structured HTTPS error specified in `RTCA028`; do not authenticate, create a session, or establish a WebSocket.
 
-After successful protocol-revision validation and authentication, the backend binds the accepted `protocol_version` to the session. The client then establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message. The backend must also validate the session-bound protocol revision during WebSocket establishment and reconnection; there is **no further protocol greeting or negotiation through the WebSocket**.
+After successful protocol-revision validation and independent IMAP authentication (`RTCA011`), the backend must ensure that the account has an operational shared IMAP monitoring connection before completing the login. Reuse an existing operational connection under `RTCA023`–`RTCA025`; otherwise establish or recover the single shared connection, meeting the capability, `ENABLE CONDSTORE`, and `NOTIFY PERSONAL` requirements of `RTSN003`. If monitoring cannot be made operational, reject the login with the corresponding specific HTTPS error, do not issue a session token or leave a new valid session, and release resources allocated solely to the failed login. Preserve existing sessions and their independent monitoring recovery policy. Do not treat a monitoring failure after successful credential validation as an invalid-credentials attempt under `RTCA017`. Only complete the successful-login persistence and preference initialization defined in `RTDS` once the login prerequisites are met.
+
+After these prerequisites succeed, the backend binds the accepted `protocol_version` to the session. The client then establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message. The backend must also validate the session-bound protocol revision during WebSocket establishment and reconnection; there is **no further protocol greeting or negotiation through the WebSocket**.
 
 **Successful HTTPS login response:** Return HTTP `200 OK` with a JSON object containing the required `email` (the resolved complete account email address under `RTCA009` and `RTCA010`) and `client_config` (the effective client-facing configuration defined below). In `bearer` mode, additionally include the opaque session credential as the required `token` string; in `cookie` mode, omit `token` entirely and deliver the credential only via `Set-Cookie` under `RTCA014`. Do not echo `client_id` in the response: the optional request identifier remains bound to the session according to this requirement.
 
@@ -347,7 +349,7 @@ The backend must not retain credentials from an invalidated session solely to ke
 
 #### RTCA025 — Monitoring-connection lifetime
 
-The shared monitoring connection must be established when the first session requiring supervision becomes active.
+The shared monitoring connection must be operational before the first session requiring supervision completes its HTTPS login, as specified in `RTCA015` and `RTSN003`. Additional successful logins reuse the same operational monitoring connection; they must not create another persistent connection for the account.
 
 It must remain available while at least one valid session still requires it, including sessions retained during the agreed WebSocket reconnection period.
 
