@@ -612,7 +612,7 @@ Quota information must initially be retrieved **on demand** rather than requirin
 
 After quota information has been requested for an account, Postela must refresh affected quota values when detected message and folder changes could affect usage and at least one connected authorized session has enabled its `quota` context. Deliver refreshed quota data only to sessions with that context enabled; do not query solely for automatic quota delivery when none requires it. Related events may be coalesced to avoid duplicate queries.
 
-Clients must be able to distinguish unavailable quota information from a valid zero, and Postela must not calculate quota usage merely by guessing how much a message move or deletion changed storage.
+Clients must be able to distinguish unavailable quota information from a valid zero and from a retrieval failure. Successful retrieval with unavailable values uses the `quota` message with `null` for each unavailable value. On retrieval failure, send only the specific error, using the same error code for explicit retrieval and automatic refresh and their respective error envelopes. Do not send replacement quota data on failure. Postela must not calculate quota usage merely by guessing how much a message move or deletion changed storage.
 
 The cache of quota information is transient and account-scoped; its lifecycle and server-specific refresh policy belong to `RTRM`.
 
