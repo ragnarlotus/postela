@@ -133,3 +133,7 @@ This must allow forwarding attachments and editing existing drafts without requi
 Postela must allow clients to retrieve, edit, and send drafts created by other mail clients even when Postela-specific composition metadata is absent. Retrieve the available recipients, subject, body content, attachments, and embedded resources. Use the account's default sender identity when no identifiable Postela identity is available, respecting `RFCD002`.
 
 Preserve existing conversation headers. Do not automatically locate the original message to update its IMAP flags when the original-message identity is unavailable. The absence of Postela-specific metadata must not prevent editing or sending such a draft.
+
+## Functional scope completion
+
+`RFCD001`–`RFCD020` are complete for the approved functional scope. Technical contracts, MIME construction, file transfer, draft metadata, SMTP transactions, and size-limit implementation are to be defined in the corresponding technical requirements before implementation.
