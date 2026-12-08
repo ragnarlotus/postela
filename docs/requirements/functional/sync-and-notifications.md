@@ -112,8 +112,10 @@ If the user subsequently attempts to log in and the backend cannot be reached vi
 
 #### RFSN018 — Restoring client state after reconnection
 
-After connectivity to the mail server or backend is successfully restored, Postela must rebuild the client application's state **as it would after sign-in**, without requesting credentials again if the session remains valid.
+After connectivity to the mail server or backend is successfully restored, Postela must recover the affected client state without requesting credentials again if the session remains valid. A WebSocket disconnection does not itself mean that mailbox data changed.
 
 During temporary disconnections, preserve all context flags and the active listing parameters of the existing authenticated session. Reconnection must not reset them, and the client need not communicate an unchanged context again. If its context changes, it sends the new context using the existing message.
 
-Recovery must include the complete folder tree (including counters) and the currently displayed message page. It must not retrieve every message in the account.
+After a temporary WebSocket disconnection with IMAP monitoring still operational, refresh only enabled contexts affected by changes detected during the disconnection or by automatic updates whose delivery was uncertain. If no update is pending, do not retrieve or send replacement data simply because the WebSocket reconnected. Postela records pending updates per affected context rather than storing and replaying missed events or intermediate data.
+
+Recovery after loss of IMAP monitoring remains a separate requirement; its exact context-aware refresh scope is pending agreement. Recovery must not retrieve every message in the account.
