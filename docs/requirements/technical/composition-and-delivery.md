@@ -11,3 +11,21 @@
 Expose two new WebSocket operations: `send_message` for sending a composed message, whether or not it originates from a saved draft, and `save_draft` for creating or updating a draft. Both are side-effecting operations subject to the existing execution and queue rules in `RTCA030` and `RTCA033`.
 
 Reuse the existing message-reading and message-deletion operations to retrieve and delete drafts. Do not introduce separate operations for replying, replying to all, forwarding, or automatic draft saving. Automatic saving uses the same `save_draft` operation as explicit saving.
+
+#### RTCD002 — Common composition parameters
+
+The `params` objects of `send_message` and `save_draft` share these composition fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `identity_id` | integer | Selected sender identity; when omitted, use the account's default identity. |
+| `to` | array | Primary recipients. |
+| `cc` | array | Carbon-copy recipients. |
+| `bcc` | array | Blind-copy recipients. |
+| `subject` | string | Message subject. |
+| `text` | string | Plain-text message content. |
+| `html` | string | HTML message content. |
+
+Each recipient is an object containing `email` and an optional `name`. Apply the recipient and content requirements defined in `RFCD003` and `RFCD004`, including the distinction between incomplete drafts and messages eligible for sending.
+
+Do not accept a client-supplied `from` field. Derive the sender from the authenticated account and selected identity under `RFCD002`. Attachment parameters, original-message references, and draft identification are defined separately.
