@@ -168,3 +168,21 @@ Store Postela-specific composition metadata in a `Postela-Draft-Context` header 
 ```
 
 Generate this header only when storing drafts. Retrieve and validate its data through `read_message`, respecting the account's sender identities and the composition parameters defined in `RTCD002` and `RTCD004`. Preserve `In-Reply-To` and `References` as separate message headers. Never include `Postela-Draft-Context` in the message transmitted through SMTP or in the copy stored in `sent`. If the header is absent or invalid, apply the compatibility behavior defined in `RFCD020`.
+
+#### RTCD016 — Draft storage and identification
+
+Use IMAP `APPEND` with the `\Draft` flag to store a draft in its specified destination. After confirmed storage, return the created draft's safe IMAP identity in the successful `save_draft` response:
+
+```json
+{
+  "type": "response",
+  "operation": "save_draft",
+  "result": {
+    "folder": "Drafts",
+    "uidvalidity": 123456,
+    "uid": 790
+  }
+}
+```
+
+Prefer the `APPENDUID` response code under RFC 4315 to obtain the destination UIDVALIDITY and UID. If `APPENDUID` is not returned, search the destination mailbox for the draft's generated `Message-ID`, verifying an exact, unique match and obtaining the mailbox's UIDVALIDITY. Never select an ambiguous match. The client uses the returned identity for subsequent updates, deletion, or sending.
