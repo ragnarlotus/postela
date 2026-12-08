@@ -292,6 +292,20 @@ Explicit logout must immediately invalidate **only the session being logged out*
 
 The operation takes no parameters and applies only to the session bound to the connection. Invalidate the session and its token immediately, release its resources in accordance with the shared-account ownership rules, and close its WebSocket. No separate HTTPS logout endpoint is required. If the WebSocket cannot be recovered, local logout and independent backend session expiration remain governed by `RTSN016` and `RTCA020`.
 
+**Successful logout response:** Use the standard response envelope in `RTCA027` with an explicit positive confirmation:
+
+```json
+{
+  "type": "response",
+  "operation": "logout",
+  "result": {
+    "logged_out": true
+  }
+}
+```
+
+`result.logged_out: true` confirms that the logout has completed successfully. An empty or absent result is not a positive confirmation of logout. The standard operation-error contract remains unchanged.
+
 The backend must not persist sessions or session tokens for restoration after a process restart. **Restarting the backend invalidates all existing sessions**, and clients must authenticate again.
 
 When the backend detects an invalid or expired session on an **established WebSocket**, it must communicate definitive session invalidation using close code `4001` under `RTSN015`, when that close frame can be delivered. A client that reliably receives this code must end its local session without attempting WebSocket reconnection.
