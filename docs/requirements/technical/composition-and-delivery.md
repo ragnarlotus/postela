@@ -229,7 +229,7 @@ Consider submission successful only after receipt of the final `250` response co
 
 #### RTCD023 — Determining the SMTP submission outcome
 
-Distinguish confirmed acceptance, confirmed failure, and uncertain submission under `RFCD014`. A final `250` response completing `DATA` confirms acceptance. An explicit SMTP rejection (`4xx` or `5xx`) of the submission, or a connection loss before the message could have been completely transmitted, constitutes failure. If a disconnection or timeout occurs when the SMTP server might have received the terminating sequence of `DATA` but its final response has not been received, treat the submission outcome as uncertain and return `smtp-delivery-uncertain`.
+Distinguish confirmed acceptance, confirmed failure, and uncertain submission under `RFCD014`. A final `250` response completing `DATA` confirms acceptance. An explicit SMTP rejection (`4xx` or `5xx`) of the submission, or a connection loss before the message could have been completely transmitted, constitutes failure. If a disconnection or timeout occurs when the SMTP server might have received the terminating sequence of `DATA` but its final response has not been received, treat the submission outcome as uncertain and return `result.sent: null` with `result.code: "smtp-delivery-uncertain"`, following `RTCD026`.
 
 A failure after confirmed acceptance, including failure of `QUIT`, must not change the successful submission outcome. Never automatically retry SMTP submission. Apply post-submission operations only after confirmed acceptance, as specified by `RFCD014` and `RTCD018`–`RTCD020`.
 
@@ -254,3 +254,27 @@ max_message_size = 52428800
 The defaults are 25 MiB per attachment or embedded resource and 50 MiB per complete MIME message. Apply the established layered administrative configuration and enforce the limits under `RTCD024`.
 
 Expose the effective administrative values as `max_attachment_size` and `max_message_size` within `client_config` in the successful HTTPS login response. These values are read-only service limits, not account or client preferences. The backend remains authoritative for validation and enforcement.
+
+#### RTCD026 — SMTP submission result response
+
+Once a valid `send_message` request can be processed and its SMTP submission outcome can be determined or classified as uncertain, return the outcome in `result`, including connection failures and SMTP rejections. Use `sent: true` for confirmed acceptance, `sent: false` for confirmed failure, and `sent: null` for an uncertain outcome. For `false` or `null`, include a stable Postela `code` and, when available, structured `details` including the original numeric `smtp_code` for an SMTP rejection. Do not expose raw server diagnostics or localized text. Reserve the root `error` object for failures preventing correct processing of the request, such as invalid parameters or unavailable requested attachments. Never return both `result` and `error`.
+
+Examples (each is a complete response):
+
+```json
+{"type":"response","operation":"send_message","result":{"sent":true}}
+```
+
+```json
+{"type":"response","operation":"send_message","result":{"sent":false,"code":"smtp-message-too-large","details":{"smtp_code":552}}}
+```
+
+```json
+{"type":"response","operation":"send_message","result":{"sent":false,"code":"smtp-connection-failed"}}
+```
+
+```json
+{"type":"response","operation":"send_message","result":{"sent":null,"code":"smtp-delivery-uncertain"}}
+```
+
+When `sent` is `true`, report applicable post-submission failures as separate warning notifications under `RTCA029`, following the response. A rejected or uncertain SMTP submission must not trigger the post-submission operations defined in `RFCD014`. The presence of `result` alone does not establish SMTP acceptance: the client must inspect `result.sent`.
