@@ -80,3 +80,21 @@ Validate the source message's safe IMAP identity and the requested MIME section,
 When reading a message for composition, provide attachment metadata without automatically transferring attachment bytes. For embedded resources referenced by its HTML, provide metadata and the resource content to the client so it can render the composed message, consistently with `RTRM008`. Both categories use the same IMAP source reference when saving or sending; retrieve the selected unchanged files directly from IMAP rather than requiring the client to upload them again. If the client modifies an embedded resource, it must supply the modified file as a new client-provided file.
 
 The client-provided file source and transfer mechanism are defined separately.
+
+#### RTCD007 — Transferring client-provided files
+
+Client-provided files must be transmitted as Base64-encoded binary content within the `params` object of the same `send_message` or `save_draft` WebSocket request, using the following attachment element structure:
+
+```json
+{
+  "name": "documento.pdf",
+  "source": {
+    "type": "client",
+    "content": "JVBERi0xLjQK..."
+  }
+}
+```
+
+The supported `source.type` values are `client` for files supplied by the client and `imap` for existing IMAP MIME parts under `RTCD006`. Both source types are valid in `attachments` and `inline_resources`; the containing array determines the file's role, with `cid` additionally required for embedded resources under `RTCD005`.
+
+Do not introduce separate upload operations, transfer identifiers, or inter-request temporary file storage for this mechanism. Transfer only the selected client-provided files when saving or sending. Account for Base64 expansion and request-processing memory overhead when defining and enforcing size limits.
