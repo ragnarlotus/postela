@@ -211,9 +211,24 @@ Postela must not have built-in mailbox names in `config.default.toml`. A role th
 
 **Related requirements:** RFGS008–RFGS009.
 
-#### RTGS012 — Optional administrator mappings per mail domain
+#### RTGS012 — Optional global and per-domain administrator mappings
 
-The administrator must be able to configure explicit special-folder mappings **per email domain** through the layered TOML configuration.
+The administrator must be able to configure explicit special-folder mappings globally and **per email domain** through the layered TOML configuration. For example:
+
+```toml
+[mail.special_folders]
+sent = "Sent"
+drafts = "Drafts"
+trash = "Trash"
+junk = "Junk"
+archive = "Archive"
+
+[mail.domains."example.com".special_folders]
+sent = "Sent Items"
+trash = "Deleted Items"
+```
+
+Both sections are optional. These names are illustrative examples, not built-in defaults. A domain-specific mapping overrides only the explicitly configured roles, inheriting other roles from the global mappings.
 
 The administrator can supply actual full IMAP mailbox names for selected roles. Mappings are optional and may be incomplete; the absence of a mapping for a role must not prevent other roles from being resolved.
 
@@ -239,7 +254,8 @@ Resolve each special-folder role independently using this priority:
 
 1. The user's explicit mapping in `account_preferences.special_folders`.
 2. The administrator's explicit mapping for the mail domain in TOML.
-3. Automatic discovery from IMAP `SPECIAL-USE`.
+3. The administrator's global mapping in TOML.
+4. Automatic discovery from IMAP `SPECIAL-USE`.
 
 An absent mapping means "try the next source." **An explicit mapping that refers to an unavailable mailbox must not silently fall back** to a lower-priority source.
 
@@ -279,7 +295,7 @@ The protocol-defined `INBOX` mailbox (matched case-insensitively as a full mailb
 
 When a proposed user change would produce duplicate effective mappings—including mappings inherited from TOML or `SPECIAL-USE`—the backend must reject the change and leave the existing settings unchanged.
 
-Duplicate explicit administrator mappings are invalid configuration and must be detected through administrative configuration validation. Where automatic server discovery would produce conflicting role assignments, Postela must not silently accept duplicate resolved mappings.
+Duplicate explicit administrator mappings are invalid configuration and must be detected through administrative configuration validation, including duplicates in the effective mappings obtained by inheriting global roles and applying domain-specific overrides. Where automatic server discovery would produce conflicting role assignments, Postela must not silently accept duplicate resolved mappings.
 
 #### RTGS018 — Partial updates to special-folder overrides
 
@@ -295,7 +311,7 @@ Concurrent updates must not lose unrelated properties merely because both sessio
 
 Resetting one role must remove **only that property** from the user's `special_folders` JSON object. Other user mappings must remain intact.
 
-The reset role must again follow the administrator mapping when present, or IMAP `SPECIAL-USE` otherwise.
+The reset role must again follow the domain-specific administrator mapping when present, then the global administrator mapping, or IMAP `SPECIAL-USE` otherwise, according to `RTGS014`.
 
 When the object has no remaining user-defined mappings, the backend must remove the entire `special_folders` preference row, rather than storing an unnecessary empty override.
 
@@ -452,4 +468,4 @@ If either count would exceed the configured value, reject the query with an iden
 - **Administrator vs. user:** the administrator sets TOML defaults and safety limits; the user may save supported account-level overrides. These are different authorities and must remain distinct in naming, validation, and documentation.
 - **Data storage:** table definitions, WAL, transaction semantics, default precedence storage, and account isolation remain in [RTDS](./data-storage.md). The generic per-client configuration system is out of scope.
 - **Reading and management (`RTRM`):** IMAP message ordering and pagination, `CONTEXT=SORT`, `UID SORT`, `THREAD=REFS`, per-session sorting/thread cache lifetimes and invalidation, conversation discovery, and **regeneration on demand** belong there. This document specifies the independent cache capacities, not the cache algorithms.
-- **Future implementation details:** TOML key paths other than the explicitly defined `[search]` section, API operation names/payloads, detailed error codes, and exact notification schemas are not fixed here. They must preserve the approved behavior and configuration-setting names above.
+- **Future implementation details:** API operation names/payloads, detailed error codes, and exact notification schemas not already established by related requirements remain to be defined. They must preserve the approved behavior and configuration-setting names above.
