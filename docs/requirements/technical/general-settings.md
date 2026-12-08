@@ -52,7 +52,25 @@ For account-wide settings with built-in defaults, resolve effective values using
 2. The administrator's effective TOML configuration.
 3. The corresponding Postela default in `config.default.toml`.
 
-The administrator can override supported settings in `config.toml`, subject to the overall TOML and environment configuration precedence in [RTCA004–RTCA008](./core-architecture.md).
+The administrator can override supported settings in `config.toml`, subject to the layered TOML configuration precedence in [RTCA004–RTCA008](./core-architecture.md).
+
+Use the following administrative TOML defaults for account-wide preferences:
+
+```toml
+[account_preferences]
+page_size = 50
+delete_to_trash = true
+thread_view = true
+thread_multifolder = false
+mark_as_read = true
+message_format = "html"
+
+[account_preferences.sort]
+by = "date"
+direction = "desc"
+```
+
+Keep the configuration keys aligned with the corresponding account preference names and preserve their approved behavior. Do not define `timezone` or `special_folders` in this section; their resolution follows the separate requirements below.
 
 An account preference must not be copied into SQLite merely because a default exists. The **`timezone` and `special_folders` exceptions** are specified separately: neither requires a fixed Postela-provided value when the user has made no selection.
 
