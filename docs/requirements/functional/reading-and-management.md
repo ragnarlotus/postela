@@ -608,7 +608,7 @@ An operation must not act on a UID if the specified `UIDVALIDITY` no longer matc
 
 #### RFRM063 — Quota retrieval and change notifications
 
-Quota information must initially be retrieved **on demand** rather than requiring quota queries every time a client loads the folder tree.
+Quota information must initially be retrieved **on demand** rather than requiring quota queries every time a client loads the folder tree. Successful explicit retrieval and automatic updates use the same `type: "quota"` message and `data` containing `used` and `limit` in bytes, or `null` for unavailable values.
 
 After quota information has been requested for an account, Postela must refresh affected quota values when detected message and folder changes could affect usage and at least one connected authorized session has enabled its `quota` context. Deliver refreshed quota data only to sessions with that context enabled; do not query solely for automatic quota delivery when none requires it. Related events may be coalesced to avoid duplicate queries.
 
