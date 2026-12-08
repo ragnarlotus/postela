@@ -193,13 +193,20 @@ An additional independent CSRF token or per-request token rotation is **not requ
 
 #### RTCA017 — Login-abuse protection
 
-Authentication attempts must be rate-limited using configurable thresholds for both the account and the client IP address.
+Limit failed authentication attempts exclusively by client IP address, independently of the email accounts used. Apply the trusted-client-IP identification rules in `RTCA018`.
 
-Resolve the complete email address under `RTCA009` before applying the per-account authentication limits. An unqualified login name and its equivalent full email address must share the same account rate-limit state. The independent client-IP limit continues to apply.
+Use the following administrative TOML defaults:
 
-Exceeding the limits must cause a configurable temporary restriction. Authentication failures must not disclose whether the account exists or the password is incorrect.
+```toml
+[authentication]
+max_failed_attempts_per_ip = 3
+attempt_window_seconds = 600
+block_duration_seconds = 2592000
+```
 
-Failed authentication attempts and restrictions must be recorded at `WARN` level without exposing credentials.
+When three failed authentication attempts from the same IP address occur within a rolling ten-minute window, block authentication from that IP address for 30 days. The thresholds, counting window and block duration are configurable through the settings above. Attempts made during an active block must not extend its duration. Keep counters and blocks exclusively in memory; restarting Postela clears both. No separate per-account authentication-attempt limit is required.
+
+Authentication failures must not disclose whether the account exists or the password is incorrect. Failed authentication attempts and restrictions must be recorded at `WARN` level without exposing credentials.
 
 #### RTCA018 — Trusted client IP identification
 
