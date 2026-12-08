@@ -26,6 +26,8 @@ The backend must preserve each mailbox's full server-provided name, hierarchy se
 
 **Nested hierarchy representation:** `data.folders` must be an array of root-level folder objects. Each folder object has a `path` containing its **full server-provided mailbox name**, a `name` containing its **individual mailbox component** (derived using the server-provided hierarchy separator, or the full name for a root mailbox), a required boolean `selectable` indicating whether the mailbox is marked `\\Noselect`, a required `subscribed` field of type `boolean | null`, and a `children` array containing its **direct subfolder objects recursively**; folders with no children have `children: []`. Do **not** include a redundant `parent` path field: parent-child relationships are expressed by nesting. Preserve the server's actual hierarchy and separator rather than deriving paths by joining names with an assumed `/` separator. Each folder retains the applicable status, subscription, selectability, hierarchy-separator, and special-folder metadata already specified above; nesting does not remove any of these fields.
 
+**Folder counters:** Each folder object must contain a `counters` object with required `messages` and `unseen` properties, each a non-negative integer or `null` when unavailable. Map IMAP `MESSAGES` to `counters.messages` and `UNSEEN` to `counters.unseen`. For non-selectable mailboxes both values are `null`; for partial status failures preserve independently established values. Do not include `flagged`, `deleted`, or additional counters in the initial contract, and do not issue extra IMAP queries to obtain them. `UIDVALIDITY` and `UIDNEXT` are technical status values, not counters.
+
 **Subscription state:** Set `subscribed: true` only when the mailbox's subscription is confirmed; set `subscribed: false` only when its unsubscribed status is confirmed; otherwise use `subscribed: null` when the available IMAP information does not establish either state. Do not equate missing subscription information with an unsubscribed mailbox. Subscription status is independent of `selectable`, and unsubscribed mailboxes must still appear in the complete folder hierarchy.
 
 Illustrative hierarchy fragment (other folder metadata omitted):
@@ -40,18 +42,21 @@ Illustrative hierarchy fragment (other folder metadata omitted):
         "name": "INBOX",
         "selectable": true,
         "subscribed": true,
+        "counters": {"messages": 120, "unseen": 8},
         "children": [
           {
             "path": "INBOX/Proyectos",
             "name": "Proyectos",
             "selectable": false,
             "subscribed": true,
+            "counters": {"messages": null, "unseen": null},
             "children": [
               {
                 "path": "INBOX/Proyectos/Cliente A",
                 "name": "Cliente A",
                 "selectable": true,
                 "subscribed": false,
+                "counters": {"messages": 12, "unseen": 2},
                 "children": []
               }
             ]
@@ -63,6 +68,7 @@ Illustrative hierarchy fragment (other folder metadata omitted):
         "name": "Sent",
         "selectable": true,
         "subscribed": null,
+        "counters": {"messages": 45, "unseen": 0},
         "children": []
       }
     ]
