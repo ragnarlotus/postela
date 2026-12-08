@@ -315,3 +315,9 @@ Derive the maximum incoming WebSocket message size in bytes from the effective a
 Enforce the incoming WebSocket message-size limit before JSON deserialization. The 25% margin accommodates JSON structure, metadata, and escaping; Base64 attachment overhead is already accounted for by the MIME-message size limit. This margin is a pragmatic transport bound, not a guarantee that every possible JSON representation of an otherwise valid MIME message fits. Validate it during performance testing.
 
 Check client-provided file sizes before admitting composition requests to the operation queue, and validate retrieved IMAP files and the complete generated MIME message under `RTCD008` and `RTCD024` before storage or submission. Release operation resources when processing ends, regardless of outcome.
+
+#### RTCD030 — Identifying embedded resources in message-reading responses
+
+Extend `read_message` under `RTRM008` to return `inline_resources` metadata using the `name`, `cid`, and IMAP `source` structure defined in `RTCD005` and `RTCD006`. When a validated inline image's `cid:` reference is replaced with a `data:` URL for display, retain its original Content-ID in a backend-generated `data-postela-cid` attribute on the corresponding image. Do not trust preexisting attributes with that name in received HTML.
+
+Do not duplicate the image bytes in the resource metadata because they are already present in the returned HTML. The client can reconstruct the `cid:` references when composing, saving, or sending a message and reference the unchanged MIME parts directly from IMAP instead of uploading them again. Preserve the existing HTML sanitization and passive-image validation rules of `RTRM008`.
