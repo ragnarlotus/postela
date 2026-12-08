@@ -167,6 +167,10 @@ Session tokens must not be placed in URLs or stored in browser `localStorage` or
 
 This does not introduce a second token type for different clients: cookie and Bearer are alternative ways to present the session credential.
 
+The HTTPS login request accepts the optional string `session_transport`, with supported values `cookie` (default) and `bearer`. In cookie mode, return the session credential only through `Set-Cookie`, never in the JSON body. In bearer mode, return it in the JSON response's `token` property, without setting a session cookie. Bearer delivery is intended for native and other non-browser clients; reject bearer-mode login requests carrying an `Origin` header rather than exposing the token to browser JavaScript. Origin presence is a browser-request protection, not proof of client identity. Reject unsupported transport values as invalid login requests.
+
+Bind the chosen transport to the session. Validate the session credential using that transport during the opening WebSocket handshake, before accepting the connection, and retain the browser-origin protections under `RTCA016`. Do not accept credentials from URL parameters, WebSocket subprotocol identifiers, or a post-upgrade authentication message. A request presenting conflicting session credentials must be rejected. This design uses the HTTP authentication facilities of the WebSocket opening handshake described in RFC 6455, sections 4 and 10.5; it does not add another authentication token.
+
 #### RTCA015 — Authentication flow and WebSocket establishment
 
 The initial login and session creation must use HTTPS.
@@ -178,12 +182,13 @@ Use the following JSON login request structure:
   "email": "user@example.com",
   "password": "example-password",
   "protocol_version": 1,
+  "session_transport": "cookie",
   "client_id": "postela-web",
   "client_preferences": {}
 }
 ```
 
-The `email`, `password`, and `protocol_version` fields are required. The `client_id` and `client_preferences` fields are optional. `client_preferences` is an object containing arbitrary application-defined keys and JSON values; Postela does not prescribe or interpret its keys. Apply the default-domain resolution in `RTCA009`, protocol validation in `RTCA028`, and insert-only preference initialization and individual validation in `RTDS037` without changing their approved behavior.
+The `email`, `password`, and `protocol_version` fields are required. The `client_id`, `client_preferences`, and `session_transport` fields are optional. `session_transport` follows `RTCA014`. `client_preferences` is an object containing arbitrary application-defined keys and JSON values; Postela does not prescribe or interpret its keys. Apply the default-domain resolution in `RTCA009`, protocol validation in `RTCA028`, and insert-only preference initialization and individual validation in `RTDS037` without changing their approved behavior.
 
  The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If `protocol_version` is missing, invalid, or incompatible, reject the login with the structured HTTPS error specified in `RTCA028`; do not authenticate, create a session, or establish a WebSocket.
 
