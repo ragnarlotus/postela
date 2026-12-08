@@ -82,6 +82,8 @@ Postela must attempt to identify the account's special mail folders automaticall
 
 These mappings must reflect the mail server's actual folders rather than assuming fixed folder names.
 
+INBOX retains its own inbox role and must never be assigned to any other special-folder role, whether through automatic detection, administrator configuration, or user preferences. This restriction does not apply to subfolders of INBOX.
+
 #### RFGS009 — Manual special-folder mappings
 
 When automatic identification is missing or incorrect, the user must be able to select which existing folder serves each special-folder role.
