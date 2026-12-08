@@ -212,3 +212,9 @@ Draft removal is independent of the outcome of storing the sent copy under `RTCD
 After confirmed SMTP acceptance, validate the original message's safe IMAP identity and, for `reply`, execute `UID STORE +FLAGS.SILENT (\Answered)` targeting only that message's UID. For `forward`, execute `UID STORE +FLAGS.SILENT ($Forwarded)` only if the selected mailbox's `PERMANENTFLAGS` includes `$Forwarded` or permits new keywords through `\*`. If the keyword is unsupported, omit its update. The `new` mode requires no original-message flag update.
 
 Preserve every unrelated flag and keyword. Report any applicable flag-update failure through a separate specific warning under `RTCA029`, respecting `RFCD010`, `RFCD011`, `RFCD018`, and `RFCD020`. Original-message flag updates are independent of sent-copy storage and draft removal.
+
+#### RTCD021 — SMTP connections
+
+Establish an on-demand SMTP connection for each `send_message` operation using the administrator-configured server, port, and encryption mode. Support implicit TLS and mandatory STARTTLS in accordance with RFC 8314. Validate the server's TLS certificate and never fall back to an unencrypted connection if TLS negotiation fails.
+
+Authenticate using the session credentials held exclusively in backend memory under `RTCA012`. Close the SMTP connection when the operation finishes, regardless of its outcome. Do not maintain persistent SMTP connections. Connection and operation timeout values and the concrete SMTP library are defined separately.
