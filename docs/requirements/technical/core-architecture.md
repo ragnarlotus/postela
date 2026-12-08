@@ -54,17 +54,14 @@ Effective configuration must be computed in this order, from lowest to highest p
 
 1. `config.default.toml`.
 2. `config.toml`.
-3. Supported environment-variable overrides.
+
+Environment-variable overrides are outside the initial release scope.
 
 Overrides must apply at the individual configuration-key level. Replacing one key inside a TOML section must not discard unrelated default keys from the same section.
 
 New defaults introduced in an update must remain available to installations whose override file does not mention them.
 
-#### RTCA006 — Environment-variable overrides
-
-Supported settings must be overridable through environment variables, particularly when deployment secrets are involved.
-
-The mapping between configuration keys and environment variables must be documented. Environment variables must not require modifying either TOML file.
+<!-- RTCA006 was removed from the initial scope; existing requirement identifiers are retained. -->
 
 #### RTCA007 — Configuration validation and unknown keys
 
