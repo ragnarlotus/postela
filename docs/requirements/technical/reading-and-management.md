@@ -341,6 +341,8 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 - **Regenerate only on demand:** invalidation does not immediately launch another `UID SORT`. Rebuild the applicable cache the next time that session requests a listing.
 - Keep the cache across transient WebSocket reconnections while the backend session remains valid. Release it immediately on logout or any session invalidation, including reconnection-period expiration and backend restart. Follow the existing session lifecycle; no additional persistent IMAP connection is introduced.
 
+**Individual-message list delivery:** Successful explicit retrieval and automatic refresh of an individual-message folder page both deliver `type: "message_list"` with the same `data` schema under `RTSN009` and `RTCA027`. The payload includes the established listing metadata, pagination and effective view context. Failed explicit retrievals use the standard request-bound `type: "response"` with `error` and the corresponding operation name. This contract does not change grouped-conversation listings or advanced-search delivery.
+
 **Metadata retrieval and response identity:**
 
 1. Once the page's UIDs are known, retrieve their listing metadata using **one `UID FETCH` for that page**, requesting `UID`, `FLAGS`, `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`, as applicable.
