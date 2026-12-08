@@ -278,3 +278,26 @@ Examples (each is a complete response):
 ```
 
 When `sent` is `true`, report applicable post-submission failures as separate warning notifications under `RTCA029`, following the response. A rejected or uncertain SMTP submission must not trigger the post-submission operations defined in `RFCD014`. The presence of `result` alone does not establish SMTP acceptance: the client must inspect `result.sent`.
+
+#### RTCD027 — Identifying rejected SMTP recipients
+
+When SMTP rejects one or more recipients, return `result.sent: false` with `result.code: "smtp-recipients-rejected"` and `result.details.rejected_recipients`, an array containing every detected rejection, each represented by its `email` and original numeric `smtp_code`. Use the same structure for recipients in `to`, `cc`, and `bcc`.
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "sent": false,
+    "code": "smtp-recipients-rejected",
+    "details": {
+      "rejected_recipients": [
+        {"email": "usuario1@example.com", "smtp_code": 550},
+        {"email": "usuario2@example.com", "smtp_code": 450}
+      ]
+    }
+  }
+}
+```
+
+Continue checking recipients while the connection remains usable under `RTCD022`. If any recipient is rejected, do not transmit the message to any recipient, as required by `RFCD013`.
