@@ -17,3 +17,9 @@ Composition and delivery are separate responsibilities. Preparing a message must
 Every outgoing message must use a sender identity belonging to the authenticated account, as defined in `RFDS006`–`RFDS008`. Use the account's default identity when no other identity is specified. Postela must validate the selected identity and obtain the sender display name and optional `Reply-To` from that identity. The `From` email address must always be the authenticated account's email address, regardless of values supplied by the client.
 
 Make the selected identity's optional signature available to the client for inclusion in the composed message. The client controls its incorporation into the message content.
+
+#### RFCD003 — Message recipients
+
+Postela must support the three recipient categories `to`, `cc`, and `bcc`, each allowing multiple email addresses. Validate recipient addresses and require at least one recipient across the three categories before sending a message. Sending a message with recipients exclusively in `bcc` must be supported.
+
+Draft messages may be saved without recipients.
