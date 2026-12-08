@@ -120,13 +120,15 @@ The backend must associate each detected IMAP change with its account and proces
 
 The backend must retain the **current presentation context separately for each authenticated session**. Its purpose is to determine which data the client currently needs to keep up to date; it is not limited to an open folder. The context must reflect the client's current view, be updated or cleared as the view changes, and must not be shared between sessions of the same account.
 
-**Client context message:** The client communicates its active context using a WebSocket message with root `type: "context"` and required `data` containing an active context object or `null`. This replaces the former `clear_active_folder` operation. The detailed active-context schema remains to be agreed; the following examples illustrate the envelope:
+**Client context message:** The client communicates its active context using a WebSocket message with root `type: "context"` and required `data` containing an active context object or `null`. This replaces the former `clear_active_folder` operation. The active context object contains independent boolean flags for the supported data categories; multiple flags may be enabled simultaneously. `true` enables context-dependent automatic updates of that category for this session; `false` disables them. The initial supported contexts are `folder_tree` (complete hierarchy and counters under `RTSN005`–`RTSN006`), `folder_list` (the current individual-message or grouped-conversation page under `RTSN009`), and `quota` (storage usage and limit under `RTRM002`). The frontend selects the combination according to its own needs, independently of screen layout. No nested `type` discriminator is used. The following examples show the envelope:
 
 ```json
 {
   "type": "context",
   "data": {
-    "type": "mail"
+    "folder_tree": true,
+    "folder_list": true,
+    "quota": false
   }
 }
 ```
@@ -138,9 +140,9 @@ The backend must retain the **current presentation context separately for each a
 }
 ```
 
-On receipt of `data: null`, clear the requesting session's presentation context and suppress obsolete or subsequent context-dependent automatic data updates to that session, including `folder_tree` and visible folder pages. Do not execute an IMAP command merely to clear the context. Keep the authenticated session and shared account monitoring operational, and continue delivering notifications independent of presentation context according to their existing contracts. Other sessions are unaffected. Explicit data requests and their responses remain independent of suppression of automatic refreshes. The acknowledgement and validation details of the context message remain to be specified.
+On receipt of `data: null`, clear the requesting session's presentation context and suppress obsolete or subsequent context-dependent automatic data updates to that session, including `folder_tree`, visible folder pages, and quota updates. Do not execute an IMAP command merely to clear the context. Keep the authenticated session and shared account monitoring operational, and continue delivering notifications independent of presentation context according to their existing contracts. Other sessions are unaffected. Explicit data requests and their responses remain independent of suppression of automatic refreshes. The object replacement/omission semantics, acknowledgement and validation details remain to be specified.
 
-For an active folder listing, the context must contain the full path of the open folder (if any), visible page and effective page size, effective sorting field and direction, active quick filters, and effective listing mode (individual messages or grouped conversations), so the backend can reproduce the current listing. Preserve the existing requirement to update listing parameters when processing requests that establish or change the listing, and prevent work for any older context from overwriting the current view. The precise division between the explicit context message and those requests will be finalized with the active-context schema.
+For an active folder listing, the context must contain the full path of the open folder (if any), visible page and effective page size, effective sorting field and direction, active quick filters, and effective listing mode (individual messages or grouped conversations), so the backend can reproduce the current listing. Preserve the existing requirement to update listing parameters when processing requests that establish or change the listing, and prevent work for any older context from overwriting the current view. The `folder_list` flag controls whether automatic listing refreshes are enabled; the listing requests continue to establish the actual folder and effective listing parameters. `folder_tree` and `quota` are independent of `folder_list`. Advanced-search results retain their existing invalidation and on-demand regeneration behavior, with no automatic search-result refresh context. Account/client preference changes and special-folder synchronization retain their existing context-independent notification rules.
 
 On an IMAP change, the backend must determine which authorized sessions' views are affected, retrieve the appropriate current data, and send state updates over each session's WebSocket. Folder-counter and folder-structure changes must both be delivered through the complete `folder_tree` state message under `RTSN005`–`RTSN006` to sessions whose context requires it, rather than bare 'something changed' signals. If no connected session requires a particular automatic data update, do not retrieve data solely to produce that update; independent account-level processing and monitoring remain unchanged. Avoid retrieving an unrelated message page for a session not viewing the affected folder.
 
