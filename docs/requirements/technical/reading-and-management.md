@@ -133,7 +133,7 @@ Postela must expose only two storage-quota values to clients: **used space** (`u
 }
 ```
 
-The existing quota failure and unavailability semantics remain applicable.
+A successful retrieval with unavailable values still uses the `quota` message. Actual retrieval failures use only the applicable error contract defined below.
 
 **Retrieval and interpretation:**
 
@@ -155,8 +155,8 @@ The existing quota failure and unavailability semantics remain applicable.
 
 - For temporary connection failures during `GETQUOTAROOT INBOX`, apply the previously agreed policy of **up to three retries**.
 - Definitive IMAP `NO` and `BAD` responses must be reported without retrying them as transient connection failures.
-- If the quota request fails after the applicable retries, return **`used: null` and `limit: null`**, together with error information identifying the failed operation. A query failure must not be presented as a confirmed absence of quotas.
-- If quota retrieval is unsupported or the required values are not provided, report their **unavailability** distinctly from a failed query and from a genuine zero.
+- If quota retrieval fails after the applicable retries, send only the specific error for the failed operation: the standard request-bound `response`/`error` envelope for an explicit query, or the standalone `type: "error"` notification for an automatic refresh, using the same concrete error code under `RTCA027`, `RTCA029`, and `RTSN008`. Do not send a `quota` message or replacement values for a failed retrieval. A query failure must not be presented as a confirmed absence of quotas.
+- If quota retrieval is unsupported or the required values are not provided, send the `quota` message with `null` for each unavailable value, retaining any reliably established value. Distinguish such unavailability from a failed query and from a genuine zero.
 
 **Related requirements:** RFRM003–RFRM004, RFRM063; RTCA023–RTCA025; RTSN003–RTSN006.
 
