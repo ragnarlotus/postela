@@ -255,11 +255,13 @@ A client-side logout after reconnection failure must **not require successfully 
 
 #### RTSN017 — Restoring state after reconnection
 
-After IMAP or WebSocket connectivity is successfully restored, Postela must run the initial client-state retrieval flow **without requesting credentials again while the session remains valid**.
+After IMAP or WebSocket connectivity is successfully restored, Postela must recover the affected client state **without requesting credentials again while the session remains valid**. WebSocket and IMAP disconnections are distinct: a WebSocket disconnection does not by itself imply a change in mail-server state.
 
 Preserve all context flags and the effective parameters of the active folder listing throughout a temporary IMAP or WebSocket disconnection, as long as the authenticated session remains valid. Reconnection of an existing session must not reset its context to the defaults for a newly authenticated session. The client need not resend an unchanged context; if its context changes, it communicates the new context using the existing `context` message under `RTSN008`.
 
-The recovery flow must reload the complete folder tree (including its counters) and the currently visible message page. It must not download all messages or replay an incremental history of events missed during the disconnection.
+**WebSocket reconnection:** While the shared IMAP monitoring connection remains operational, record a pending-update indicator per affected context of each disconnected but still-valid authenticated session. Relevant detected IMAP changes mark the corresponding affected contexts as pending; an automatic state update whose delivery is uncertain when the WebSocket disconnects also marks its context as pending. Do not retain a queue of missed events, serialized response payloads, or intermediate snapshots. On successful WebSocket reconnection, retrieve and deliver current data only for pending contexts that remain enabled and applicable to the session's current view. If no context requires a pending update, do not initiate an automatic data retrieval or send replacement state merely because the WebSocket reconnected. Apply the existing stale-view protections and automatic-refresh error handling under `RTSN008`–`RTSN009`. Other sessions and account monitoring are unaffected.
+
+**IMAP reconnection:** The recovery scope after loss of IMAP monitoring is distinct and remains to be finalized; the previous requirement to recover current folder-tree and visible-page state after monitoring loss is not replaced by the WebSocket pending-update rule. Recovery must not download all messages or replay an incremental history of missed events.
 
 **Related functional requirements:** RFSN018.
 
