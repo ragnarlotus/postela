@@ -545,9 +545,9 @@ A slow or unresponsive client must not block IMAP notification processing or mes
 
 When its outbound queue reaches the defined limit, only the affected WebSocket must be closed. Its authenticated session must remain eligible for reconnection until the configured expiration time.
 
-The client must recover current state after reconnecting; the backend does not need to persist and replay missed notifications.
+After reconnection, the backend refreshes only enabled contexts with pending updates, as defined in `RTSN017`. Mark affected contexts as pending when delivery of their automatic state updates is uncertain. Do not persist or replay missed notifications or outbound payloads.
 
-**RTCA034 is complete for the approved scope.** Outbound WebSocket queues are bounded and isolated per connected session; exceeding capacity closes only the affected WebSocket while preserving the authenticated session for reconnection. Clients recover their state after reconnecting, without server-side replay of missed notifications. The default queue capacity belongs to backend configuration requirements and will be set using implementation and performance evidence.
+**RTCA034 is complete for the approved scope.** Outbound WebSocket queues are bounded and isolated per connected session; exceeding capacity closes only the affected WebSocket while preserving the authenticated session for reconnection. Clients receive current data for pending enabled contexts after reconnecting under `RTSN017`, without server-side replay of missed notifications. The default queue capacity belongs to backend configuration requirements and will be set using implementation and performance evidence.
 
 #### RTCA035 — Outstanding work after WebSocket loss
 
@@ -558,9 +558,9 @@ If a WebSocket disconnects unexpectedly:
 - The backend must not automatically replay outstanding requests when the client reconnects.
 - Operations with uncertain side effects, especially sending a message, **must not be automatically repeated**, to avoid duplicate actions.
 
-The restored client must obtain current state as specified in [RTSN017](./sync-and-notifications.md).
+The backend recovers pending context-dependent state after reconnection as specified in [RTSN017](./sync-and-notifications.md); reconnecting alone does not require refreshing unchanged state.
 
-**RTCA035 is complete for the approved scope.** Work already executing may finish within its timeouts; queued work for the disconnected client is discarded, and the backend does not replay outstanding requests after reconnection. Operations with uncertain side effects must never be automatically repeated. The recovered client obtains current state according to `RTSN017`, without adding a separate request-recovery mechanism.
+**RTCA035 is complete for the approved scope.** Work already executing may finish within its timeouts; queued work for the disconnected client is discarded, and the backend does not replay outstanding requests after reconnection. Operations with uncertain side effects must never be automatically repeated. The recovered client receives pending context-dependent updates according to `RTSN017`, without adding a separate request-recovery mechanism.
 
 ### Logging
 
