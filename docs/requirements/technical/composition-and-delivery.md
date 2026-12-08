@@ -134,3 +134,7 @@ Use CRLF line endings in the MIME representation and limit encoded lines to 76 c
 Encode non-ASCII subjects and sender and recipient display names using UTF-8 encoded words in accordance with RFC 2047, and Unicode filenames using UTF-8 MIME parameter encoding in accordance with RFC 2231. Preserve Unicode characters, including emoji, and apply compliant header folding.
 
 Reject CR, LF, and NUL characters in client-supplied values destined for message headers to prevent header injection. Internationalized email addresses and SMTPUTF8 handling are defined separately.
+
+#### RTCD012 — Internationalized email addresses
+
+Support internationalized email addresses. Convert internationalized domain names to their ASCII IDNA representation. Preserve the local part without transliteration or other compatibility-driven modification. When a non-ASCII local part requires SMTPUTF8, verify that the SMTP server advertises `SMTPUTF8` in its EHLO response and use the extension in accordance with RFC 6531. If the required extension is unavailable, reject submission with a specific error rather than modifying the address.
