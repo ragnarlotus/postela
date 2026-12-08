@@ -83,3 +83,9 @@ Do not automatically add `In-Reply-To` or `References` headers solely because a 
 The client determines the recipients, subject, and content of replies and forwards using the message data available through `read_message` under `RFRM017`. Postela must not automatically generate recipient lists for reply or reply-all, subject prefixes (`Re:`, `Fwd:`), quotations of the original message, or introductory reply and forward text.
 
 No separate message-preparation operations are required for replies or forwards. Postela remains responsible for conversation headers and original-message flag updates as defined in `RFCD010` and `RFCD011`.
+
+#### RFCD013 — Recipient rejection during SMTP submission
+
+Postela must not proceed with partial sending when the SMTP server rejects one or more recipients before message transmission. If any recipient is rejected at this stage, cancel submission of the entire message without transmitting its content and return a specific error identifying the rejected recipients.
+
+Preserve any existing draft and do not save a sent-message copy for this failed submission. This policy concerns initial SMTP acceptance only; it does not guarantee successful subsequent delivery to every recipient.
