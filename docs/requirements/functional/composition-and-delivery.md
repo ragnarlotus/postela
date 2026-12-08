@@ -71,3 +71,9 @@ If sending succeeds but removal of the draft fails, report successful sending to
 When sending a reply, the client must identify the original message by its folder, `UIDVALIDITY`, and UID. Postela must generate the outgoing `In-Reply-To` and `References` headers using the original message's available threading identifiers, preserving the established conversation relationships.
 
 After the SMTP server accepts the reply, Postela must mark the original message with the IMAP `\Answered` flag. If updating the flag fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Do not treat the flag-update failure as a sending failure.
+
+#### RFCD011 — Identifying the forwarded message
+
+When forwarding a message, the client must identify the original message by its folder, `UIDVALIDITY`, and UID. After the SMTP server accepts the forwarded message, Postela must mark the original message with the `$Forwarded` keyword if the IMAP server supports that keyword.
+
+Do not automatically add `In-Reply-To` or `References` headers solely because a message is forwarded. If updating the supported forwarding keyword fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Do not treat the flag-update failure as a sending failure.
