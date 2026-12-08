@@ -59,3 +59,9 @@ After successful acceptance of an outgoing message by the SMTP server, Postela m
 If SMTP accepts the message but saving the copy to the configured destination fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Never repeat SMTP submission automatically because saving the copy failed.
 
 Any warning or confirmation presented before sending when no valid `sent` folder is available is the responsibility of the client.
+
+#### RFCD009 — Sending a previously saved draft
+
+When sending a message previously saved as a draft, the client must identify the draft by its folder, `UIDVALIDITY`, and UID. Postela must remove the draft only after the SMTP server has accepted the outgoing message. If sending fails, preserve the draft.
+
+If sending succeeds but removal of the draft fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Draft removal is independent of the outcome of saving the sent-message copy under `RFCD008`.
