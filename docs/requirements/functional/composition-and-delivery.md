@@ -29,3 +29,9 @@ Draft messages may be saved without recipients.
 Postela must support messages containing plain-text content, HTML content, or both representations. Messages may have an empty subject or empty content.
 
 The client supplies the final message content. Postela must not automatically generate an HTML representation from plain text or a plain-text representation from HTML. MIME construction is defined separately in the technical requirements.
+
+#### RFCD005 — Attachments and embedded resources
+
+Postela must support independent file attachments and embedded resources referenced from the HTML message content through `cid:`, such as images or signature logos.
+
+Postela must handle these files during message composition and delivery without retaining persistent copies outside the mail server. File size limits and transfer mechanisms are defined separately.
