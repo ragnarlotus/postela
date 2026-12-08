@@ -127,3 +127,9 @@ Postela must not automatically search other folders for the original message.
 Postela must support two sources for attachments and embedded resources during message composition: files supplied by the client and MIME parts of existing messages stored on the IMAP server. Existing MIME parts must be identified by folder, `UIDVALIDITY`, UID, and MIME section identifier and validated against the authenticated account and the source message.
 
 This must allow forwarding attachments and editing existing drafts without requiring the client to download and upload the same files again. If any requested file or resource cannot be retrieved, return an error without sending or storing an incomplete message.
+
+#### RFCD020 — Compatibility with drafts created by other mail clients
+
+Postela must allow clients to retrieve, edit, and send drafts created by other mail clients even when Postela-specific composition metadata is absent. Retrieve the available recipients, subject, body content, attachments, and embedded resources. Use the account's default sender identity when no identifiable Postela identity is available, respecting `RFCD002`.
+
+Preserve existing conversation headers. Do not automatically locate the original message to update its IMAP flags when the original-message identity is unavailable. The absence of Postela-specific metadata must not prevent editing or sending such a draft.
