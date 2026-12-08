@@ -232,3 +232,11 @@ Consider submission successful only after receipt of the final `250` response co
 Distinguish confirmed acceptance, confirmed failure, and uncertain submission under `RFCD014`. A final `250` response completing `DATA` confirms acceptance. An explicit SMTP rejection (`4xx` or `5xx`) of the submission, or a connection loss before the message could have been completely transmitted, constitutes failure. If a disconnection or timeout occurs when the SMTP server might have received the terminating sequence of `DATA` but its final response has not been received, treat the submission outcome as uncertain and return `smtp-delivery-uncertain`.
 
 A failure after confirmed acceptance, including failure of `QUIT`, must not change the successful submission outcome. Never automatically retry SMTP submission. Apply post-submission operations only after confirmed acceptance, as specified by `RFCD014` and `RTCD018`–`RTCD020`.
+
+#### RTCD024 — Message size calculation and enforcement
+
+Measure each attachment and embedded resource by the size in bytes of its decoded original binary content, excluding Base64 encoding overhead. Measure the complete outgoing message by the size in bytes of its generated MIME representation, including headers, boundaries, transfer-encoded content, and CRLF sequences, but excluding the SMTP DATA terminator and additional dot-stuffing bytes, in accordance with RFC 1870.
+
+For SMTP submission, inspect the `SIZE` extension advertised in the EHLO response. Apply the lower of the administrative message-size limit and the advertised SMTP maximum, when a maximum is provided. Reject messages exceeding the effective limit before issuing `MAIL FROM`. When the server supports `SIZE`, include the calculated message size in the `MAIL FROM` parameter.
+
+For draft storage, apply Postela's administrative per-file and complete-message limits without consulting SMTP.
