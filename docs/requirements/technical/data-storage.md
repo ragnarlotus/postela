@@ -382,7 +382,19 @@ The initial backend configuration must define these defaults, individually overr
 - Maximum serialized JSON value size of **65,536 bytes (64 KiB)**.
 - Application inactivity retention of **30 days** since the most recent successful login.
 
-These are configurable **limits**, not application-specific preference defaults. The backend must apply them to relevant login initialization, registration, and preference write operations.
+Use the following administrative TOML defaults:
+
+```toml
+[client_preferences]
+max_clients_per_account = 20
+max_keys = 200
+max_entries_per_request = 200
+max_key_chars = 128
+max_value_bytes = 65536
+inactivity_retention_days = 30
+```
+
+These are configurable **limits**, not application-specific preference defaults. The backend must apply them to relevant login initialization, registration, and preference write operations. These settings retain explicit numeric values; automatic resource sizing does not apply.
 
 The successful HTTPS login response must include the four effective limits relevant to client-side preference validation in the read-only `client_config` object (`RTCA015`): `client_preferences_max_keys` (stored keys per registered client and account), `client_preferences_max_entries_per_request` (submitted entries per operation), `client_preferences_max_key_chars` (Unicode character count), and `client_preferences_max_value_bytes` (serialized JSON bytes). Clients may validate before submitting writes, but cannot override these administrative limits; the backend must always enforce them. The maximum registered application count and application inactivity retention remain backend-internal settings and are not included in `client_config`.
 
@@ -468,7 +480,6 @@ Partial errors in a batch must not corrupt previously stored preferences. Notifi
 
 The following are intentionally not yet fixed:
 
-- Concrete TOML configuration key names for storage, backups, and client-preference quotas/retention; the approved client-preference limit defaults are fixed above.
 - SQLite driver/library selection, pool size, and busy-timeout defaults.
 - Migration naming and metadata format, and the specific mechanism for coordinating versioned releases.
 - Backup filename format.
