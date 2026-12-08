@@ -104,9 +104,12 @@ Define the administrator-controlled page-size bounds through:
 [pagination]
 min_page_size = 10
 max_page_size = 200
+max_number_pages = 100
 ```
 
-The default page size remains `[account_preferences].page_size` under `RTGS002`. These bounds are explicit positive integers and do not use automatic resource sizing.
+The default page size remains `[account_preferences].page_size` under `RTGS002`. These bounds and `max_number_pages` are explicit positive integers and do not use automatic resource sizing.
+
+`max_number_pages` limits the number of accessible pages in individual-message listings, grouped-conversation listings, and advanced-search results, independently of the chosen page size. Its default is 100. Calculate the accessible page count as the smaller of the actual page count and this limit; preserve the actual result count and the existing empty-result behavior. Apply the limit on the backend, including direct page requests and automatic refreshes. More specific filtering or search criteria can expose messages outside the original accessible page range. The independent `[search].max_results` processing limit and its rejection behavior remain unchanged.
 
 At startup, the backend must verify that **minimum ≤ default ≤ maximum**, and that the values are valid positive integers. An inconsistent configuration must fail validation under `RTCA007`.
 
