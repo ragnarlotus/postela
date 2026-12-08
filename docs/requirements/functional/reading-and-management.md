@@ -172,7 +172,7 @@ The original user preference must be preserved when a temporary sorting fallback
 
 A `read_message` operation must return **only the selected message**, identified by folder, `UIDVALIDITY`, and UID, without searching for related conversation messages.
 
-It must provide the relevant message headers (`From`, `To`, `Cc`, `Reply-To`, `Subject`, dates), available HTML and/or plain-text content, MIME/attachment metadata, embedded-resource references, and IMAP flags.
+It must provide the relevant message headers (`From`, `To`, `Cc`, `Bcc` when present in the stored message, `Reply-To`, `Subject`, dates), available HTML and/or plain-text content, MIME/attachment metadata, embedded-resource references, and IMAP flags. This includes blind-copy recipients preserved in drafts and sent copies under `RFCD016`.
 
 Opening a single message must respect the account's `mark_as_read` preference.
 
