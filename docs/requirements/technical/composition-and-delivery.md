@@ -253,6 +253,8 @@ max_message_size = 52428800
 
 The defaults are 25 MiB per attachment or embedded resource and 50 MiB per complete MIME message. Apply the established layered administrative configuration and enforce the limits under `RTCD024`.
 
+Both settings also accept the TOML string `"auto"` under `RTCA007`. Resolve automatic values at startup as concrete byte limits, respecting the available resource budget. The effective numeric values, not the literal `auto` string, are used for enforcement, the derived WebSocket transport limit under `RTCD029`, and the login `client_config`. The previously approved SMTP server limit remains independently applicable. The existing numeric defaults remain unchanged until separately agreed.
+
 Expose the effective administrative values as `max_attachment_size` and `max_message_size` within `client_config` in the successful HTTPS login response. These values are read-only service limits, not account or client preferences. The backend remains authoritative for validation and enforcement.
 
 #### RTCD026 — SMTP submission result response
