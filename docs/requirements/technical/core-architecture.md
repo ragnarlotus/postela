@@ -340,7 +340,7 @@ Confirmed rename:
 }
 ```
 
-All three event types use the **same corresponding payload for every authorized session whose current context requires the folder tree**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. **For each confirmed creation, deletion, or rename, first obtain the complete updated tree, then send the corresponding event before the full tree update over each receiving session's WebSocket, preserving that order per session.** If the tree cannot be retrieved, send neither the specific event nor a replacement tree; emit only the `mail-state-refresh-failed` notification under `RTSN006`. Folder subscription-only changes are communicated **only** via the refreshed folder tree and have no supplemental subscription event. Emit `folder_created` **only when creation is reliably confirmed**; an isolated unsolicited IMAP `LIST` response is not proof of creation. The `folder_renamed` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
+All three event types use the **same corresponding payload for every authorized session whose current context requires the folder tree**, independently of its active folder. They supplement, rather than replace, the complete folder-tree state update. **For each confirmed creation, deletion, or rename, first obtain the complete updated tree, then send the corresponding event before the full tree update over each receiving session's WebSocket, preserving that order per session.** If the tree cannot be retrieved, send neither the specific event nor a replacement tree; emit only the asynchronous error notification with the actual retrieval failure's specific code under `RTSN006`. Folder subscription-only changes are communicated **only** via the refreshed folder tree and have no supplemental subscription event. Emit `folder_created` **only when creation is reliably confirmed**; an isolated unsolicited IMAP `LIST` response is not proof of creation. The `folder_renamed` contract above describes a confirmed rename; it does not establish additional field-change event contracts.
 
 **Asynchronous notifications (illustrative examples):**
 
@@ -373,9 +373,9 @@ Error (a change was detected but the refreshed state could not be retrieved):
 ```json
 {
   "type": "error",
-  "code": "mail-state-refresh-failed",
+  "code": "folder-not-found",
   "data": {
-    "folder": "INBOX"
+    "folders": ["Archive/2025"]
   }
 }
 ```
@@ -450,7 +450,7 @@ For a request missing its operation name, use the same `type: "error"` with `cod
 
 #### RTCA029 — Consistent errors and session failures
 
-Operation failures must use stable, language-independent error codes, with enough detail for the client to select an appropriate user-facing message.
+Operation failures must use stable, language-independent error codes, with enough detail for the client to select an appropriate user-facing message. The same concrete failure uses the same code whether retrieval was explicitly requested or initiated automatically by the backend. Explicit failures use the request-bound error object; automatic failures use the standalone `type: "error"` notification with root `code` and optional structured `data` under `RTCA027`. Define operation-specific codes in their corresponding requirements and maintain a single shared catalog; do not replace them with a generic automatic-refresh error code.
 
 **Distinguish an operation failure from a partially completed operation across all modules:**
 
