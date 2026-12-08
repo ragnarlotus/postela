@@ -65,3 +65,9 @@ Any warning or confirmation presented before sending when no valid `sent` folder
 When sending a message previously saved as a draft, the client must identify the draft by its folder, `UIDVALIDITY`, and UID. Postela must remove the draft only after the SMTP server has accepted the outgoing message. If sending fails, preserve the draft.
 
 If sending succeeds but removal of the draft fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Draft removal is independent of the outcome of saving the sent-message copy under `RFCD008`.
+
+#### RFCD010 — Identifying the message being replied to
+
+When sending a reply, the client must identify the original message by its folder, `UIDVALIDITY`, and UID. Postela must generate the outgoing `In-Reply-To` and `References` headers using the original message's available threading identifiers, preserving the established conversation relationships.
+
+After the SMTP server accepts the reply, Postela must mark the original message with the IMAP `\Answered` flag. If updating the flag fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Do not treat the flag-update failure as a sending failure.
