@@ -77,3 +77,9 @@ After the SMTP server accepts the reply, Postela must mark the original message 
 When forwarding a message, the client must identify the original message by its folder, `UIDVALIDITY`, and UID. After the SMTP server accepts the forwarded message, Postela must mark the original message with the `$Forwarded` keyword if the IMAP server supports that keyword.
 
 Do not automatically add `In-Reply-To` or `References` headers solely because a message is forwarded. If updating the supported forwarding keyword fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Do not treat the flag-update failure as a sending failure.
+
+#### RFCD012 — Client-controlled reply and forward composition
+
+The client determines the recipients, subject, and content of replies and forwards using the message data available through `read_message` under `RFRM017`. Postela must not automatically generate recipient lists for reply or reply-all, subject prefixes (`Re:`, `Fwd:`), quotations of the original message, or introductory reply and forward text.
+
+No separate message-preparation operations are required for replies or forwards. Postela remains responsible for conversation headers and original-message flag updates as defined in `RFCD010` and `RFCD011`.
