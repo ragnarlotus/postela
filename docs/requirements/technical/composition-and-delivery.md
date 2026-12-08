@@ -138,3 +138,9 @@ Reject CR, LF, and NUL characters in client-supplied values destined for message
 #### RTCD012 — Internationalized email addresses
 
 Support internationalized email addresses. Convert internationalized domain names to their ASCII IDNA representation. Preserve the local part without transliteration or other compatibility-driven modification. When a non-ASCII local part requires SMTPUTF8, verify that the SMTP server advertises `SMTPUTF8` in its EHLO response and use the extension in accordance with RFC 6531. If the required extension is unavailable, reject submission with a specific error rather than modifying the address.
+
+#### RTCD013 — Message header generation
+
+Postela generates `From` from the authenticated account and selected sender identity, `Reply-To` from that identity when configured, `To`, `Cc`, and `Bcc` from the client-supplied recipients subject to `RFCD016`, and `Subject` from the client-supplied subject. Generate `Date` using the backend's current date and time at sending, a globally unique `Message-ID`, `MIME-Version: 1.0`, and `Content-Type` according to the generated MIME structure.
+
+Generate message identifiers and dates in accordance with RFC 5322. The copy stored in `sent` must retain the same `Message-ID` and `Date` as the message submitted through SMTP. Do not allow arbitrary client-supplied headers. Conversation headers are defined separately.
