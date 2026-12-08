@@ -206,3 +206,9 @@ Retrieving or returning the UID of the sent copy is not required. Affected folde
 When `send_message` identifies an existing draft, remove it only after confirmed SMTP acceptance, according to `RFCD009`. Validate its safe IMAP identity and confirm that it carries the `\Draft` flag before modifying it. Reuse the targeted permanent-deletion mechanism defined in `RTCD017`: `UID STORE +FLAGS.SILENT (\Deleted)` and `UID EXPUNGE` for the same UID, independently of the `delete_to_trash` preference.
 
 Draft removal is independent of the outcome of storing the sent copy under `RTCD018`. If removal fails, preserve the successful sending result and issue a separate specific warning under `RTCA029`. Reuse the existing permanent-deletion logic rather than duplicating it.
+
+#### RTCD020 — Updating original-message flags
+
+After confirmed SMTP acceptance, validate the original message's safe IMAP identity and, for `reply`, execute `UID STORE +FLAGS.SILENT (\Answered)` targeting only that message's UID. For `forward`, execute `UID STORE +FLAGS.SILENT ($Forwarded)` only if the selected mailbox's `PERMANENTFLAGS` includes `$Forwarded` or permits new keywords through `\*`. If the keyword is unsupported, omit its update. The `new` mode requires no original-message flag update.
+
+Preserve every unrelated flag and keyword. Report any applicable flag-update failure through a separate specific warning under `RTCA029`, respecting `RFCD010`, `RFCD011`, `RFCD018`, and `RFCD020`. Original-message flag updates are independent of sent-copy storage and draft removal.
