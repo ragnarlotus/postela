@@ -88,6 +88,25 @@ Server settings must be configurable **per email domain**, with **per-account ex
 
 A client must not be able to select an arbitrary mail server by supplying its own server address during login or subsequent operations.
 
+Use the following TOML structure for domain-level configuration and per-account exceptions:
+
+```toml
+[mail.domains."example.com".imap]
+host = "imap.example.com"
+port = 993
+encryption = "tls"
+
+[mail.domains."example.com".smtp]
+host = "smtp.example.com"
+port = 587
+encryption = "starttls"
+
+[mail.accounts."user@example.com".smtp]
+host = "smtp2.example.com"
+```
+
+Account exceptions override only the specified keys, inheriting the remaining settings from the domain. Both IMAP and SMTP accept `tls` (implicit TLS) and `starttls` (mandatory TLS upgrade) as encryption modes. Do not store user credentials in TOML. Clients cannot modify these administrative server settings.
+
 ### Account identity and authentication
 
 #### RTCA010 — Email address as account identifier
