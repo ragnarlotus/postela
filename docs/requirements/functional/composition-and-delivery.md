@@ -121,3 +121,9 @@ When saving a reply as a draft, preserve the `In-Reply-To` and `References` head
 If the original message is subsequently deleted, moved, or otherwise unavailable under its stored safe IMAP identity, this must not prevent sending the draft. Preserve the previously obtained conversation headers. If the applicable `\Answered` flag or `$Forwarded` keyword cannot be updated because the original message is unavailable, report a specific warning after successful SMTP acceptance under `RTCA029`.
 
 Postela must not automatically search other folders for the original message.
+
+#### RFCD019 — Reusing existing IMAP attachments and embedded resources
+
+Postela must support two sources for attachments and embedded resources during message composition: files supplied by the client and MIME parts of existing messages stored on the IMAP server. Existing MIME parts must be identified by folder, `UIDVALIDITY`, UID, and MIME section identifier and validated against the authenticated account and the source message.
+
+This must allow forwarding attachments and editing existing drafts without requiring the client to download and upload the same files again. If any requested file or resource cannot be retrieved, return an error without sending or storing an incomplete message.
