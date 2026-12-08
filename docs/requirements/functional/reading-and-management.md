@@ -608,13 +608,13 @@ An operation must not act on a UID if the specified `UIDVALIDITY` no longer matc
 
 #### RFRM063 — Quota retrieval and change notifications
 
-Quota information must initially be retrieved **on demand** rather than requiring quota queries every time a client loads the folder tree. Successful explicit retrieval and automatic updates use the same `type: "quota"` message and `data` containing `used` and `limit` in bytes, or `null` for unavailable values.
+Quota information must be retrieved fresh on each explicit request rather than requiring quota queries every time a client loads the folder tree. Successful explicit retrieval and automatic updates use the same `type: "quota"` message and `data` containing `used` and `limit` in bytes, or `null` for unavailable values.
 
-After quota information has been requested for an account, Postela must refresh affected quota values when detected message and folder changes could affect usage and at least one connected authorized session has enabled its `quota` context. Deliver refreshed quota data only to sessions with that context enabled; do not query solely for automatic quota delivery when none requires it. Related events may be coalesced to avoid duplicate queries.
+When detected message and folder changes could affect usage and at least one connected authorized session has enabled its `quota` context, Postela must retrieve the current quota once per affected account and deliver it to those sessions. Do not query solely for automatic quota delivery when none requires it. Related events may be coalesced to avoid duplicate queries. No prior quota request is required for subsequent context-dependent automatic updates.
 
 Clients must be able to distinguish unavailable quota information from a valid zero and from a retrieval failure. Successful retrieval with unavailable values uses the `quota` message with `null` for each unavailable value. On retrieval failure, send only the specific error, using the same error code for explicit retrieval and automatic refresh and their respective error envelopes. Do not send replacement quota data on failure. Postela must not calculate quota usage merely by guessing how much a message move or deletion changed storage.
 
-The cache of quota information is transient and account-scoped; its lifecycle and server-specific refresh policy belong to `RTRM`.
+Do not cache quota results between retrievals. Preserve pending updates for disconnected sessions and monitoring recovery under `RTSN017`. Activating the `quota` context does not itself trigger retrieval.
 
 #### RFRM064 — Capability-aware client behavior
 
