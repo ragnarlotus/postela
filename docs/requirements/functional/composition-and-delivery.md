@@ -97,3 +97,9 @@ Postela must distinguish confirmed SMTP acceptance, confirmed submission failure
 On submission failure, communicate the specific errors to the client. If acceptance cannot be confirmed, communicate the uncertain outcome using a distinct error code. In neither case may Postela automatically create, update, or remove a draft, save a sent-message copy, update original-message flags, or repeat the submission. An existing draft remains unchanged unless the client explicitly requests its modification or removal, or a subsequent successful submission triggers `RFCD009`.
 
 Decisions about retrying, saving the composed message as a draft, or discarding it belong to the client. Postela provides the corresponding explicit operations without prescribing the client interface.
+
+#### RFCD015 — Message size limits
+
+Postela must enforce two independent administrator-configurable limits: the maximum size of an individual attachment and the maximum size of the complete outgoing message. The effective maximum message size must additionally respect the SMTP server's advertised size limit when available.
+
+Postela must communicate its effective administrative limits to the client and reject operations exceeding the applicable limits. Default values and the mechanisms for calculating and checking these limits are defined in the technical requirements.
