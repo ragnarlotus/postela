@@ -169,7 +169,23 @@ This does not introduce a second token type for different clients: cookie and Be
 
 #### RTCA015 — Authentication flow and WebSocket establishment
 
-The initial login and session creation must use HTTPS. The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If `protocol_version` is missing, invalid, or incompatible, reject the login with the structured HTTPS error specified in `RTCA028`; do not authenticate, create a session, or establish a WebSocket.
+The initial login and session creation must use HTTPS.
+
+Use the following JSON login request structure:
+
+```json
+{
+  "email": "user@example.com",
+  "password": "example-password",
+  "protocol_version": 1,
+  "client_id": "postela-web",
+  "client_preferences": {}
+}
+```
+
+The `email`, `password`, and `protocol_version` fields are required. The `client_id` and `client_preferences` fields are optional. `client_preferences` is an object containing arbitrary application-defined keys and JSON values; Postela does not prescribe or interpret its keys. Apply the default-domain resolution in `RTCA009`, protocol validation in `RTCA028`, and insert-only preference initialization and individual validation in `RTDS037` without changing their approved behavior.
+
+ The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If `protocol_version` is missing, invalid, or incompatible, reject the login with the structured HTTPS error specified in `RTCA028`; do not authenticate, create a session, or establish a WebSocket.
 
 After successful protocol-revision validation and authentication, the backend binds the accepted `protocol_version` to the session. The client then establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message. The backend must also validate the session-bound protocol revision during WebSocket establishment and reconnection; there is **no further protocol greeting or negotiation through the WebSocket**.
 
