@@ -107,3 +107,9 @@ Postela must communicate its effective administrative limits to the client and r
 #### RFCD016 — Blind-copy recipient privacy
 
 Postela must include blind-copy (`bcc`) recipients in the SMTP recipient list without exposing them in the headers of the transmitted message. Preserve blind-copy recipient information in saved drafts and in the copy stored in the account's `sent` folder so that the sender can retrieve the complete recipient list afterwards.
+
+#### RFCD017 — Preserving composition context in drafts
+
+When saving a draft, Postela must preserve the composition mode (new message, reply, or forward) and, when applicable, the original message's safe IMAP identity (folder, `UIDVALIDITY`, and UID). This information must be stored with the draft on the IMAP server, without additional persistence in SQLite, and be recoverable when the draft is reopened.
+
+When the saved draft is subsequently sent, the preserved context must allow the applicable behavior defined in `RFCD010` and `RFCD011` to be performed.
