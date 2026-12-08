@@ -42,7 +42,7 @@ Postela must detect folder creation, deletion, renaming, and subscription change
 
 #### RFSN006 — Updating folder counters
 
-When a folder's contents or state changes, Postela must obtain and send the affected updated counters, including the total number of messages and the number of unread messages, to authorized connected clients. The client must not have to request those counters as a consequence of receiving a change-only notification.
+When a folder's contents or state changes its counters, Postela must retrieve the complete current folder tree including total and unread message counters, and deliver it to all authorized connected clients using the existing `folder_tree` contract. No separate counter-only message or subsequent client request is required.
 
 #### RFSN007 — Refreshing the visible message page
 
@@ -50,7 +50,7 @@ When the contents or message state of the folder currently being viewed change, 
 
 Postela must track the currently viewed folder, page, and sorting separately for each session so that concurrent sessions for the same account receive updates appropriate to their respective views. Requests to open a folder or change its page or sorting must update that session's view automatically. When the client navigates away from the message list without making another view-changing request, it must communicate that there is no longer an active folder; Postela must stop refreshing a message page for that session until a new folder view is established.
 
-For a folder that is not currently being viewed, Postela must update its counters without refreshing its message list. User-facing events, such as a new-mail notification, may be sent separately from the refreshed data.
+For a folder that is not currently being viewed, Postela must deliver the refreshed folder tree including counters without refreshing its message list. User-facing events, such as a new-mail notification, may be sent separately from the refreshed data.
 
 If Postela cannot retrieve the information needed for an automatic state update, it must send **only an error notification explaining that a change was detected on the mail server but its updated data could not be retrieved**, without sending replacement data or requiring the frontend to clear its existing display. The error must not claim a new message, deletion, or other specific cause unless it is actually established. This applies to automatic message-page, folder-counter, and folder-tree refresh failures.
 
@@ -114,4 +114,4 @@ If the user subsequently attempts to log in and the backend cannot be reached vi
 
 After connectivity to the mail server or backend is successfully restored, Postela must rebuild the client application's state **as it would after sign-in**, without requesting credentials again if the session remains valid.
 
-Recovery must include the folder tree, folder counters, and the currently displayed message page. It must not retrieve every message in the account.
+Recovery must include the complete folder tree (including counters) and the currently displayed message page. It must not retrieve every message in the account.
