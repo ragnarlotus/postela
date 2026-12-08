@@ -709,6 +709,8 @@ Startup must **not depend on the availability of any configured IMAP or SMTP ser
 
 On an intentional shutdown, the backend must stop accepting new connections and requests, allow in-flight operations to finish within a configurable maximum shutdown period, and notify connected clients that the service is terminating.
 
+Configure the maximum graceful shutdown period through `[server].shutdown_timeout_seconds`, defaulting to `30` seconds. If all in-flight operations finish before the deadline, proceed immediately with shutdown rather than waiting for the full period.
+
 It must then close WebSockets and persistent IMAP connections in an orderly manner, release resources, and exit.
 
 Because sessions reside only in memory, clients must authenticate again after the service restarts. An intentional shutdown must not be presented as an ordinary transient WebSocket failure.
@@ -739,6 +741,7 @@ Use the following TOML section for network configuration (illustrative values, n
 ```toml
 [server]
 listen_address = "127.0.0.1:8080"
+shutdown_timeout_seconds = 30
 public_url = "https://mail.example.com:8443"
 trusted_proxies = []
 allowed_origins = []
