@@ -194,3 +194,9 @@ When `save_draft` includes a `draft` parameter, validate the original draft's fo
 Permanently remove the previous version using the existing targeted deletion mechanism (`UID STORE +FLAGS.SILENT (\Deleted)` followed by `UID EXPUNGE` for the same UID), independently of the `delete_to_trash` preference. Respect the existing UIDPLUS requirement and never substitute an unrestricted `EXPUNGE`.
 
 Return the new draft's identity. If storing the updated version fails, preserve the previous draft. If the updated draft is stored and identified successfully but removing the previous version fails, return the new draft's identity and issue a separate specific warning under `RTCA029`, as required by `RFCD007`.
+
+#### RTCD018 — Storing the sent-message copy
+
+After confirmed SMTP acceptance, resolve the account's effective `sent` folder and, when a valid mapping exists, store the sent-message copy through IMAP `APPEND` with the `\Seen` flag. Preserve the MIME content, `Message-ID`, and `Date` of the transmitted message. Include the `Bcc` header when applicable, according to `RFCD016`, and exclude the internal `Postela-Draft-Context` header.
+
+Retrieving or returning the UID of the sent copy is not required. Affected folder state is synchronized through the existing notification mechanism. If no valid `sent` mapping exists, follow `RFCD008`. If storage fails after confirmed SMTP acceptance, return successful sending followed by a separate specific warning under `RTCA029`, without repeating SMTP submission.
