@@ -694,6 +694,17 @@ allowed_origins = []
 
 `listen_address` specifies the backend's listening IP address and port. `public_url` specifies its public external URL, including its dedicated external port. `trusted_proxies` contains trusted IP addresses or CIDR ranges under `RTCA018`. `allowed_origins` contains additional authorized web-client origins under `RTCA016`; the origin of `public_url` is authorized automatically and need not be duplicated. Retain the existing restrictions on plain HTTP and WebSocket connections.
 
+Configure direct backend TLS through:
+
+```toml
+[server.tls]
+enabled = false
+cert_file = ""
+key_file = ""
+```
+
+When `enabled` is `true`, Postela serves HTTPS and WSS directly using the specified certificate and private-key files. When `enabled` is `false`, the reverse proxy is responsible for public TLS termination, subject to the existing restrictions on backend plaintext access. Automatic certificate management and renewal are outside Postela's scope.
+
 ## Boundaries and deferred decisions
 
 - **Sync and notifications (`RTSN`):** IMAP capability requirements, `NOTIFY PERSONAL` / `CONDSTORE`, parsing unsolicited events, three-attempt reconnection behavior, controlled close reasons, and state restoration are defined in the [sync and notifications document](./sync-and-notifications.md). RTCA defines shared-account session and resource ownership; it does not replace RTSN.
