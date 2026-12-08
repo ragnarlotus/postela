@@ -384,3 +384,9 @@ Use the following stable warning codes for secondary operations whose failure do
 | `original-forwarded-update-failed` | The original message could not be marked as forwarded. |
 
 Follow `RTCA029`: send the successful response first, followed by one independent `warning` notification for each detected secondary-operation failure, without unrelated outgoing messages interleaved. Apply these codes to `RTCD017`–`RTCD020` as appropriate.
+
+#### RTCD036 — Implementation-stage decisions and requirements completion
+
+Defer selection of the concrete SMTP library, MIME message construction library, and binary-content MIME detection mechanism to the implementation phase. Evaluate candidates against the approved requirements and avoid unnecessary dependencies. Define administrator-configurable SMTP timeouts and their default values using implementation and testing evidence.
+
+These deferred decisions must respect the approved functional behavior and frontend/backend communication contracts. RTCD001–RTCD036 are complete for the approved technical requirements scope; this does not imply implementation completion.
