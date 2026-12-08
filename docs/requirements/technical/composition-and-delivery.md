@@ -144,3 +144,9 @@ Support internationalized email addresses. Convert internationalized domain name
 Postela generates `From` from the authenticated account and selected sender identity, `Reply-To` from that identity when configured, `To`, `Cc`, and `Bcc` from the client-supplied recipients subject to `RFCD016`, and `Subject` from the client-supplied subject. Generate `Date` using the backend's current date and time at sending, a globally unique `Message-ID`, `MIME-Version: 1.0`, and `Content-Type` according to the generated MIME structure.
 
 Generate message identifiers and dates in accordance with RFC 5322. The copy stored in `sent` must retain the same `Message-ID` and `Date` as the message submitted through SMTP. Do not allow arbitrary client-supplied headers. Conversation headers are defined separately.
+
+#### RTCD014 — Conversation header generation
+
+Construct reply headers in accordance with RFC 5322, section 3.6.4. Set `In-Reply-To` to the original message's valid `Message-ID`, when available. Construct `References` from the original message's `References` followed by its `Message-ID`, when available. If the original message has no `References`, use its `In-Reply-To` as the preceding reference only when it contains a single valid message identifier. Omit the corresponding header when no valid identifiers are available.
+
+Retrieve only the required original-message headers through targeted IMAP retrieval, validating the message identity and preserving its read state. Respect the forwarding and stored-draft conversation rules in `RFCD011`, `RFCD018`, and `RFCD020`.
