@@ -257,6 +257,8 @@ A client-side logout after reconnection failure must **not require successfully 
 
 After IMAP or WebSocket connectivity is successfully restored, Postela must run the initial client-state retrieval flow **without requesting credentials again while the session remains valid**.
 
+Preserve all context flags and the effective parameters of the active folder listing throughout a temporary IMAP or WebSocket disconnection, as long as the authenticated session remains valid. Reconnection of an existing session must not reset its context to the defaults for a newly authenticated session. The client need not resend an unchanged context; if its context changes, it communicates the new context using the existing `context` message under `RTSN008`.
+
 The recovery flow must reload the complete folder tree (including its counters) and the currently visible message page. It must not download all messages or replay an incremental history of events missed during the disconnection.
 
 **Related functional requirements:** RFSN018.
