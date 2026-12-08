@@ -113,3 +113,11 @@ Postela must include blind-copy (`bcc`) recipients in the SMTP recipient list wi
 When saving a draft, Postela must preserve the composition mode (new message, reply, or forward) and, when applicable, the original message's safe IMAP identity (folder, `UIDVALIDITY`, and UID). This information must be stored with the draft on the IMAP server, without additional persistence in SQLite, and be recoverable when the draft is reopened.
 
 When the saved draft is subsequently sent, the preserved context must allow the applicable behavior defined in `RFCD010` and `RFCD011` to be performed.
+
+#### RFCD018 — Original message unavailable when sending a draft
+
+When saving a reply as a draft, preserve the `In-Reply-To` and `References` headers derived from the original message alongside the composition context defined in `RFCD017`.
+
+If the original message is subsequently deleted, moved, or otherwise unavailable under its stored safe IMAP identity, this must not prevent sending the draft. Preserve the previously obtained conversation headers. If the applicable `\Answered` flag or `$Forwarded` keyword cannot be updated because the original message is unavailable, report a specific warning after successful SMTP acceptance under `RTCA029`.
+
+Postela must not automatically search other folders for the original message.
