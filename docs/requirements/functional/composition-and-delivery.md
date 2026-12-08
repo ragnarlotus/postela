@@ -51,3 +51,11 @@ Postela must not maintain an additional persistent copy of drafts in SQLite.
 When updating an existing draft, the client must identify the original draft by its folder, `UIDVALIDITY`, and UID, using the established safe message identity requirements (`RFRM062`). Postela must replace the original draft with its updated version.
 
 If storing the updated version fails, preserve the original draft. If the updated version is stored successfully but removal of the original fails, report the partial completion using the existing operation-warning contract under `RTCA029`.
+
+#### RFCD008 — Saving a copy of sent messages
+
+After successful acceptance of an outgoing message by the SMTP server, Postela must automatically save a copy in the account's effective `sent` folder. The client does not specify the destination. If no valid `sent` mapping exists, send the message without saving a copy.
+
+If SMTP accepts the message but saving the copy to the configured destination fails, report successful sending together with a specific warning under the existing partial-operation contract (`RTCA029`). Never repeat SMTP submission automatically because saving the copy failed.
+
+Any warning or confirmation presented before sending when no valid `sent` folder is available is the responsibility of the client.
