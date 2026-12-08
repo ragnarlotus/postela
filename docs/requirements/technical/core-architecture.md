@@ -112,6 +112,18 @@ An email address must uniquely identify a Postela mail account. A given email ad
 
 The IMAP authentication username may differ from the email address; it must not replace the email address as the Postela account identifier.
 
+Allow an optional `username` setting in the per-account IMAP and SMTP configuration under `RTCA009`. Each protocol uses its own configured authentication username when present; otherwise, use the account's full email address.
+
+```toml
+[mail.accounts."user@example.com".imap]
+username = "user"
+
+[mail.accounts."user@example.com".smtp]
+username = "user"
+```
+
+The client authenticates to Postela using the account's email address and password, independently of the configured mail-server authentication usernames.
+
 #### RTCA011 — Independent IMAP authentication per login
 
 Every new user session must authenticate against the configured IMAP server using its own credentials, **even when another session for the same email account is already active**.
