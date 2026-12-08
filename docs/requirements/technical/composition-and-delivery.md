@@ -218,3 +218,11 @@ Preserve every unrelated flag and keyword. Report any applicable flag-update fai
 Establish an on-demand SMTP connection for each `send_message` operation using the administrator-configured server, port, and encryption mode. Support implicit TLS and mandatory STARTTLS in accordance with RFC 8314. Validate the server's TLS certificate and never fall back to an unencrypted connection if TLS negotiation fails.
 
 Authenticate using the session credentials held exclusively in backend memory under `RTCA012`. Close the SMTP connection when the operation finishes, regardless of its outcome. Do not maintain persistent SMTP connections. Connection and operation timeout values and the concrete SMTP library are defined separately.
+
+#### RTCD022 — SMTP submission transaction
+
+Follow RFC 5321 and the all-recipient acceptance policy defined in `RFCD013`. Use `MAIL FROM` to establish the envelope sender from the authenticated account, and `RCPT TO` for every recipient in `to`, `cc`, and `bcc`. Check all recipients while the connection remains operational so that detected rejections can be reported together.
+
+Transmit the MIME message through `DATA` only if all recipients have been accepted. If any recipient is rejected, cancel the transaction with `RSET` when the connection remains usable, without transmitting the message content. Use `QUIT` to finish the connection when operational.
+
+Consider submission successful only after receipt of the final `250` response completing `DATA`, not merely after individual recipient acceptance.
