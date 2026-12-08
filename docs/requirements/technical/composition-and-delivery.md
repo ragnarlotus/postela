@@ -341,3 +341,9 @@ When `read_message` retrieves a message carrying the `\Draft` flag, include a `c
 ```
 
 Apply the compatibility behavior of `RFCD020` when the draft was created by another client or its Postela metadata is absent or invalid. Do not invent an original-message identity. Omit the `composition` object when the retrieved message does not carry the `\Draft` flag.
+
+#### RTCD032 — Preserving conversation headers from existing drafts
+
+When `send_message` or `save_draft` includes a `draft` parameter, retrieve the existing draft's `In-Reply-To` and `References` headers directly, after validating its safe IMAP identity. Preserve its valid conversation identifiers without querying the original message again to reconstruct these headers. This applies equally to drafts created by other mail clients and to drafts whose original message is no longer available, under `RFCD018` and `RFCD020`.
+
+The client need not supply these headers. Original-message flag updates after confirmed SMTP acceptance remain subject to `RTCD020`.
