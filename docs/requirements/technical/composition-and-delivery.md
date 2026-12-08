@@ -371,3 +371,16 @@ Use the following stable `result.code` values for SMTP submission outcomes under
 | `smtp-delivery-uncertain` | SMTP acceptance cannot be confirmed. |
 
 Use `sent: false` for all these outcomes except `smtp-delivery-uncertain`, which uses `sent: null`. Include the original numeric SMTP response code in `details.smtp_code` when available, following the per-recipient detail structure in `RTCD027` for recipient rejections. Apply the outcome classification in `RTCD023` before selecting the failure code.
+
+#### RTCD035 — Composition and delivery warning codes
+
+Use the following stable warning codes for secondary operations whose failure does not invalidate the successful primary result:
+
+| Code | Meaning |
+| --- | --- |
+| `sent-copy-save-failed` | The sent-message copy could not be stored. |
+| `draft-delete-failed` | The previous draft could not be removed after successful draft replacement or SMTP submission. |
+| `original-answered-update-failed` | The original message could not be marked as answered. |
+| `original-forwarded-update-failed` | The original message could not be marked as forwarded. |
+
+Follow `RTCA029`: send the successful response first, followed by one independent `warning` notification for each detected secondary-operation failure, without unrelated outgoing messages interleaved. Apply these codes to `RTCD017`–`RTCD020` as appropriate.
