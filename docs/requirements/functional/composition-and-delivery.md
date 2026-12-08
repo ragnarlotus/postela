@@ -94,7 +94,7 @@ Preserve any existing draft and do not save a sent-message copy for this failed 
 
 Postela must distinguish confirmed SMTP acceptance, confirmed submission failure, and an uncertain submission outcome. On confirmed acceptance, perform the applicable post-send operations defined in `RFCD008`–`RFCD011` and report successful sending, including any applicable warnings.
 
-On submission failure, communicate the specific errors to the client. If acceptance cannot be confirmed, communicate the uncertain outcome using a distinct error code. In neither case may Postela automatically create, update, or remove a draft, save a sent-message copy, update original-message flags, or repeat the submission. An existing draft remains unchanged unless the client explicitly requests its modification or removal, or a subsequent successful submission triggers `RFCD009`.
+Report confirmed SMTP failure and uncertain SMTP acceptance as explicit submission outcomes, not as failures to process the client request, including the applicable stable code and structured SMTP failure details when available. Reserve request-processing errors for requests that cannot be processed correctly. The technical response contract is defined in `RTCD026`. In neither case may Postela automatically create, update, or remove a draft, save a sent-message copy, update original-message flags, or repeat the submission. An existing draft remains unchanged unless the client explicitly requests its modification or removal, or a subsequent successful submission triggers `RFCD009`.
 
 Decisions about retrying, saving the composed message as a draft, or discarding it belong to the client. Postela provides the corresponding explicit operations without prescribing the client interface.
 
