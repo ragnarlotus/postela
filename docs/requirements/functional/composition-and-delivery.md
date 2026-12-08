@@ -45,3 +45,9 @@ Drafts must preserve recipients, subject, message content, selected sender ident
 Clients may use the same draft-saving operation for manual and automatic saving. Automatic saving is controlled by the client, not by Postela.
 
 Postela must not maintain an additional persistent copy of drafts in SQLite.
+
+#### RFCD007 — Updating an existing draft
+
+When updating an existing draft, the client must identify the original draft by its folder, `UIDVALIDITY`, and UID, using the established safe message identity requirements (`RFRM062`). Postela must replace the original draft with its updated version.
+
+If storing the updated version fails, preserve the original draft. If the updated version is stored successfully but removal of the original fails, report the partial completion using the existing operation-warning contract under `RTCA029`.
