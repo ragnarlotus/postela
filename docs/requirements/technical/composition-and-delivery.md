@@ -51,3 +51,9 @@ When `draft` is supplied, `save_draft` replaces the identified draft according t
 Both `send_message` and `save_draft` require a `mode` string with one of the values `new`, `reply`, or `forward`. Both accept an `original` object containing `folder`, `uidvalidity`, and `uid` to identify the original message. This object is required for newly composed replies and forwards and must not be supplied for `new`. Drafts created by other mail clients may lack the original-message identity under `RFCD020`.
 
 Reply and reply-all use the same `reply` mode because the client determines recipients. These fields are transmitted together with the other composition parameters in a single WebSocket request, not in separate requests.
+
+#### RTCD005 — Attachments and embedded-resource parameters
+
+Both `send_message` and `save_draft` accept optional `attachments` and `inline_resources` arrays. Every element contains `name` (the original filename) and `source` (the file-source object, defined separately). Elements of `inline_resources` additionally contain `cid` to associate the resource with its HTML references. Omit an array when no files of that category are required.
+
+Do not accept a client-supplied `mime_type` as part of these elements. Determine the MIME type in Postela by inspecting the binary content, both for client-supplied files and for parts retrieved from IMAP. Do not rely on filename extensions or previously declared MIME types. Use `application/octet-stream` when the format cannot be identified with sufficient confidence. Preserve the original filename. Content-type identification does not constitute malware detection. The specific detection implementation is defined separately.
