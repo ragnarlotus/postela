@@ -266,6 +266,17 @@ Postela must support **scheduled automatic SQLite backups**.
 
 Their frequency, backup directory, and maximum retained backup count must be configurable using the existing layered TOML configuration system (`config.default.toml` and optional `config.toml` overrides).
 
+Use the following administrative TOML defaults:
+
+```toml
+[database.backup]
+directory = "backups"
+interval_hours = 24
+max_backups = 7
+```
+
+Create a scheduled backup every 24 hours by default and retain seven valid completed backups, subject to the recovery-point protection in `RTDS027`. Resolve relative backup paths against the directory containing `config.default.toml`, as for the database path in `RTDS030`. The administrator may override the directory, interval in hours, and retention count.
+
 The backup scheduler must be managed by Postela itself, without requiring an external backup scheduler.
 
 Manual backup commands, a dedicated CLI, and an administrative backup panel are **out of scope for the initial release**.
@@ -460,7 +471,7 @@ The following are intentionally not yet fixed:
 - Concrete TOML configuration key names for storage, backups, and client-preference quotas/retention; the approved client-preference limit defaults are fixed above.
 - SQLite driver/library selection, pool size, and busy-timeout defaults.
 - Migration naming and metadata format, and the specific mechanism for coordinating versioned releases.
-- Backup schedule syntax, retention count defaults, and backup filename format.
+- Backup filename format.
 - How the future updater retains and restores the previous compatible executable and safely coordinates restart.
 
 These implementation details must be decided without changing the approved functional behavior, data ownership rules, or migration/backup safety guarantees.
