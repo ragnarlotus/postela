@@ -137,19 +137,19 @@ A successful retrieval with unavailable values still uses the `quota` message. A
 
 **Retrieval and interpretation:**
 
-1. Retrieve quota information **only when a client requests it**, not as part of routine folder inventory or message-list loading.
+1. Retrieve fresh quota information on each explicit client request, independently of the session's context flags. Do not query quotas as part of routine folder inventory or message-list loading. Automatic retrieval follows the enabled quota contexts and reconnection rules below.
 2. Start with the IMAP `GETQUOTAROOT INBOX` command. Postela must **not query every mailbox** solely to construct a full account quota overview.
 3. Read the usage and limit of the `STORAGE` resource returned by the server and convert both values from IMAP's **1024-byte units** into bytes.
 4. Do not treat an absent value, missing `STORAGE` resource, or lack of supported quota information as a numerical zero. Return `null` for any value that cannot be determined reliably.
 5. A quota returned for `INBOX` must **not be labeled or presented as the account-wide quota unless its scope is established by the server information**. If multiple quota roots or insufficient scope information prevent establishing one account-wide used/limit pair, Postela must not choose a root arbitrarily, sum independent or overlapping roots, or invent totals. Unverifiable account-wide values remain `null`.
 
-**Temporary account-scoped cache:**
+**Context-dependent automatic refresh (no quota result cache):**
 
-- Once a session has requested quota information, keep the available result temporarily **per authenticated account**, shared by its authorized sessions.
-- While quota information has been requested and is being tracked for that account, relevant message or mailbox changes detected through the existing account-wide IMAP monitoring, or performed successfully through Postela, must trigger a refresh of the affected quota values when at least one connected authorized session has enabled its `quota` context under `RTSN008`. Deliver refreshed quota data only to those sessions. If no session requires automatic quota updates, do not query solely for such an update. Explicit on-demand quota retrieval and the existing account-scoped cache lifecycle remain independent of this delivery flag; cached values must not be presented as current after a relevant change that was not refreshed.
-- Related changes may be **debounced/coalesced** to avoid issuing duplicate quota requests.
-- Refresh from server-reported quota values; do **not** calculate new usage or limits by guessing the storage effects of message additions, moves, or deletions.
-- No quota polling or refresh work is required for an account **before the first quota request**. The in-memory quota cache must be discarded when the account no longer has any valid sessions, following the existing account resource lifecycle.
+- Do not cache quota results between retrievals or maintain a separate first-request or tracking flag. Each explicit quota request retrieves current values from IMAP.
+- Relevant message or mailbox changes detected through shared account monitoring, or performed successfully through Postela, trigger a single quota retrieval per affected account when at least one connected authorized session has enabled its `quota` context. Distribute that result to the corresponding sessions whose context remains enabled. Do not query solely for automatic quota delivery when no connected session requires it.
+- Related changes may be coalesced to avoid duplicate queries within the existing automatic refresh mechanism. Do not retain the result for later requests.
+- Refresh from server-reported quota values; do not calculate usage or limits by guessing the storage effects of mailbox operations.
+- Preserve the pending-update mechanism for disconnected valid sessions and IMAP monitoring recovery under `RTSN017`. Recover quota through a fresh IMAP retrieval when the relevant pending update is processed. Enabling the quota context does not itself trigger retrieval under `RTSN008`.
 
 **Failures and recovery:**
 
