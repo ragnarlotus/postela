@@ -299,22 +299,9 @@ Failed operation:
 
 The response's `operation` identifies the requested operation. A successful response contains `result`, whereas a failed response contains `error` following the shared object defined in `RTCA029`. **Never include both** `result` and `error` in the same response. The one approved success-envelope exception is folder-tree retrieval: it delivers `type: "folder_tree"` with `data` rather than a `type: "response"`/`result` message; folder-tree retrieval errors remain ordinary error responses bound to the operation.
 
-**Asynchronous backend-pushed state update (illustrative example):**
+**Asynchronous backend-pushed state updates:** A folder-counter change uses the complete `folder_tree` contract under `RTSN005`, not a separate counter-only message. For message-page updates, `data` must reuse the successful message-list query's result schema, including the complete visible-page messages and pagination, together with the affected folder and effective page/sorting context needed to check view relevance; see `RTSN009`. Do not define a separate message-list format for pushed updates.
 
-```json
-{
-  "type": "folder_counters_updated",
-  "data": {
-    "folder": "INBOX",
-    "messages": 12,
-    "unseen": 3
-  }
-}
-```
-
-This example carries **actual refreshed values** for the frontend to apply directly; a bare `folder_changed` event identifying only a folder is **not** a substitute for sending the updated state. For message-page updates, `data` must reuse the successful message-list query's result schema, including the complete visible-page messages and pagination, together with the affected folder and effective page/sorting context needed to check view relevance; see `RTSN009`. Do not define a separate message-list format for pushed updates.
-
-**Complete folder-tree delivery (initial/explicit retrieval and later changes):** The message always has `type: "folder_tree"` and `data` containing the complete hierarchy in the single folder-inventory schema defined by `RTRM001`. Do not define separate initial-response and update payload formats; this is the documented exception to the generic successful request-response envelope.
+**Complete folder-tree delivery (initial/explicit retrieval and later changes):** The message always has `type: "folder_tree"` and `data` containing the complete hierarchy including counters in the single folder-inventory schema defined by `RTRM001`, whether the change affects counters, structure, or subscriptions. Do not define separate initial-response and update payload formats; this is the documented exception to the generic successful request-response envelope.
 
 **Supplemental folder change event envelopes (approved under `RTSN006`):**
 
