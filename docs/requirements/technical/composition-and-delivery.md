@@ -122,3 +122,9 @@ multipart/mixed
 ```
 
 Postela generates MIME boundaries and the corresponding headers. Clients are not responsible for constructing the MIME structure. Do not synthesize missing alternative content representations, as specified by `RFCD004`.
+
+#### RTCD010 — MIME content encoding
+
+Encode plain-text and HTML body parts as UTF-8 with `Content-Transfer-Encoding: quoted-printable`. Encode independent attachments and embedded resources using `Content-Transfer-Encoding: base64`.
+
+Use CRLF line endings in the MIME representation and limit encoded lines to 76 characters in accordance with RFC 2045. Preserve the original binary bytes of files through encoding and decoding. The body-transfer encoding must not depend on SMTP `8BITMIME` support. Header encoding and Unicode filename representation are defined separately.
