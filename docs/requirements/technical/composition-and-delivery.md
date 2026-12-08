@@ -240,3 +240,17 @@ Measure each attachment and embedded resource by the size in bytes of its decode
 For SMTP submission, inspect the `SIZE` extension advertised in the EHLO response. Apply the lower of the administrative message-size limit and the advertised SMTP maximum, when a maximum is provided. Reject messages exceeding the effective limit before issuing `MAIL FROM`. When the server supports `SIZE`, include the calculated message size in the `MAIL FROM` parameter.
 
 For draft storage, apply Postela's administrative per-file and complete-message limits without consulting SMTP.
+
+#### RTCD025 — Administrative composition limits
+
+Define the following administrator-controlled TOML configuration keys, expressed in bytes:
+
+```toml
+[composition]
+max_attachment_size = 26214400
+max_message_size = 52428800
+```
+
+The defaults are 25 MiB per attachment or embedded resource and 50 MiB per complete MIME message. Apply the established layered administrative configuration and enforce the limits under `RTCD024`.
+
+Expose the effective administrative values as `max_attachment_size` and `max_message_size` within `client_config` in the successful HTTPS login response. These values are read-only service limits, not account or client preferences. The backend remains authoritative for validation and enforcement.
