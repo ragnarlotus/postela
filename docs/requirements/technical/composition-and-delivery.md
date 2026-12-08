@@ -307,3 +307,11 @@ Continue checking recipients while the connection remains usable under `RTCD022`
 If `APPEND` may have stored the draft but its success cannot be confirmed, return the request-bound `error` code `draft-save-uncertain`. If storage is confirmed but the new draft's safe IMAP identity cannot be recovered unambiguously under `RTCD016`, return the request-bound `error` code `draft-identity-unavailable`.
 
 In either case, preserve the previous draft when replacing an existing one and do not automatically repeat `APPEND`, avoiding duplicate drafts. Neither outcome provides the identity required for a successful `save_draft` result. The client decides how to handle the reported circumstance.
+
+#### RTCD029 — Protection against oversized WebSocket requests
+
+Derive the maximum incoming WebSocket message size in bytes from the effective administrative `max_message_size` defined in `RTCD025`, using `ceil(max_message_size * 1.25)`. With the default 50 MiB MIME-message limit, the resulting transport limit is 62.5 MiB. Do not introduce an additional TOML setting for this limit.
+
+Enforce the incoming WebSocket message-size limit before JSON deserialization. The 25% margin accommodates JSON structure, metadata, and escaping; Base64 attachment overhead is already accounted for by the MIME-message size limit. This margin is a pragmatic transport bound, not a guarantee that every possible JSON representation of an otherwise valid MIME message fits. Validate it during performance testing.
+
+Check client-provided file sizes before admitting composition requests to the operation queue, and validate retrieved IMAP files and the complete generated MIME message under `RTCD008` and `RTCD024` before storage or submission. Release operation resources when processing ends, regardless of outcome.
