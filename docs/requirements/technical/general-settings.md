@@ -132,7 +132,15 @@ Changing a message list's sorting temporarily must not update the account-wide `
 
 The backend must expose a TOML-configurable limit for the number of UIDs retained by a message-sorting cache **per authenticated session**.
 
-The Postela default must be **200,000 UIDs per session**. This setting limits cache capacity; it does not change the account's message-list page size.
+Configure the independent UID-cache capacities through the following TOML defaults:
+
+```toml
+[cache]
+max_sort_uids = "auto"
+max_thread_uids = "auto"
+```
+
+`max_sort_uids` limits retained sorting-cache UIDs per session; `max_thread_uids` controls the separate conversation-structure cache under `RTGS025`. Both default to automatic sizing under `RTCA007` and accept explicit positive integer overrides. This setting limits cache capacity; it does not change the account's message-list page size.
 
 The implementation of the cache itself—including `CONTEXT=SORT` and `UID SORT`, whether to retain an over-limit result, cache lifetime, invalidation, and regeneration—belongs exclusively to `RTRM`.
 
@@ -354,9 +362,9 @@ No separate `thread_actions_scope` preference must be introduced. When global co
 
 The administrator must be able to configure a separate limit for the number of UIDs retained **per session** by the `THREAD=REFS` conversation-structure cache.
 
-The Postela default is **200,000 UIDs per session**. The limit must be a positive integer, validated as part of the effective backend configuration under RTCA007.
+The setting is `[cache].max_thread_uids`, defaulting to `"auto"` under `RTCA007` as shown in `RTGS007`. Its resolved limit or explicit override must be a positive integer, validated as part of the effective backend configuration.
 
-This limit is **independent** of the 200,000-UID default for the message-sorting cache in RTGS007. It must not reduce `page_size` or prevent a requested page from being calculated when the limit is exceeded: the backend may process the current request but must not retain an over-limit conversation structure in the session cache.
+This limit is **independent** of the message-sorting cache capacity in RTGS007. It must not reduce `page_size` or prevent a requested page from being calculated when the limit is exceeded: the backend may process the current request but must not retain an over-limit conversation structure in the session cache.
 
 The `RTRM` document defines the IMAP construction, per-session/per-folder cache key, lifetime, invalidation on relevant folder changes or monitoring loss, reuse across WebSocket reconnections, concurrent regeneration, and cleanup.
 
