@@ -247,13 +247,13 @@ Define the following administrator-controlled TOML configuration keys, expressed
 
 ```toml
 [composition]
-max_attachment_size = 26214400
-max_message_size = 52428800
+max_attachment_size = "auto"
+max_message_size = "auto"
 ```
 
-The defaults are 25 MiB per attachment or embedded resource and 50 MiB per complete MIME message. Apply the established layered administrative configuration and enforce the limits under `RTCD024`.
+Both limits default to `"auto"`; explicit numeric overrides are expressed in bytes. Apply the established layered administrative configuration and enforce the limits under `RTCD024`.
 
-Both settings also accept the TOML string `"auto"` under `RTCA007`. Resolve automatic values at startup as concrete byte limits, respecting the available resource budget. The effective numeric values, not the literal `auto` string, are used for enforcement, the derived WebSocket transport limit under `RTCD029`, and the login `client_config`. The previously approved SMTP server limit remains independently applicable. The existing numeric defaults remain unchanged until separately agreed.
+Both settings use the TOML string `"auto"` for automatic sizing under `RTCA007`. Resolve automatic values at startup as concrete byte limits, respecting the available resource budget. The effective numeric values, not the literal `auto` string, are used for enforcement, the derived WebSocket transport limit under `RTCD029`, and the login `client_config`. The previously approved SMTP server limit remains independently applicable.
 
 Expose the effective administrative values as `max_attachment_size` and `max_message_size` within `client_config` in the successful HTTPS login response. These values are read-only service limits, not account or client preferences. The backend remains authoritative for validation and enforcement.
 
@@ -312,7 +312,7 @@ In either case, preserve the previous draft when replacing an existing one and d
 
 #### RTCD029 — Protection against oversized WebSocket requests
 
-Derive the maximum incoming WebSocket message size in bytes from the effective administrative `max_message_size` defined in `RTCD025`, using `ceil(max_message_size * 1.25)`. With the default 50 MiB MIME-message limit, the resulting transport limit is 62.5 MiB. Do not introduce an additional TOML setting for this limit.
+Derive the maximum incoming WebSocket message size in bytes from the effective administrative `max_message_size` defined in `RTCD025`, using `ceil(max_message_size * 1.25)`. For example, with an effective 50 MiB MIME-message limit, the resulting transport limit is 62.5 MiB. Do not introduce an additional TOML setting for this limit.
 
 Enforce the incoming WebSocket message-size limit before JSON deserialization. The 25% margin accommodates JSON structure, metadata, and escaping; Base64 attachment overhead is already accounted for by the MIME-message size limit. This margin is a pragmatic transport bound, not a guarantee that every possible JSON representation of an otherwise valid MIME message fits. Validate it during performance testing.
 
