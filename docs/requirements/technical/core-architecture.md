@@ -82,7 +82,7 @@ A restart also invalidates all in-memory sessions as specified in RTCA021.
 
 #### RTCA009 — Centralized mail-server configuration
 
-IMAP, SMTP, and ManageSieve server settings must be centrally administered by the backend.
+IMAP and SMTP server settings must be centrally administered by the backend.
 
 Server settings must be configurable **per email domain**, with **per-account exceptions** overriding the relevant domain settings.
 
@@ -570,7 +570,7 @@ The backend must produce **structured JSON logs**, supporting the levels `DEBUG`
 
 The configured logging level must control which entries are emitted, without changing application code.
 
-**Logging failures is a cross-cutting requirement for every backend subsystem**, including IMAP, SMTP, ManageSieve, SQLite, authentication, session management, WebSocket communication, configuration, and internal background operations. Failures must not be silently ignored merely because the operation also reports an error to a client.
+**Logging failures is a cross-cutting requirement for every backend subsystem**, including IMAP, SMTP, SQLite, authentication, session management, WebSocket communication, configuration, and internal background operations. Failures must not be silently ignored merely because the operation also reports an error to a client.
 
 Log failures according to their significance:
 
@@ -610,9 +610,9 @@ The backend must validate its configuration and initialize required internal res
 
 A critical configuration or initialization failure must be logged and must prevent the service from starting.
 
-Startup must **not depend on the availability of any configured IMAP, SMTP, or ManageSieve server**. Mail-server connections are established when needed for authentication, monitoring, or operations.
+Startup must **not depend on the availability of any configured IMAP or SMTP server**. Mail-server connections are established when needed for authentication, monitoring, or operations.
 
-**RTCA039 is complete for the approved scope.** The backend validates configuration and initializes required internal resources before accepting clients; critical startup errors are logged and block startup. Startup does not depend on IMAP, SMTP, or ManageSieve availability. Details of resource initialization remain the responsibility of their corresponding subsystems.
+**RTCA039 is complete for the approved scope.** The backend validates configuration and initializes required internal resources before accepting clients; critical startup errors are logged and block startup. Startup does not depend on IMAP or SMTP availability. Details of resource initialization remain the responsibility of their corresponding subsystems.
 
 #### RTCA040 — Graceful shutdown
 
@@ -631,7 +631,7 @@ The backend must expose unauthenticated HTTP(S) endpoints for:
 
 Responses must disclose only minimal status information, never account data, session details, or configuration secrets.
 
-Neither check may require external IMAP, SMTP, or ManageSieve servers to be available.
+Neither check may require external IMAP or SMTP servers to be available.
 
 #### RTCA042 — Reverse-proxy-compatible deployment
 
@@ -647,5 +647,6 @@ Its public external URL must be explicitly configurable, **including any dedicat
 
 - **Sync and notifications (`RTSN`):** IMAP capability requirements, `NOTIFY PERSONAL` / `CONDSTORE`, parsing unsolicited events, three-attempt reconnection behavior, controlled close reasons, and state restoration are defined in the [sync and notifications document](./sync-and-notifications.md). RTCA defines shared-account session and resource ownership; it does not replace RTSN.
 - **Data storage:** the storage model for Postela's own application data belongs to the Data storage requirements. Mail messages must not be persisted by Postela.
-- **Mail operations:** message retrieval, modification, sending, and filtering belong to their respective requirements groups, and must follow the session and resource limits defined here.
+- **Mail operations:** message retrieval, modification, and sending belong to their respective requirements groups, and must follow the session and resource limits defined here.
+- **Automatic mail processing:** ManageSieve support is deferred beyond the initial release, as recorded in [Automatic mail processing](../functional/automatic-mail-processing.md). Neither ManageSieve integration nor a plugin architecture is required for the initial core; these will be designed when the deferred feature is undertaken.
 - **Not yet fixed:** concrete configuration values and defaults, retry and timeout durations, the exact JSON protocol schema and error code catalog, specific WebSocket close codes, and the disconnected-session retention duration. These must be agreed before implementation when they materially affect behavior.
