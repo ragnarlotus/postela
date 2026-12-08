@@ -200,3 +200,9 @@ Return the new draft's identity. If storing the updated version fails, preserve 
 After confirmed SMTP acceptance, resolve the account's effective `sent` folder and, when a valid mapping exists, store the sent-message copy through IMAP `APPEND` with the `\Seen` flag. Preserve the MIME content, `Message-ID`, and `Date` of the transmitted message. Include the `Bcc` header when applicable, according to `RFCD016`, and exclude the internal `Postela-Draft-Context` header.
 
 Retrieving or returning the UID of the sent copy is not required. Affected folder state is synchronized through the existing notification mechanism. If no valid `sent` mapping exists, follow `RFCD008`. If storage fails after confirmed SMTP acceptance, return successful sending followed by a separate specific warning under `RTCA029`, without repeating SMTP submission.
+
+#### RTCD019 — Removing the draft after successful sending
+
+When `send_message` identifies an existing draft, remove it only after confirmed SMTP acceptance, according to `RFCD009`. Validate its safe IMAP identity and confirm that it carries the `\Draft` flag before modifying it. Reuse the targeted permanent-deletion mechanism defined in `RTCD017`: `UID STORE +FLAGS.SILENT (\Deleted)` and `UID EXPUNGE` for the same UID, independently of the `delete_to_trash` preference.
+
+Draft removal is independent of the outcome of storing the sent copy under `RTCD018`. If removal fails, preserve the successful sending result and issue a separate specific warning under `RTCA029`. Reuse the existing permanent-deletion logic rather than duplicating it.
