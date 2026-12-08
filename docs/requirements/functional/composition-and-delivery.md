@@ -12,3 +12,8 @@ Postela must provide the operations and message data necessary for an authentica
 
 Composition and delivery are separate responsibilities. Preparing a message must not itself send it. Postela must not prescribe the client application's editor or user interface.
 
+#### RFCD002 — Sender identity selection
+
+Every outgoing message must use a sender identity belonging to the authenticated account, as defined in `RFDS006`–`RFDS008`. Use the account's default identity when no other identity is specified. Postela must validate the selected identity and obtain the sender display name and optional `Reply-To` from that identity. The `From` email address must always be the authenticated account's email address, regardless of values supplied by the client.
+
+Make the selected identity's optional signature available to the client for inclusion in the composed message. The client controls its incorporation into the message content.
