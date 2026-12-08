@@ -104,6 +104,15 @@ host = "smtp2.example.com"
 
 Account exceptions override only the specified keys, inheriting the remaining settings from the domain. Both IMAP and SMTP accept `tls` (implicit TLS) and `starttls` (mandatory TLS upgrade) as encryption modes. Do not store user credentials in TOML. Clients cannot modify these administrative server settings.
 
+A domain may optionally be designated as the default login domain:
+
+```toml
+[mail.domains."deulos.com"]
+default = true
+```
+
+Allow at most one domain with `default = true`. If more than one domain is designated as default in the effective configuration, treat it as a startup configuration error under `RTCA007`. If a login identifier does not contain `@`, append `@` followed by the configured default domain; if no default domain is configured, require a complete email address. A login identifier containing `@` must not receive the default domain suffix. Resolve the full email address in the backend before authentication and per-account configuration lookup. Continue using the complete email address as the internal account identifier under `RTCA010`.
+
 ### Account identity and authentication
 
 #### RTCA010 — Email address as account identifier
@@ -122,7 +131,7 @@ username = "user"
 username = "user"
 ```
 
-The client authenticates to Postela using the account's email address and password, independently of the configured mail-server authentication usernames.
+The client authenticates to Postela using the account's email address and password (or an unqualified login name resolved through the default domain under `RTCA009`), independently of the configured mail-server authentication usernames.
 
 #### RTCA011 — Independent IMAP authentication per login
 
