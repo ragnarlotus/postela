@@ -195,6 +195,8 @@ An additional independent CSRF token or per-request token rotation is **not requ
 
 Authentication attempts must be rate-limited using configurable thresholds for both the account and the client IP address.
 
+Resolve the complete email address under `RTCA009` before applying the per-account authentication limits. An unqualified login name and its equivalent full email address must share the same account rate-limit state. The independent client-IP limit continues to apply.
+
 Exceeding the limits must cause a configurable temporary restriction. Authentication failures must not disclose whether the account exists or the password is incorrect.
 
 Failed authentication attempts and restrictions must be recorded at `WARN` level without exposing credentials.
