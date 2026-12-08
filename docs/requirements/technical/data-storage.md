@@ -310,6 +310,15 @@ The SQLite database file must be stored at a path configurable through TOML, ins
 
 Deploying or updating Postela must not overwrite, reset, or delete this persistent-data directory.
 
+Use the following administrative TOML default:
+
+```toml
+[database]
+path = "data/postela.sqlite"
+```
+
+Accept absolute paths and resolve relative paths against the directory containing `config.default.toml`, not the process working directory. The `path` setting specifies both the database filename and its location; no separate data-directory setting is required. Exclude the default `data` directory from version control and preserve persistent data across updates.
+
 #### RTDS031 — Database and backup file protection
 
 The SQLite database, its `-wal` and `-shm` auxiliary files, and their containing data directory must have filesystem access limited to the operating-system identity running Postela, subject to the access needed for intended administration and recovery.
@@ -449,7 +458,6 @@ Partial errors in a batch must not corrupt previously stored preferences. Notifi
 The following are intentionally not yet fixed:
 
 - Concrete TOML configuration key names for storage, backups, and client-preference quotas/retention; the approved client-preference limit defaults are fixed above.
-- SQLite database filename and on-disk directory defaults.
 - SQLite driver/library selection, pool size, and busy-timeout defaults.
 - Migration naming and metadata format, and the specific mechanism for coordinating versioned releases.
 - Backup schedule syntax, retention count defaults, and backup filename format.
