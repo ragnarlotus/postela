@@ -226,3 +226,9 @@ Follow RFC 5321 and the all-recipient acceptance policy defined in `RFCD013`. Us
 Transmit the MIME message through `DATA` only if all recipients have been accepted. If any recipient is rejected, cancel the transaction with `RSET` when the connection remains usable, without transmitting the message content. Use `QUIT` to finish the connection when operational.
 
 Consider submission successful only after receipt of the final `250` response completing `DATA`, not merely after individual recipient acceptance.
+
+#### RTCD023 — Determining the SMTP submission outcome
+
+Distinguish confirmed acceptance, confirmed failure, and uncertain submission under `RFCD014`. A final `250` response completing `DATA` confirms acceptance. An explicit SMTP rejection (`4xx` or `5xx`) of the submission, or a connection loss before the message could have been completely transmitted, constitutes failure. If a disconnection or timeout occurs when the SMTP server might have received the terminating sequence of `DATA` but its final response has not been received, treat the submission outcome as uncertain and return `smtp-delivery-uncertain`.
+
+A failure after confirmed acceptance, including failure of `QUIT`, must not change the successful submission outcome. Never automatically retry SMTP submission. Apply post-submission operations only after confirmed acceptance, as specified by `RFCD014` and `RTCD018`–`RTCD020`.
