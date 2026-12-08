@@ -150,3 +150,21 @@ Generate message identifiers and dates in accordance with RFC 5322. The copy sto
 Construct reply headers in accordance with RFC 5322, section 3.6.4. Set `In-Reply-To` to the original message's valid `Message-ID`, when available. Construct `References` from the original message's `References` followed by its `Message-ID`, when available. If the original message has no `References`, use its `In-Reply-To` as the preceding reference only when it contains a single valid message identifier. Omit the corresponding header when no valid identifiers are available.
 
 Retrieve only the required original-message headers through targeted IMAP retrieval, validating the message identity and preserving its read state. Respect the forwarding and stored-draft conversation rules in `RFCD011`, `RFCD018`, and `RFCD020`.
+
+#### RTCD015 — Draft composition context storage
+
+Store Postela-specific composition metadata in a `Postela-Draft-Context` header on the IMAP draft itself, without additional SQLite persistence. Its value is a Base64-encoded JSON object with the following structure (decoded example):
+
+```json
+{
+  "identity_id": 1,
+  "mode": "reply",
+  "original": {
+    "folder": "INBOX",
+    "uidvalidity": 123456,
+    "uid": 789
+  }
+}
+```
+
+Generate this header only when storing drafts. Retrieve and validate its data through `read_message`, respecting the account's sender identities and the composition parameters defined in `RTCD002` and `RTCD004`. Preserve `In-Reply-To` and `References` as separate message headers. Never include `Postela-Draft-Context` in the message transmitted through SMTP or in the copy stored in `sent`. If the header is absent or invalid, apply the compatibility behavior defined in `RFCD020`.
