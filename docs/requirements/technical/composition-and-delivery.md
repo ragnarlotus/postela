@@ -347,3 +347,9 @@ Apply the compatibility behavior of `RFCD020` when the draft was created by anot
 When `send_message` or `save_draft` includes a `draft` parameter, retrieve the existing draft's `In-Reply-To` and `References` headers directly, after validating its safe IMAP identity. Preserve its valid conversation identifiers without querying the original message again to reconstruct these headers. This applies equally to drafts created by other mail clients and to drafts whose original message is no longer available, under `RFCD018` and `RFCD020`.
 
 The client need not supply these headers. Original-message flag updates after confirmed SMTP acceptance remain subject to `RTCD020`.
+
+#### RTCD033 — Validating composition parameters
+
+For both `send_message` and `save_draft`, treat omitted `to`, `cc`, and `bcc` as empty arrays, and omitted `subject`, `text`, and `html` as empty strings. When `identity_id` is supplied, validate that the identity belongs to the authenticated account. When `draft` is supplied, validate its safe IMAP identity and `\\Draft` flag before initiating SMTP submission or draft storage. Validate all supplied email addresses, including when saving a draft.
+
+Require at least one recipient across `to`, `cc`, and `bcc` only for `send_message`. Report parameter-validation failures through the request-bound `error` object, not `result.sent`, because SMTP submission has not been attempted.
