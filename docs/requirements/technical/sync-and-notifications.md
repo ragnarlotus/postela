@@ -68,9 +68,9 @@ An unsolicited `STATUS` response may contain only the attributes affected by a c
 
 Relevant attributes include `MESSAGES`, `UNSEEN`, `UIDNEXT`, and `HIGHESTMODSEQ` when supplied. `HIGHESTMODSEQ` may indicate flag changes but must not be used to maintain an incremental local message store.
 
-**Folder-counter refresh:** When the unsolicited `STATUS` response provides all values required for the frontend's affected counters (including total messages and unread messages), use those values directly without making an additional IMAP query solely to retrieve the same counters. If any value required for a complete counter update is missing, retrieve the missing current values from the IMAP server before sending the update. Never substitute zero for an absent attribute or send an incomplete counter update to the frontend.
+**Folder-counter refresh:** When an unsolicited `STATUS` indicates a relevant counter change, retrieve the complete current folder tree, including its counters, using the same IMAP retrieval procedure as `RTRM001` (prefer `LIST-STATUS` where supported, otherwise use `LIST` and the applicable `STATUS` queries). Send the resulting `type: "folder_tree"` message with the same complete `data` schema to all authorized sessions of the account. Do not send a separate counter-only update or maintain a folder-tree cache between retrievals. Missing notification attributes must not be interpreted as zero; the notification triggers retrieval rather than patching a cached tree.
 
-Send the complete refreshed counters directly over the authorized sessions' WebSockets under `RTSN008`. If the additional retrieval fails, do not send a partial replacement: emit only the already-defined `mail-state-refresh-failed` asynchronous error notification for that failed refresh, as specified in `RTSN008`.
+If the information required for the automatic refresh cannot be retrieved, send only the existing `mail-state-refresh-failed` notification under `RTSN008`, without a partial replacement tree. Legitimately unavailable values (such as counters for non-selectable folders) retain the agreed `null` semantics. Consider optimizations only if implementation tests or real usage demonstrate a need.
 
 **Related functional requirements:** RFSN002–RFSN004, RFSN006.
 
@@ -140,7 +140,7 @@ On receipt of a valid request, the backend must immediately clear only the reque
 
 Clearing an already inactive view must also succeed. It must not invalidate the authenticated session, stop account-level monitoring, or affect other sessions.
 
-On an IMAP change, the backend must determine which authorized sessions' views are affected, retrieve the appropriate current data, and send state updates over each session's WebSocket. Folder counters and folder-tree changes must also be delivered as updated data rather than bare 'something changed' signals. Avoid retrieving an unrelated message page for a session not viewing the affected folder.
+On an IMAP change, the backend must determine which authorized sessions' views are affected, retrieve the appropriate current data, and send state updates over each session's WebSocket. Folder-counter and folder-structure changes must both be delivered through the complete `folder_tree` state message under `RTSN005`–`RTSN006`, rather than bare 'something changed' signals. Avoid retrieving an unrelated message page for a session not viewing the affected folder.
 
 **If the backend cannot retrieve data needed for an automatic frontend state update, it must send only an asynchronous error notification to the affected session, explaining that a change was detected on the mail server but the updated information could not be retrieved.** Use `{ "type": "error", "code": "mail-state-refresh-failed" }`, with optional `data` identifying the affected folder when known, following the unified asynchronous notification contract in `RTCA027`. The notification has no `message` field: the frontend supplies localized text for the documented code, while the backend logs technical diagnostics. Do not assert that a new message arrived, a message was removed, or another specific change occurred unless independently confirmed. Do not send an incomplete, empty, or fabricated state update. This is a backend-initiated notification, not an error response to a frontend request. The frontend retains its previously displayed data, without treating the failed refresh as a successful update.
 
@@ -154,7 +154,7 @@ When an IMAP change affects a folder currently visible in an authenticated sessi
 
 **Reuse the same message-list data schema as the successful response to an explicit folder-page query** for backend-pushed updates. The asynchronous update uses the general `type`/`data` envelope under `RTCA027`, rather than the request/response envelope, but its `data` must carry the same message entries, pagination metadata (including page and result totals), and field semantics as the explicit listing result, without introducing a second listing format. The update must also identify the affected folder and the page, sorting field, and direction that produced the data; reuse existing listing fields where available rather than duplicating them. This is a complete replacement for that visible page, not a set of message diffs. The frontend must apply the update only when its folder and view parameters still match the active view. No additional universal request ID or per-notification frontend fetch is required.
 
-The backend must not calculate differences between successive message lists, fetch unrelated pages, or identify individual changed message UIDs solely to refresh the list. If the affected folder is not open in a session, only its relevant counters and folder state need updating for that session.
+The backend must not calculate differences between successive message lists, fetch unrelated pages, or identify individual changed message UIDs solely to refresh the list. If the affected folder is not open in a session, deliver the refreshed `folder_tree` without fetching an unrelated message page for that session.
 
 Backend-driven refreshes must use the **current** per-session presentation context; outdated work for a previous folder, page, or sort selection, including work begun before the active folder was cleared or renamed, must not overwrite a newer view. When `RTSN006` confirms that the active folder was renamed, fetch the page using the renamed folder path while preserving that session's current page and sorting selection. A separate new-mail event intended for user notification may be sent alongside refreshed data, without replacing the state update. **When retrieval of the updated page fails, send only the generic refresh-error notification defined in `RTSN008` for that failure**: a mail-server change was detected but its updated data could not be retrieved. Do not send a replacement page or identify the change as new mail or deletion without reliable evidence.
 
@@ -253,7 +253,7 @@ A client-side logout after reconnection failure must **not require successfully 
 
 After IMAP or WebSocket connectivity is successfully restored, Postela must run the initial client-state retrieval flow **without requesting credentials again while the session remains valid**.
 
-The recovery flow must reload the folder tree, folder counters, and the currently visible message page. It must not download all messages or replay an incremental history of events missed during the disconnection.
+The recovery flow must reload the complete folder tree (including its counters) and the currently visible message page. It must not download all messages or replay an incremental history of events missed during the disconnection.
 
 **Related functional requirements:** RFSN018.
 
