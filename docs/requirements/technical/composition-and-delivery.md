@@ -45,3 +45,9 @@ Both operations accept an optional `draft` object containing `folder`, `uidvalid
 ```
 
 When `draft` is supplied, `save_draft` replaces the identified draft according to `RFCD007`, while `send_message` removes it only after confirmed SMTP acceptance according to `RFCD009`. When omitted, neither operation modifies an existing draft.
+
+#### RTCD004 — Composition mode and original-message reference
+
+Both `send_message` and `save_draft` require a `mode` string with one of the values `new`, `reply`, or `forward`. Both accept an `original` object containing `folder`, `uidvalidity`, and `uid` to identify the original message. This object is required for newly composed replies and forwards and must not be supplied for `new`. Drafts created by other mail clients may lack the original-message identity under `RFCD020`.
+
+Reply and reply-all use the same `reply` mode because the client determines recipients. These fields are transmitted together with the other composition parameters in a single WebSocket request, not in separate requests.
