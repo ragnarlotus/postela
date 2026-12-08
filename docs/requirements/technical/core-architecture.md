@@ -736,20 +736,19 @@ The backend must accept forwarded headers such as `X-Forwarded-For` and `X-Forwa
 
 Its public external URL must be explicitly configurable, **including any dedicated external port**, and the proxy must support the WebSocket upgrade handshake.
 
-Use the following TOML section for network configuration (illustrative values, not final defaults):
+Use the following administrative TOML defaults for network configuration:
 
 ```toml
 [server]
 listen_address = "127.0.0.1:8080"
-shutdown_timeout_seconds = 30
-public_url = "https://mail.example.com:8443"
 trusted_proxies = []
 allowed_origins = []
+shutdown_timeout_seconds = 30
 ```
 
-`listen_address` specifies the backend's listening IP address and port. `public_url` specifies its public external URL, including its dedicated external port. `trusted_proxies` contains trusted IP addresses or CIDR ranges under `RTCA018`. `allowed_origins` contains additional authorized web-client origins under `RTCA016`; the origin of `public_url` is authorized automatically and need not be duplicated. Retain the existing restrictions on plain HTTP and WebSocket connections.
+`listen_address` specifies the backend's listening IP address and port. The administrator must explicitly configure `[server].public_url`, which has no built-in default (for example, `https://mail.example.com:8443`). It specifies the public external URL, including its dedicated external port. A missing public URL is a startup configuration error under `RTCA007`. `trusted_proxies` contains trusted IP addresses or CIDR ranges under `RTCA018`. `allowed_origins` contains additional authorized web-client origins under `RTCA016`; the origin of `public_url` is authorized automatically and need not be duplicated. Retain the existing restrictions on plain HTTP and WebSocket connections.
 
-Configure direct backend TLS through:
+Configure direct backend TLS through the following administrative TOML defaults:
 
 ```toml
 [server.tls]
@@ -766,4 +765,4 @@ When `enabled` is `true`, Postela serves HTTPS and WSS directly using the specif
 - **Data storage:** the storage model for Postela's own application data belongs to the Data storage requirements. Mail messages must not be persisted by Postela.
 - **Mail operations:** message retrieval, modification, and sending belong to their respective requirements groups, and must follow the session and resource limits defined here.
 - **Automatic mail processing:** ManageSieve support is deferred beyond the initial release, as recorded in [Automatic mail processing](../functional/automatic-mail-processing.md). Neither ManageSieve integration nor a plugin architecture is required for the initial core; these will be designed when the deferred feature is undertaken.
-- **Not yet fixed:** concrete configuration values and defaults, retry and timeout durations, the exact JSON protocol schema and error code catalog, specific WebSocket close codes, and the disconnected-session retention duration. These must be agreed before implementation when they materially affect behavior.
+- **Not yet fixed:** resource-sizing formulas and remaining implementation-dependent retry, timeout and keepalive durations; protocol fields and error codes not already defined by the respective requirements. Preserve the approved WebSocket close codes and derived disconnected-session retention policy. Resolve remaining details when they materially affect implementation, using testing evidence for performance-dependent values.
