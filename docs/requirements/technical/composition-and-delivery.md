@@ -353,3 +353,21 @@ The client need not supply these headers. Original-message flag updates after co
 For both `send_message` and `save_draft`, treat omitted `to`, `cc`, and `bcc` as empty arrays, and omitted `subject`, `text`, and `html` as empty strings. When `identity_id` is supplied, validate that the identity belongs to the authenticated account. When `draft` is supplied, validate its safe IMAP identity and `\\Draft` flag before initiating SMTP submission or draft storage. Validate all supplied email addresses, including when saving a draft.
 
 Require at least one recipient across `to`, `cc`, and `bcc` only for `send_message`. Report parameter-validation failures through the request-bound `error` object, not `result.sent`, because SMTP submission has not been attempted.
+
+#### RTCD034 — SMTP submission outcome codes
+
+Use the following stable `result.code` values for SMTP submission outcomes under `RTCD026`:
+
+| Code | Meaning |
+| --- | --- |
+| `smtp-connection-failed` | Communication failure with the SMTP server. |
+| `smtp-tls-failed` | TLS negotiation or certificate validation failure. |
+| `smtp-authentication-failed` | SMTP authentication failure. |
+| `smtp-sender-rejected` | SMTP server rejected the envelope sender. |
+| `smtp-recipients-rejected` | One or more recipients were rejected. |
+| `smtp-message-too-large` | The message exceeds the server's permitted size. |
+| `smtp-message-rejected` | The SMTP server rejected the message for another reason. |
+| `smtp-utf8-unsupported` | The server does not support SMTPUTF8 when required. |
+| `smtp-delivery-uncertain` | SMTP acceptance cannot be confirmed. |
+
+Use `sent: false` for all these outcomes except `smtp-delivery-uncertain`, which uses `sent: null`. Include the original numeric SMTP response code in `details.smtp_code` when available, following the per-recipient detail structure in `RTCD027` for recipient rejections. Apply the outcome classification in `RTCD023` before selecting the failure code.
