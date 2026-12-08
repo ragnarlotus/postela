@@ -29,3 +29,19 @@ The `params` objects of `send_message` and `save_draft` share these composition 
 Each recipient is an object containing `email` and an optional `name`. Apply the recipient and content requirements defined in `RFCD003` and `RFCD004`, including the distinction between incomplete drafts and messages eligible for sending.
 
 Do not accept a client-supplied `from` field. Derive the sender from the authenticated account and selected identity under `RFCD002`. Attachment parameters, original-message references, and draft identification are defined separately.
+
+#### RTCD003 — Draft identity and destination
+
+`save_draft` requires a `folder` parameter identifying the destination mailbox. `send_message` does not accept this parameter; the sent-copy destination follows `RFCD008`.
+
+Both operations accept an optional `draft` object containing `folder`, `uidvalidity`, and `uid`, identifying an existing draft according to `RFRM062`.
+
+```json
+{
+  "folder": "Drafts",
+  "uidvalidity": 123456,
+  "uid": 789
+}
+```
+
+When `draft` is supplied, `save_draft` replaces the identified draft according to `RFCD007`, while `send_message` removes it only after confirmed SMTP acceptance according to `RFCD009`. When omitted, neither operation modifies an existing draft.
