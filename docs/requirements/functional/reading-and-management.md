@@ -610,7 +610,7 @@ An operation must not act on a UID if the specified `UIDVALIDITY` no longer matc
 
 Quota information must initially be retrieved **on demand** rather than requiring quota queries every time a client loads the folder tree.
 
-After quota information has been requested for an account, Postela must refresh affected quota values when detected message and folder changes could affect usage, and notify relevant active sessions. Related events may be coalesced to avoid duplicate queries.
+After quota information has been requested for an account, Postela must refresh affected quota values when detected message and folder changes could affect usage and at least one connected authorized session has enabled its `quota` context. Deliver refreshed quota data only to sessions with that context enabled; do not query solely for automatic quota delivery when none requires it. Related events may be coalesced to avoid duplicate queries.
 
 Clients must be able to distinguish unavailable quota information from a valid zero, and Postela must not calculate quota usage merely by guessing how much a message move or deletion changed storage.
 
