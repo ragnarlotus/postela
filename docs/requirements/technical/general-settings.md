@@ -418,6 +418,15 @@ The administrator must be able to configure three independent boolean controls, 
 | `allow_recursive_folder_deletion` | Permit deletion of a folder together with its descendants. |
 | `allow_delete_special_folders` | Permit deletion of folders resolved as special folders. |
 
+Use the following administrative TOML defaults:
+
+```toml
+[folders]
+allow_delete_nonempty_folders = false
+allow_recursive_folder_deletion = false
+allow_delete_special_folders = false
+```
+
 Their effective values must follow the layered administrator TOML configuration and be validated as booleans. They are **administrator controls, not user-editable `account_preferences` keys**. Include the three effective boolean values in the successful HTTPS login response's `client_config` under their existing names (`RTCA015`), so clients can adapt folder-management controls. These settings are read-only and do not replace per-mailbox IMAP permissions or backend validation.
 
 `INBOX` itself must **never** be renamed, moved, or deleted, regardless of these settings. Its subfolders remain eligible for operations where independently permitted. These controls may restrict operations further than IMAP, but must **never override the server's actual permissions**.
