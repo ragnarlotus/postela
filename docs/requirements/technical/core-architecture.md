@@ -250,6 +250,23 @@ The backend must enforce configurable limits on:
 - Simultaneously valid sessions per email account: `max_sessions_per_account`.
 - An optional per-account override of the general per-account limit.
 
+Use the following initial administrative TOML defaults:
+
+```toml
+[sessions]
+max_sessions = 100
+max_sessions_per_account = 3
+```
+
+The default per-account limit is three sessions. The initial global value of 100 is provisional pending resource-capacity evaluation. An optional exception is configured as follows:
+
+```toml
+[mail.accounts."user@example.com"]
+max_sessions = 10
+```
+
+An account-specific `max_sessions` overrides only `sessions.max_sessions_per_account`, never the global `sessions.max_sessions` limit.
+
 Valid but temporarily disconnected sessions must count toward these limits until they reconnect or expire. Requests to create sessions beyond a limit must be rejected with a specific error without terminating existing sessions.
 
 These session limits replace the previously considered independent global WebSocket-connection limit; reconnection of an existing session must not consume an additional session slot.
