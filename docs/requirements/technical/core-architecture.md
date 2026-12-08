@@ -582,29 +582,43 @@ The backend must remove obsolete pending queries, request cancellation of obsole
 
 #### RTCA032 — Per-session IMAP operation concurrency
 
-Each session must have a configurable maximum number of **simultaneous on-demand IMAP connections used for mail operations**. The limit defaults to `"auto"` under `RTCA007`.
+Each session must have a configurable maximum number of **simultaneous on-demand IMAP connections used for mail operations**. The limit is configured as `[imap].max_connections_per_session`, defaulting to `"auto"` under `RTCA007`.
+
+```toml
+[imap]
+max_connections_per_session = "auto"
+```
 
 These connections are separate from the shared persistent account-monitoring connection, which is excluded from this limit.
 
 An operation must release its IMAP connection when it completes or times out.
 
-**RTCA032 is complete for the approved scope.** The per-session configurable concurrency limit, exclusion of the shared account-monitoring connection, and connection-release rules are established. The specific configuration key and automatic sizing formula remain to be defined; the default is `"auto"`.
+**RTCA032 is complete for the approved scope.** The per-session configurable concurrency limit, exclusion of the shared account-monitoring connection, and connection-release rules are established. The configuration key and default are defined above; the automatic sizing formula remains to be determined using implementation and performance evidence.
 
 #### RTCA033 — Bounded per-session queue for side-effecting operations
 
 Maintain a **FIFO execution queue per authenticated session for accepted side-effecting operations**, preserving their arrival order. A later frontend request must not supersede, reorder, or discard an accepted state-changing operation merely because it is older. Execute queued operations in order subject to available resources and the established safe completion/uncertain-outcome rules. **Do not impose a separate FIFO queue on their responses:** send each result or error when the operation completes, subject only to the response-and-warning adjacency rule in `RTCA029` and the technical outbound queue in `RTCA034`.
 
-Keep queue capacity and maximum waiting time administrator-configurable. The capacity defaults to `"auto"` under `RTCA007`; the waiting time does not accept `auto`. Reject an operation with an identifiable capacity/timeout error if it cannot be accepted or exceeds its permitted wait; do not silently drop an accepted operation in favor of a newer one. The previously approved WebSocket-disconnection handling in `RTCA035` remains in force.
+Keep queue capacity and maximum waiting time administrator-configurable. The capacity defaults to `"auto"` under `RTCA007`; the waiting time does not accept `auto`. Use the following administrative TOML defaults for the operation queue and the outbound WebSocket queue under `RTCA034`:
+
+```toml
+[queues]
+max_pending_operations = "auto"
+max_pending_responses = "auto"
+max_wait_seconds = 15
+```
+
+`max_pending_operations` limits the pending side-effecting operations per session. `max_pending_responses` limits pending outbound WebSocket messages per session, including notifications. `max_wait_seconds` limits the time an operation may spend waiting in the queue before execution starts; it does not limit execution duration. The initial waiting-time default is 15 seconds, subject to performance testing. Reject an operation with an identifiable capacity/timeout error if it cannot be accepted or exceeds its permitted wait; do not silently drop an accepted operation in favor of a newer one. The previously approved WebSocket-disconnection handling in `RTCA035` remains in force.
 
 **Replaceable queries must not accumulate in this FIFO execution queue.** When resource limits prevent immediate execution, retain only the latest still-relevant query for the same `operation` within the session; remove superseded pending queries and cancel running ones where feasible under `RTCA030`–`RTCA031`, without interrupting an already started side effect. Queries of distinct independent operations remain subject to resource limits without superseding one another.
 
 No session's queued work may directly block or exhaust another session's independent queue.
 
-**RTCA033 is complete for the approved scope.** The bounded, per-session FIFO execution queue for accepted side-effecting operations, identifiable capacity/timeout errors, separation from replaceable queries and outbound responses, and isolation between sessions are established. The automatic capacity formula and numeric wait-time default will be set using implementation and performance evidence.
+**RTCA033 is complete for the approved scope.** The bounded, per-session FIFO execution queue for accepted side-effecting operations, identifiable capacity/timeout errors, separation from replaceable queries and outbound responses, and isolation between sessions are established. The automatic capacity formula remains to be determined using implementation and performance evidence; the initial wait-time default is defined above.
 
 #### RTCA034 — Bounded outbound WebSocket queues
 
-Each connected session must have its own **bounded outbound WebSocket queue**, with configurable capacity defaulting to `"auto"` under `RTCA007`.
+Each connected session must have its own **bounded outbound WebSocket queue**, with configurable capacity `[queues].max_pending_responses`, defaulting to `"auto"` under `RTCA007` and configured as specified in `RTCA033`.
 
 A slow or unresponsive client must not block IMAP notification processing or message delivery to other sessions.
 
