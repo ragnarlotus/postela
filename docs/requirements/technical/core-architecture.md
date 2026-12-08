@@ -621,7 +621,7 @@ Each failure log must provide enough structured context to identify the affected
 
 As with all logs, emission remains subject to the configured minimum logging level.
 
-**RTCA036 is complete for the approved scope.** The JSON log format, configurable `DEBUG`/`INFO`/`WARN`/`ERROR` levels, cross-subsystem failure logging, diagnostic context, and avoidance of redundant error logs are established, subject to the sensitive-data protections in `RTCA037`. The default log level and concrete configuration parameters belong to backend configuration requirements.
+**RTCA036 is complete for the approved scope.** The JSON log format, configurable `DEBUG`/`INFO`/`WARN`/`ERROR` levels, cross-subsystem failure logging, diagnostic context, and avoidance of redundant error logs are established, subject to the sensitive-data protections in `RTCA037`. The logging configuration keys and defaults are defined in `RTCA038`.
 
 #### RTCA037 — Traceability and sensitive-data protection
 
@@ -637,9 +637,21 @@ Postela must manage its own log-file rotation by size.
 
 The log directory, maximum size per file, and maximum number of retained files must be configurable. Old files must be deleted according to the configured retention limit.
 
+Use the following administrative TOML defaults for logging and rotation under `RTCA036` and `RTCA038`:
+
+```toml
+[logging]
+level = "INFO"
+directory = "logs"
+max_file_size = 10485760
+max_files = 5
+```
+
+`level` selects the minimum log level. `directory` specifies the log directory. `max_file_size` is expressed in bytes (10 MiB by default). `max_files` is the maximum total number of retained log files, including the active file (five by default), giving an approximate default log-storage bound of 50 MiB. JSON formatting and automatic size-based rotation are inherent behaviors, with no separate enablement settings.
+
 Concurrent goroutine logging and rotation must be coordinated safely. Compression and an external rotation dependency are not required for the initial release.
 
-**RTCA038 is complete for the approved scope.** Postela rotates log files internally by size, with configurable directory, per-file size and retention count; old files are removed as needed, and concurrent writes/rotation must be safe. Default values and concrete configuration keys belong to the backend configuration requirements. Neither compression nor external log-rotation tooling is required for the initial release.
+**RTCA038 is complete for the approved scope.** Postela rotates log files internally by size, with configurable directory, per-file size and retention count; old files are removed as needed, and concurrent writes/rotation must be safe. The configuration keys and defaults are defined above. Neither compression nor external log-rotation tooling is required for the initial release.
 
 ### Service lifecycle and deployment
 
