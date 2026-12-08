@@ -103,3 +103,7 @@ Decisions about retrying, saving the composed message as a draft, or discarding 
 Postela must enforce two independent administrator-configurable limits: the maximum size of an individual attachment and the maximum size of the complete outgoing message. The effective maximum message size must additionally respect the SMTP server's advertised size limit when available.
 
 Postela must communicate its effective administrative limits to the client and reject operations exceeding the applicable limits. Default values and the mechanisms for calculating and checking these limits are defined in the technical requirements.
+
+#### RFCD016 — Blind-copy recipient privacy
+
+Postela must include blind-copy (`bcc`) recipients in the SMTP recipient list without exposing them in the headers of the transmitted message. Preserve blind-copy recipient information in saved drafts and in the copy stored in the account's `sent` folder so that the sender can retrieve the complete recipient list afterwards.
