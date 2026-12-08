@@ -23,3 +23,9 @@ Make the selected identity's optional signature available to the client for incl
 Postela must support the three recipient categories `to`, `cc`, and `bcc`, each allowing multiple email addresses. Validate recipient addresses and require at least one recipient across the three categories before sending a message. Sending a message with recipients exclusively in `bcc` must be supported.
 
 Draft messages may be saved without recipients.
+
+#### RFCD004 — Message content
+
+Postela must support messages containing plain-text content, HTML content, or both representations. Messages may have an empty subject or empty content.
+
+The client supplies the final message content. Postela must not automatically generate an HTML representation from plain text or a plain-text representation from HTML. MIME construction is defined separately in the technical requirements.
