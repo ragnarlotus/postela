@@ -57,3 +57,26 @@ Reply and reply-all use the same `reply` mode because the client determines reci
 Both `send_message` and `save_draft` accept optional `attachments` and `inline_resources` arrays. Every element contains `name` (the original filename) and `source` (the file-source object, defined separately). Elements of `inline_resources` additionally contain `cid` to associate the resource with its HTML references. Omit an array when no files of that category are required.
 
 Do not accept a client-supplied `mime_type` as part of these elements. Determine the MIME type in Postela by inspecting the binary content, both for client-supplied files and for parts retrieved from IMAP. Do not rely on filename extensions or previously declared MIME types. Use `application/octet-stream` when the format cannot be identified with sufficient confidence. Preserve the original filename. Content-type identification does not constitute malware detection. The specific detection implementation is defined separately.
+
+#### RTCD006 — Referencing existing IMAP attachments and embedded resources
+
+For both `attachments` and `inline_resources`, an existing IMAP file is identified by the following `source` object:
+
+```json
+{
+  "name": "documento.pdf",
+  "source": {
+    "type": "imap",
+    "folder": "INBOX",
+    "uidvalidity": 123456,
+    "uid": 789,
+    "section": "2.1"
+  }
+}
+```
+
+Validate the source message's safe IMAP identity and the requested MIME section, retrieve only that section, decode its content, and identify its MIME type according to `RTCD005`. Reuse the applicable retrieval logic of `RTRM008` without changing the source message's read state.
+
+When reading a message for composition, provide attachment metadata without automatically transferring attachment bytes. For embedded resources referenced by its HTML, provide metadata and the resource content to the client so it can render the composed message, consistently with `RTRM008`. Both categories use the same IMAP source reference when saving or sending; retrieve the selected unchanged files directly from IMAP rather than requiring the client to upload them again. If the client modifies an embedded resource, it must supply the modified file as a new client-provided file.
+
+The client-provided file source and transfer mechanism are defined separately.
