@@ -186,3 +186,11 @@ Use IMAP `APPEND` with the `\Draft` flag to store a draft in its specified desti
 ```
 
 Prefer the `APPENDUID` response code under RFC 4315 to obtain the destination UIDVALIDITY and UID. If `APPENDUID` is not returned, search the destination mailbox for the draft's generated `Message-ID`, verifying an exact, unique match and obtaining the mailbox's UIDVALIDITY. Never select an ambiguous match. The client uses the returned identity for subsequent updates, deletion, or sending.
+
+#### RTCD017 — Replacing an existing draft
+
+When `save_draft` includes a `draft` parameter, validate the original draft's folder, UIDVALIDITY, and UID and confirm that it carries the `\Draft` flag. Store the updated version through `APPEND` and obtain and validate its new safe IMAP identity according to `RTCD016` before removing the previous version.
+
+Permanently remove the previous version using the existing targeted deletion mechanism (`UID STORE +FLAGS.SILENT (\Deleted)` followed by `UID EXPUNGE` for the same UID), independently of the `delete_to_trash` preference. Respect the existing UIDPLUS requirement and never substitute an unrestricted `EXPUNGE`.
+
+Return the new draft's identity. If storing the updated version fails, preserve the previous draft. If the updated draft is stored and identified successfully but removing the previous version fails, return the new draft's identity and issue a separate specific warning under `RTCA029`, as required by `RFCD007`.
