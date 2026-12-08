@@ -35,3 +35,13 @@ The client supplies the final message content. Postela must not automatically ge
 Postela must support independent file attachments and embedded resources referenced from the HTML message content through `cid:`, such as images or signature logos.
 
 Postela must handle these files during message composition and delivery without retaining persistent copies outside the mail server. File size limits and transfer mechanisms are defined separately.
+
+#### RFCD006 — Draft message storage and lifecycle
+
+Draft messages must be stored exclusively in the IMAP folder assigned to the `drafts` role. Postela must allow clients to save, retrieve, update, and delete drafts.
+
+Drafts must preserve recipients, subject, message content, selected sender identity, attachments, and embedded resources. Incomplete drafts may be saved without meeting the requirements for sending a message.
+
+Clients may use the same draft-saving operation for manual and automatic saving. Automatic saving is controlled by the client, not by Postela.
+
+Postela must not maintain an additional persistent copy of drafts in SQLite.
