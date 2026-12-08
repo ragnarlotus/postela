@@ -236,6 +236,8 @@ An existing valid user or administrator mapping retains its configured priority 
 
 The five special-folder roles must resolve to **distinct IMAP mailboxes**. The same mailbox must not be treated as two different special-folder roles.
 
+The protocol-defined `INBOX` mailbox (matched case-insensitively as a full mailbox name) is reserved for its own inbox role and must not be assigned to any of the five configurable special-folder roles. Reject user updates that assign INBOX, leaving existing preferences unchanged; reject explicit administrator mappings to INBOX during configuration validation; exclude INBOX from automatic `SPECIAL-USE` discovery. This restriction applies to INBOX itself, not its subfolders.
+
 When a proposed user change would produce duplicate effective mappings—including mappings inherited from TOML or `SPECIAL-USE`—the backend must reject the change and leave the existing settings unchanged.
 
 Duplicate explicit administrator mappings are invalid configuration and must be detected through administrative configuration validation. Where automatic server discovery would produce conflicting role assignments, Postela must not silently accept duplicate resolved mappings.
