@@ -28,7 +28,7 @@ The backend must preserve the server's namespace and hierarchy separators, rathe
 
 For each folder, Postela must provide the total message count, unread message count, and a required `subscribed: boolean | null` field: `true` for confirmed subscription, `false` for confirmed absence of subscription, and `null` when subscription status cannot be established from the available server information. Unknown status must never be treated as confirmed unsubscribed.
 
-It must also indicate the applicable special-folder role (`Sent`, `Drafts`, `Trash`, `Junk`, or `Archive`), resolved according to the user, administrator, and IMAP `SPECIAL-USE` policies established in `RTGS`.
+Each folder must expose its effective `role`: `inbox` for the protocol-defined INBOX mailbox, `sent`, `drafts`, `trash`, `junk`, or `archive` for the effective special-folder assignments resolved according to the user, administrator, and IMAP `SPECIAL-USE` policies established in `RTGS`, or `null` for a folder with no effective role. INBOX is not a configurable special-folder mapping.
 
 Missing status information must not be represented as a fabricated zero or an invented role.
 
