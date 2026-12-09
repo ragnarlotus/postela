@@ -432,13 +432,13 @@ Authentication must not insert or update client-specific preference values. Clie
 
 #### RTDS038 — Reading and batch-writing preferences
 
-The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application under `client_preferences.application` without inventing absent values, as defined in RTCA015. The `client_preferences.account` group contains the effective account-wide preferences resolved under RTDS017 and RTGS002. These response groups do not change the approved database tables or preference scope. The backend must also provide a single authenticated WebSocket operation to read the complete set.
+The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application under `client_preferences` without inventing absent values, as defined in RTCA015. The separate `user_preferences` group contains the effective account-wide preferences resolved under RTDS017 and RTGS002. These response groups do not change the approved database tables or preference scope. The backend must also provide a single authenticated WebSocket operation to read the complete set.
 
 One write operation must support creating or updating multiple keys, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete.
 
 A write request exceeding the configured entry-count limit must be rejected in full. When a registered application has reached its stored-key quota, writes to existing keys may continue, while new keys must be rejected.
 
-All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null`, or an unregistered client identifier, must not access this storage. The public API must not expose deletion of individual client-preference keys.
+All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null`, or an unregistered client identifier, must not access this storage. Reading and saving account-wide `user_preferences` does not require `client_id`. The public API must not expose deletion of individual client-preference keys.
 
 **Related functional requirements:** RFDS026, RFDS028–RFDS031.
 
