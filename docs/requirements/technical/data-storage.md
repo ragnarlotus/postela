@@ -183,7 +183,7 @@ This table stores **only account-wide overrides**, not client-defined settings s
 
 #### RTDS017 — Preference overrides and resolution
 
-Only **user-customized account-wide preference overrides** must be stored in `account_preferences`. Generic client-specific preference values have separate initialization and persistence rules under RTDS033 and RTDS037.
+Only **user-customized account-wide preference overrides** must be stored in `account_preferences`. Generic client-specific preference values have separate persistence rules under RTDS033, RTDS037 and RTDS038.
 
 The effective value must be resolved in this precedence order:
 
@@ -394,7 +394,7 @@ max_value_bytes = 65536
 inactivity_retention_days = 30
 ```
 
-These are configurable **limits**, not application-specific preference defaults. The backend must apply them to relevant login initialization, registration, and preference write operations. These settings retain explicit numeric values; automatic resource sizing does not apply.
+These are configurable **limits**, not application-specific preference defaults. The backend must apply them to relevant application registration and explicit preference write operations. These settings retain explicit numeric values; automatic resource sizing does not apply.
 
 The successful HTTPS login response must include the four effective limits relevant to client-side preference validation in the read-only `client_config` object (`RTCA015`): `client_preferences_max_keys` (stored keys per registered client and account), `client_preferences_max_entries_per_request` (submitted entries per operation), `client_preferences_max_key_chars` (Unicode character count), and `client_preferences_max_value_bytes` (serialized JSON bytes). Clients may validate before submitting writes, but cannot override these administrative limits; the backend must always enforce them. The maximum registered application count and application inactivity retention remain backend-internal settings and are not included in `client_config`.
 
@@ -418,25 +418,21 @@ When the configured maximum number of registrations has been reached, the backen
 
 The eviction and registration must be performed **atomically in one SQLite transaction**, with proper synchronization of concurrent logins so the maximum registration count cannot be exceeded.
 
-Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, the new login must still succeed but **no client-specific preference storage may be initialized or accessed for that unregistered application** until a registration slot is available. Existing account-wide features remain available.
+Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, the new login must still succeed but **no client-specific preference storage may be accessed for that unregistered application** until a registration slot is available. Existing account-wide features remain available.
 
 **Related functional requirements:** RFDS026, RFDS032.
 
-#### RTDS037 — Login timestamp and insert-only preference initialization
+#### RTDS037 — Login timestamp and read-only preference retrieval
 
 For an existing or newly registered application, `last_login_at` must be set to the time of each **successfully completed login**. WebSocket traffic, authenticated operations after login, heartbeats, and reconnections of an existing session must not update it.
 
-When the login includes a set of initial client preferences, each valid entry must be inserted **only if (`account_id`, `client_id`, `key`) has no stored value**. Use conflict-safe insert semantics so repeated or concurrent logins cannot overwrite saved preferences.
+Authentication must not insert or update client-specific preference values. Client applications own their default preference values; Postela persists client preferences only through explicit preference-write operations under RTDS038. Retrieve existing stored client-specific preferences for delivery in the successful HTTPS login response as defined in RTCA015 and RTDS038.
 
-Entries that fail key, value, or quota validation must be reported individually; valid entries may still be stored. The overall login must not fail on preference errors. When the initial entry count exceeds the configured per-operation limit, reject the entire preference batch, **not the authenticated login**.
-
-If the session has no `client_id` or application registration was unavailable, do not initialize client-specific preferences.
-
-**Related functional requirements:** RFDS026–RFDS027, RFDS031–RFDS033.
+**Related functional requirements:** RFDS026–RFDS028, RFDS031–RFDS033.
 
 #### RTDS038 — Reading and batch-writing preferences
 
-When the authenticated WebSocket is established, the backend must make the existing preferences of the session's registered account-and-client application available without inventing absent values. It must also provide a single operation to read the complete set.
+The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application without inventing absent values, as defined in RTCA015. The backend must also provide a single authenticated WebSocket operation to read the complete set.
 
 One write operation must support creating or updating multiple keys, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete.
 
@@ -468,7 +464,7 @@ Delete eligible registrations through their foreign-key cascade, including all `
 
 #### RTDS041 — Storage consistency and race safety
 
-Account deletion, LRU replacement, preference initialization, quota enforcement, batch updates, and inactivity cleanup must preserve database integrity under concurrent sessions.
+Account deletion, LRU replacement, quota enforcement, batch updates, and inactivity cleanup must preserve database integrity under concurrent sessions.
 
 Insertion and quota checks must not allow more registered applications or preference keys than the configured maximum. Before rotating or cleaning a registration, the backend must account for valid sessions, not merely whether a WebSocket is currently connected.
 
