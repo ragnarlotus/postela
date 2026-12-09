@@ -217,7 +217,7 @@ Use the **same fixed interval before each reconnection attempt, including the fi
 
 If the connection is restored and the session remains valid, the client may resume without asking the user to enter credentials again. The backend derives the disconnected-session retention period from this retry budget plus a small fixed margin, as specified in `RTCA020`.
 
-After three unsuccessful attempts, apply the definitive frontend failure handling in `RTSN016`. A received definitive close code under `RTSN015` suppresses reconnection instead.
+After three unsuccessful attempts, apply the definitive frontend failure handling in `RTSN016`. A received definitive close code under `RTSN015` suppresses reconnection instead. The explicit user-requested logout case defined in `RTCA021` also suppresses automatic reconnection.
 
 Configure the WebSocket reconnection policy through `[websocket].reconnect_attempts` (default `3`, positive integer no greater than three), `[websocket].reconnect_interval_ms`, and `[websocket].connect_timeout_ms`. The concrete administrative defaults for the fixed interval and connection-attempt timeout remain to be determined through implementation testing; no numeric duration is prescribed here. The backend must coordinate session retention with the configured retry budget as specified in `RTCA020`.
 
@@ -229,7 +229,7 @@ Configure the WebSocket reconnection policy through `[websocket].reconnect_attem
 
 Do **not** require a separate JSON notification before closing solely to communicate this reason: the WebSocket close code is the protocol signal. A short close reason may supply technical context, but the client must identify the condition using the close code, not by parsing reason text.
 
-If the client does **not** receive a reliably identifiable definitive close code (for example, because of an abrupt network interruption), it must follow the unexpected-disconnection retry policy in `RTSN014`. Do not infer intentional termination solely from a broken connection.
+If the client does **not** receive a reliably identifiable definitive close code (for example, because of an abrupt network interruption), it must follow the unexpected-disconnection retry policy in `RTSN014`, except for a user-requested logout under `RTCA021`. Do not infer intentional termination solely from a broken connection.
 
 **Approved definitive WebSocket close codes:**
 
