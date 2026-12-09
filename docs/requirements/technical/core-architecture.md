@@ -306,6 +306,8 @@ The operation takes no parameters and applies only to the session bound to the c
 
 `result.logged_out: true` confirms that the logout has completed successfully. An empty or absent result is not a positive confirmation of logout. The standard operation-error contract remains unchanged.
 
+**Explicit logout sequence:** First invalidate the session and its token; then send the successful response with `result.logged_out: true` over the existing WebSocket; finally close that WebSocket using the already defined session-invalidation close code `4001` under `RTSN015`. The positive response must not be sent before the session and token have actually been invalidated.
+
 The backend must not persist sessions or session tokens for restoration after a process restart. **Restarting the backend invalidates all existing sessions**, and clients must authenticate again.
 
 When the backend detects an invalid or expired session on an **established WebSocket**, it must communicate definitive session invalidation using close code `4001` under `RTSN015`, when that close frame can be delivered. A client that reliably receives this code must end its local session without attempting WebSocket reconnection.
