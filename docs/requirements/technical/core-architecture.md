@@ -219,6 +219,8 @@ Bearer-mode response structure:
 
 **Failed HTTPS login response:** Return the applicable HTTP error status and a JSON object containing the shared `error` object defined in `RTCA029`, with required `code` and optional structured `details`. Do not include `type`, `operation`, or `message`. Preserve the existing HTTP status codes and error semantics, including `RTCA028`.
 
+If establishing the required IMAP connection during login fails due to DNS resolution, TCP connection, TLS negotiation, or timeout, return HTTP `503 Service Unavailable` with error code `imap-connection-failed`. Keep technical diagnostic details in backend logs. Do not create a session or increment the failed-authentication-attempt counter under `RTCA017`.
+
 Example (HTTP `409 Conflict` for an incompatible protocol revision):
 
 ```json
