@@ -254,7 +254,7 @@ An application with any **valid session** must not be selected for rotation. Whe
 
 Postela must retain last-login metadata only for account-and-application combinations with saved client preferences.
 
-For an existing registration, this timestamp must be updated **only when a login successfully completes**. WebSocket activity, preference saves, other authenticated operations, and connection maintenance must not update it. Do not retain a separate last-login history for applications without saved preferences. The initial timestamp when a preference row is first created remains to be defined under RTDS037.
+For an existing registration, this timestamp must be updated **only when a login successfully completes**. WebSocket activity, preference saves, other authenticated operations, and connection maintenance must not update it. Do not retain a separate last-login history for applications without saved preferences. When the preference row is first successfully saved, initialize its timestamp to the time of that save, as defined in RTDS037. Subsequent successful logins update the timestamp; subsequent preference saves do not.
 
 The last-login timestamp must be used to determine application rotation order and maintenance inactivity.
 
