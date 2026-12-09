@@ -348,7 +348,7 @@ The `client_preferences` table must contain:
 - `account_id`: foreign key referencing `accounts.id`, with `ON DELETE CASCADE`.
 - `client_id`: stable client application identifier.
 - `preferences`: JSON object preserving the original JSON types of application-defined preference values.
-- `last_login_at`: timestamp metadata for the last successful login of this account and application, governed by RTDS037.
+- `last_login_at`: backend-managed timestamp initialized when the preference row is first successfully saved and subsequently updated on successful logins, governed by RTDS037.
 
 The composite primary key is (`account_id`, `client_id`). Store one row per combination. The `last_login_at` column is backend-managed metadata, not an application-defined key or part of the preferences returned to clients. No preference name or application-specific schema is reserved by Postela. Language, theme and other frontend settings are ordinary examples, not specially handled fields.
 
@@ -409,7 +409,7 @@ Applications with valid sessions, including temporarily disconnected sessions st
 
 #### RTDS037 — Login timestamp and read-only preference retrieval
 
-For an existing `client_preferences` row, `last_login_at` must be set to the time of each **successfully completed login** for its account and application. WebSocket traffic, preference saves, other authenticated operations, heartbeats, and reconnections of an existing session must not update it. A new preference row is created during the first successful preference save under RTDS036. Do not create a separate registration or retain a separate last-login history for applications without saved preferences. The initial `last_login_at` value for a newly created row remains to be decided; subsequent successful logins update it to the actual latest login timestamp for the same (`account_id`, `client_id`).
+For an existing `client_preferences` row, `last_login_at` must be set to the time of each **successfully completed login** for its account and application. WebSocket traffic, preference saves, other authenticated operations, heartbeats, and reconnections of an existing session must not update it. A new preference row is created during the first successful preference save under RTDS036. Do not create a separate registration or retain a separate last-login history for applications without saved preferences. When the row is first successfully saved, initialize `last_login_at` to the current save timestamp. This initial value serves as the initial activity reference without retaining any earlier login history for applications without saved preferences. Subsequent successful logins update it to the actual latest login timestamp for the same (`account_id`, `client_id`); updates to an existing preference row do not change it.
 
 Authentication must not insert or update client-specific preference values. Client applications own their default preference values; Postela persists client preferences only through explicit preference-write operations under RTDS038. Retrieve existing stored client-specific preferences for delivery in the successful HTTPS login response as defined in RTCA015 and RTDS038.
 
