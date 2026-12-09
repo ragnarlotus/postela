@@ -158,7 +158,7 @@ The administrator must be able to customize the defaults without editing each ac
 
 For **account-wide preferences**, Postela must retain only values explicitly customized by the user, rather than copying all defaults into each account.
 
-When a user resets an account-wide preference, its customized value must be removed and the current effective default must apply. The distinct client-specific initialization rules are defined in RFDS027.
+When a user resets an account-wide preference, its customized value must be removed and the current effective default must apply. The distinct client-specific persistence rules are defined in RFDS027–RFDS029.
 
 #### RFDS022 — Default changes and new preferences
 
@@ -202,19 +202,13 @@ A client may authenticate with or without a `client_id`. A session without an id
 
 Each supplied `client_id` must consistently identify an application across versions, devices, and installations. Preferences belonging to other applications or accounts must remain isolated.
 
-#### RFDS027 — Optional initial preferences at login
+#### RFDS027 — Client preferences are saved explicitly
 
-A client with a `client_id` may submit a batch of initial key-value preferences during login.
-
-For each valid supplied key, Postela must persist the initial value **only when no stored value already exists** for that account and application. Existing values must never be overwritten by login defaults.
-
-Invalid initial preferences must be rejected individually and reported with their reasons. A valid authentication must **not fail because of invalid initial preferences**; valid entries may still be stored.
-
-A client that omits initial preferences must not have artificial preference values created on its behalf.
+Client applications define their own default values for client-specific preferences. Postela must not create or update client-specific preference values during authentication. Clients submit preference values for persistence through the explicit preference-write operation when the user chooses to save them, as defined in RFDS029.
 
 #### RFDS028 — Retrieving client preferences
 
-Once the authenticated WebSocket is established, Postela must make all stored preferences of the session's account and registered application available together.
+The successful HTTPS login response must make all existing stored client-specific preferences of the session's account and registered application available together, rather than delaying initial delivery until WebSocket establishment.
 
 The client must also be able to request its complete set of stored preferences through one operation. An empty store must be returned as empty, without inventing values or applying account-wide defaults.
 
