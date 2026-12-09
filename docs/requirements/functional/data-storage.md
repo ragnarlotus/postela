@@ -252,9 +252,9 @@ An application with any **valid session** must not be selected for rotation. Whe
 
 #### RFDS033 — Tracking registered application logins
 
-Postela must record the timestamp of the most recent successful login for each registered account and `client_id`.
+Postela must retain last-login metadata only for account-and-application combinations with saved client preferences.
 
-For an existing registration, this timestamp must be updated **only when a login successfully completes**. WebSocket activity, preference saves, other authenticated operations, and connection maintenance must not update it. When a registration is first created during a preference save, initialize its timestamp from the most recent successfully completed login for the same account and `client_id`, regardless of which session performs the save. Do not use the save time or necessarily the login time of the saving session; the technical mechanism is specified separately in RTDS037.
+For an existing registration, this timestamp must be updated **only when a login successfully completes**. WebSocket activity, preference saves, other authenticated operations, and connection maintenance must not update it. Do not retain a separate last-login history for applications without saved preferences. The initial timestamp when a preference row is first created remains to be defined under RTDS037.
 
 The last-login timestamp must be used to determine application rotation order and maintenance inactivity.
 
