@@ -221,6 +221,15 @@ Bearer-mode response structure:
 
 If establishing the required IMAP connection during login fails due to DNS resolution, TCP connection, TLS negotiation, or timeout, return HTTP `503 Service Unavailable` with error code `imap-connection-failed`. Keep technical diagnostic details in backend logs. Do not create a session or increment the failed-authentication-attempt counter under `RTCA017`.
 
+If IMAP authentication succeeds but the required monitoring prerequisites in `RTSN003` cannot be satisfied, reject the login with HTTP `503 Service Unavailable` using the following error codes:
+
+| Failure | Error code |
+| --- | --- |
+| Required IMAP capabilities are unsupported | `imap-unsupported-capabilities` |
+| Enabling `CONDSTORE` or establishing the `NOTIFY PERSONAL` subscription fails | `imap-monitoring-failed` |
+
+Neither failure increments the failed-authentication-attempt counter under `RTCA017`.
+
 Example (HTTP `409 Conflict` for an incompatible protocol revision):
 
 ```json
