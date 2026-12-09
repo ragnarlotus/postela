@@ -198,7 +198,7 @@ These stored values must **not** fall back to administrator or Postela TOML defa
 
 #### RFDS026 — Optional client identification
 
-A client may authenticate with or without a `client_id`. A session without an identifier must retain access to the account's general mail functions and account-wide preferences but must not use client-specific preference storage or receive client-specific preference notifications.
+A client may authenticate with or without a `client_id`. A session without an identifier must retain access to the account's general mail functions and must be able to read and save account-wide `user_preferences`, but must not use application-specific `client_preferences` storage or receive client-specific preference notifications. Saving `client_preferences` requires a valid session-bound `client_id` and an available registration under RFDS032.
 
 Each supplied `client_id` must consistently identify an application across versions, devices, and installations. Preferences belonging to other applications or accounts must remain isolated.
 
@@ -208,7 +208,7 @@ Client applications define their own default values for client-specific preferen
 
 #### RFDS028 — Retrieving client preferences
 
-The successful HTTPS login response must provide the user-editable preferences as `client_preferences`, grouping effective account-wide preferences under `account` and all existing stored preferences of the session's account and registered application under `application`, in accordance with RTCA015. This initial delivery must not be delayed until WebSocket establishment. The existing account-wide and application-specific persistence and synchronization scopes remain distinct.
+The successful HTTPS login response must provide effective account-wide preferences in `user_preferences` and all existing stored preferences of the session's account and registered application in the separate `client_preferences` group, in accordance with RTCA015. This initial delivery must not be delayed until WebSocket establishment. The existing account-wide and application-specific persistence and synchronization scopes remain distinct.
 
 The client must also be able to request its complete set of stored preferences through one operation. An empty store must be returned as empty, without inventing values or applying account-wide defaults.
 
