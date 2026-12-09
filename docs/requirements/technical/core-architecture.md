@@ -264,9 +264,12 @@ Use the following administrative TOML defaults:
 max_failed_attempts_per_ip = 3
 attempt_window_seconds = 600
 block_duration_seconds = 2592000
+expose_block_expiration = false
 ```
 
 When three failed authentication attempts from the same IP address occur within a rolling ten-minute window, block authentication from that IP address for 30 days. The thresholds, counting window and block duration are configurable through the settings above. Attempts made during an active block must not extend its duration. Keep counters and blocks exclusively in memory; restarting Postela clears both. No separate per-account authentication-attempt limit is required.
+
+For login requests from an actively blocked IP, check the block using the trusted client IP under `RTCA018` before processing the login request body or contacting the IMAP server. Reject the request with HTTP `429 Too Many Requests` and error code `authentication-blocked` using the HTTPS error envelope in `RTCA015`. The block applies to authentication, not existing valid sessions. The administrator-only boolean `[authentication].expose_block_expiration` defaults to `false`: do not disclose the remaining block duration by default. When explicitly enabled, include the HTTP `Retry-After` header with the remaining block duration in seconds. Additional network-level blocking may be administered externally using the existing `WARN` logs, without coupling Postela to the operating system firewall.
 
 Only explicit credential rejections by the IMAP server increment the failed-authentication-attempt counter. Connectivity failures, protocol incompatibility, IMAP monitoring failures, and session-limit rejections do not increment this counter. Apply this classification during HTTPS login under `RTCA015`.
 
