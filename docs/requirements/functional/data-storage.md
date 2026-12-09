@@ -198,7 +198,7 @@ These stored values must **not** fall back to administrator or Postela TOML defa
 
 #### RFDS026 — Optional client identification
 
-A client may authenticate with or without a `client_id`. A session without an identifier must retain access to the account's general mail functions and must be able to read and save account-wide `user_preferences`, but must not use application-specific `client_preferences` storage or receive client-specific preference notifications. Saving `client_preferences` requires a valid session-bound `client_id` and an available registration under RFDS032.
+A client may authenticate with or without a `client_id`. A session without an identifier must retain access to the account's general mail functions and must be able to read and save account-wide `user_preferences`, but must not use application-specific `client_preferences` storage or receive client-specific preference notifications. Saving `client_preferences` requires a valid session-bound `client_id`. Create or reuse an application registration only as required for an explicit preference save under RFDS032.
 
 Each supplied `client_id` must consistently identify an application across versions, devices, and installations. Preferences belonging to other applications or accounts must remain isolated.
 
@@ -210,7 +210,7 @@ Client applications define their own default values for client-specific preferen
 
 The successful HTTPS login response must provide effective account-wide preferences in `user_preferences` and all existing stored preferences of the session's account and registered application in the separate `client_preferences` group, in accordance with RTCA015. This initial delivery must not be delayed until WebSocket establishment. The existing account-wide and application-specific persistence and synchronization scopes remain distinct.
 
-For the login response, return `client_preferences: null` when no `client_id` is supplied. When a valid `client_id` is supplied, return its existing stored preferences or `{}` if none exist, including when a new application cannot be registered under RFDS032. This does not grant access to preference storage or change the registration limit.
+For the login response, return `client_preferences: null` when no `client_id` is supplied. When a valid `client_id` is supplied, return its existing stored preferences or `{}` if none exist. Reading preferences at login must not register an application or trigger rotation. Registration capacity is enforced when preferences are saved under RFDS032.
 
 The client must also be able to request its complete set of stored preferences through one operation. An empty store must be returned as empty, without inventing values or applying account-wide defaults.
 
@@ -244,17 +244,17 @@ Reaching the per-application key limit must prevent creating additional keys, **
 
 #### RFDS032 — Rotation of registered applications
 
-When a successful login introduces a new `client_id` and the account has reached its configured application limit, Postela must **replace the least recently logged-in eligible application**, deleting its registration and preferences before registering the new application.
+Register an account-and-application combination only when an explicit preference save actually requires a new registration. A login or preference read must never create a registration or trigger rotation.
 
-An application with any **valid session** must not be selected for rotation. When all existing registered applications are protected by valid sessions, the new client must still be allowed to log in, but its application-specific preference storage must remain unavailable until capacity is available.
+If a save requires a new registration and the account has reached its configured application limit, Postela must **replace the least recently logged-in eligible application**, deleting its registration and preferences before registering the new application.
 
-A login by an already registered application must not cause an application rotation.
+An application with any **valid session** must not be selected for rotation. When all existing registered applications are protected by valid sessions, reject the save requiring a new registration without affecting the authenticated session. A save by an already registered application must not trigger application rotation.
 
 #### RFDS033 — Tracking registered application logins
 
 Postela must record the timestamp of the most recent successful login for each registered account and `client_id`.
 
-This timestamp must be updated **only when a login successfully completes**. WebSocket activity, other authenticated operations, and connection maintenance must not update it.
+For an existing registration, this timestamp must be updated **only when a login successfully completes**. WebSocket activity, preference saves, other authenticated operations, and connection maintenance must not update it. When a registration is first created during a preference save, initialize it from a successful login timestamp, not from the save time; the precise initialization mechanism is specified separately in RTDS037.
 
 The last-login timestamp must be used to determine application rotation order and maintenance inactivity.
 
