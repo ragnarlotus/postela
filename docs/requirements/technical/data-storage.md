@@ -348,7 +348,7 @@ The backend must maintain an `account_clients` table with:
 - `client_id`: stable client application identifier.
 - `last_login_at`: timestamp of the most recent successful login by that account and application.
 
-The composite primary key must be (`account_id`, `client_id`). Each registration belongs to one account, even when no preferences have yet been stored.
+The composite primary key must be (`account_id`, `client_id`). Each registration belongs to one account and is created when application-specific preferences are first successfully saved, under RTDS036.
 
 The table must support cascading deletion when the owning account is removed. The `client_id` is an application identifier, **not an authentication credential or separate authorization boundary**.
 
@@ -412,19 +412,19 @@ The backend must reject invalid entries with actionable errors, without modifyin
 
 #### RTDS036 — Application registration and LRU rotation
 
-Following successful authentication with a non-null `client_id`, Postela must reuse an existing `account_clients` registration when one exists. Otherwise, it must attempt to register the new account-and-application combination.
+A successful login or preference read must not create an `account_clients` registration or trigger rotation. During an explicit preference-write operation that will persist a valid preference, reuse the existing registration if present; otherwise, create the account-and-application registration under the following capacity rules.
 
 When the configured maximum number of registrations has been reached, the backend must select the registered client with the **oldest `last_login_at` that has no valid sessions**. Its registration and all associated preferences must be removed and replaced with the new registration.
 
-The eviction and registration must be performed **atomically in one SQLite transaction**, with proper synchronization of concurrent logins so the maximum registration count cannot be exceeded.
+The eviction, registration and associated initial preference persistence must be performed **atomically in one SQLite transaction**, with proper synchronization of concurrent saves and session changes so the maximum registration count cannot be exceeded. A save that persists no preference must not create a registration or evict another application.
 
-Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, the new login must still succeed but **no client-specific preference storage may be accessed for that unregistered application** until a registration slot is available. Existing account-wide features remain available.
+Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, reject the preference save requiring a new registration without affecting the valid session or account-wide features. The login is independent of registration capacity.
 
 **Related functional requirements:** RFDS026, RFDS032.
 
 #### RTDS037 — Login timestamp and read-only preference retrieval
 
-For an existing or newly registered application, `last_login_at` must be set to the time of each **successfully completed login**. WebSocket traffic, authenticated operations after login, heartbeats, and reconnections of an existing session must not update it.
+For an existing registration, `last_login_at` must be set to the time of each **successfully completed login**. WebSocket traffic, preference saves, other authenticated operations, heartbeats, and reconnections of an existing session must not update it. A new registration is created during the first successful preference save under RTDS036, with `last_login_at` initialized from the applicable successful login timestamp, not the save time. The exact source of that timestamp for an initially unregistered application remains to be defined.
 
 Authentication must not insert or update client-specific preference values. Client applications own their default preference values; Postela persists client preferences only through explicit preference-write operations under RTDS038. Retrieve existing stored client-specific preferences for delivery in the successful HTTPS login response as defined in RTCA015 and RTDS038.
 
@@ -432,13 +432,13 @@ Authentication must not insert or update client-specific preference values. Clie
 
 #### RTDS038 — Reading and batch-writing preferences
 
-The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application under `client_preferences` without inventing absent values, as defined in RTCA015. The separate `user_preferences` group contains the effective account-wide preferences resolved under RTDS017 and RTGS002. These response groups do not change the approved database tables or preference scope. During login, return `client_preferences: null` only when `client_id` is omitted. For a supplied valid identifier, return the existing stored preferences, or `{}` if there are none. When registration is unavailable under RTDS036, return `{}` for the unregistered application without creating a registration or accessing its preference storage. The existing authorization and capacity restrictions on subsequent preference operations remain unchanged. The backend must also provide a single authenticated WebSocket operation to read the complete set.
+The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application under `client_preferences` without inventing absent values, as defined in RTCA015. The separate `user_preferences` group contains the effective account-wide preferences resolved under RTDS017 and RTGS002. These response groups do not change the approved database tables or preference scope. During login, return `client_preferences: null` only when `client_id` is omitted. For a supplied valid identifier, return the existing stored preferences, or `{}` if there are none. For an unregistered application, return `{}` without creating a registration or attempting rotation. Apply registration capacity and rotation rules only when saving preferences under RTDS036. The backend must also provide a single authenticated WebSocket operation to read the complete set.
 
 One write operation must support creating or updating multiple keys, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete.
 
 A write request exceeding the configured entry-count limit must be rejected in full. When a registered application has reached its stored-key quota, writes to existing keys may continue, while new keys must be rejected.
 
-All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null`, or an unregistered client identifier, must not access this storage. Reading and saving account-wide `user_preferences` does not require `client_id`. The public API must not expose deletion of individual client-preference keys.
+All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. With a valid session-bound `client_id`, an unregistered application has no stored preferences to read; an explicit preference save may create its registration under RTDS036. Reading and saving account-wide `user_preferences` does not require `client_id`. The public API must not expose deletion of individual client-preference keys.
 
 **Related functional requirements:** RFDS026, RFDS028–RFDS031.
 
