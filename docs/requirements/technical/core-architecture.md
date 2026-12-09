@@ -115,6 +115,8 @@ default = true
 
 Allow at most one domain with `default = true`. If more than one domain is designated as default in the effective configuration, treat it as a startup configuration error under `RTCA007`. If a login identifier does not contain `@`, append `@` followed by the configured default domain; if no default domain is configured, require a complete email address. A login identifier containing `@` must not receive the default domain suffix. Resolve the full email address in the backend before authentication and per-account configuration lookup. Continue using the complete email address as the internal account identifier under `RTCA010`.
 
+If the resolved email domain is not configured, reject the HTTPS login with HTTP `403 Forbidden` and the existing error code `invalid-credentials`, using the response envelope in `RTCA015`. Do not disclose whether the domain is configured. This rejection does not increment the failed-authentication-attempt counter under `RTCA017`, because no IMAP authentication attempt has taken place.
+
 ### Account identity and authentication
 
 #### RTCA010 — Email address as account identifier
