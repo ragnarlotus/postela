@@ -253,9 +253,9 @@ max_message_size = "auto"
 
 Both limits default to `"auto"`; explicit numeric overrides are expressed in bytes. Apply the established layered administrative configuration and enforce the limits under `RTCD024`.
 
-Both settings use the TOML string `"auto"` for automatic sizing under `RTCA007`. Resolve automatic values at startup as concrete byte limits, respecting the available resource budget. The effective numeric values, not the literal `auto` string, are used for enforcement, the derived WebSocket transport limit under `RTCD029`, and the login `client_config`. The previously approved SMTP server limit remains independently applicable.
+Both settings use the TOML string `"auto"` for automatic sizing under `RTCA007`. Resolve automatic values at startup as concrete byte limits, respecting the available resource budget. The effective numeric values, not the literal `auto` string, are used for enforcement, the derived WebSocket transport limit under `RTCD029`, and the login `server_config`. The previously approved SMTP server limit remains independently applicable.
 
-Expose the effective administrative values as `max_attachment_size` and `max_message_size` within `client_config` in the successful HTTPS login response. These values are read-only service limits, not account or client preferences. The backend remains authoritative for validation and enforcement.
+Expose the effective administrative values as `max_attachment_size` and `max_message_size` within `server_config` in the successful HTTPS login response. These values are read-only service limits, not account or client preferences. The backend remains authoritative for validation and enforcement.
 
 #### RTCD026 — SMTP submission result response
 
