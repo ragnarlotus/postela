@@ -396,7 +396,7 @@ inactivity_retention_days = 30
 
 These are configurable **limits**, not application-specific preference defaults. The backend must apply them to relevant application registration and explicit preference write operations. These settings retain explicit numeric values; automatic resource sizing does not apply.
 
-The successful HTTPS login response must include the four effective limits relevant to client-side preference validation in the read-only `client_config` object (`RTCA015`): `client_preferences_max_keys` (stored keys per registered client and account), `client_preferences_max_entries_per_request` (submitted entries per operation), `client_preferences_max_key_chars` (Unicode character count), and `client_preferences_max_value_bytes` (serialized JSON bytes). Clients may validate before submitting writes, but cannot override these administrative limits; the backend must always enforce them. The maximum registered application count and application inactivity retention remain backend-internal settings and are not included in `client_config`.
+The successful HTTPS login response must include the four effective limits relevant to client-side preference validation in the read-only `server_config` object (`RTCA015`): `client_preferences_max_keys` (stored keys per registered client and account), `client_preferences_max_entries_per_request` (submitted entries per operation), `client_preferences_max_key_chars` (Unicode character count), and `client_preferences_max_value_bytes` (serialized JSON bytes). Clients may validate before submitting writes, but cannot override these administrative limits; the backend must always enforce them. The maximum registered application count and application inactivity retention remain backend-internal settings and are not included in `server_config`.
 
 **Related functional requirements:** RFDS031–RFDS034.
 
@@ -432,7 +432,7 @@ Authentication must not insert or update client-specific preference values. Clie
 
 #### RTDS038 — Reading and batch-writing preferences
 
-The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application without inventing absent values, as defined in RTCA015. The backend must also provide a single authenticated WebSocket operation to read the complete set.
+The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application under `client_preferences.application` without inventing absent values, as defined in RTCA015. The `client_preferences.account` group contains the effective account-wide preferences resolved under RTDS017 and RTGS002. These response groups do not change the approved database tables or preference scope. The backend must also provide a single authenticated WebSocket operation to read the complete set.
 
 One write operation must support creating or updating multiple keys, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete.
 
