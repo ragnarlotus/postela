@@ -252,6 +252,8 @@ block_duration_seconds = 2592000
 
 When three failed authentication attempts from the same IP address occur within a rolling ten-minute window, block authentication from that IP address for 30 days. The thresholds, counting window and block duration are configurable through the settings above. Attempts made during an active block must not extend its duration. Keep counters and blocks exclusively in memory; restarting Postela clears both. No separate per-account authentication-attempt limit is required.
 
+Only explicit credential rejections by the IMAP server increment the failed-authentication-attempt counter. Connectivity failures, protocol incompatibility, IMAP monitoring failures, and session-limit rejections do not increment this counter. Apply this classification during HTTPS login under `RTCA015`.
+
 Authentication failures must not disclose whether the account exists or the password is incorrect. Failed authentication attempts and restrictions must be recorded at `WARN` level without exposing credentials.
 
 #### RTCA018 — Trusted client IP identification
