@@ -270,7 +270,7 @@ When three failed authentication attempts from the same IP address occur within 
 
 Only explicit credential rejections by the IMAP server increment the failed-authentication-attempt counter. Connectivity failures, protocol incompatibility, IMAP monitoring failures, and session-limit rejections do not increment this counter. Apply this classification during HTTPS login under `RTCA015`.
 
-Authentication failures must not disclose whether the account exists or the password is incorrect. Failed authentication attempts and restrictions must be recorded at `WARN` level without exposing credentials.
+Authentication failures must not disclose whether the account exists or the password is incorrect. An explicit IMAP credential rejection returns HTTP `403 Forbidden` with error code `invalid-credentials`, using the HTTPS error envelope in `RTCA015`. Failed authentication attempts and restrictions must be recorded at `WARN` level without exposing credentials.
 
 #### RTCA018 — Trusted client IP identification
 
