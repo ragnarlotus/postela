@@ -208,7 +208,7 @@ Client applications define their own default values for client-specific preferen
 
 #### RFDS028 — Retrieving client preferences
 
-The successful HTTPS login response must make all existing stored client-specific preferences of the session's account and registered application available together, rather than delaying initial delivery until WebSocket establishment.
+The successful HTTPS login response must provide the user-editable preferences as `client_preferences`, grouping effective account-wide preferences under `account` and all existing stored preferences of the session's account and registered application under `application`, in accordance with RTCA015. This initial delivery must not be delayed until WebSocket establishment. The existing account-wide and application-specific persistence and synchronization scopes remain distinct.
 
 The client must also be able to request its complete set of stored preferences through one operation. An empty store must be returned as empty, without inventing values or applying account-wide defaults.
 
