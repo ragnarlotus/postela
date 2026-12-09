@@ -185,12 +185,11 @@ Use the following JSON login request structure:
   "password": "example-password",
   "protocol_version": 1,
   "session_transport": "cookie",
-  "client_id": "postela-web",
-  "client_preferences": {}
+  "client_id": "postela-web"
 }
 ```
 
-The `email`, `password`, and `protocol_version` fields are required. The `client_id`, `client_preferences`, and `session_transport` fields are optional. `session_transport` follows `RTCA014`. `client_preferences` is an object containing arbitrary application-defined keys and JSON values; Postela does not prescribe or interpret its keys. Apply the default-domain resolution in `RTCA009`, protocol validation in `RTCA028`, and insert-only preference initialization and individual validation in `RTDS037` without changing their approved behavior.
+The `email`, `password`, and `protocol_version` fields are required. The `client_id` and `session_transport` fields are optional. `session_transport` follows `RTCA014`. Apply the default-domain resolution in `RTCA009` and protocol validation in `RTCA028`. Login does not accept or persist client-specific preference values; these are saved through the independent preference-write operation under `RTDS038`.
 
  The client must include the positive integer `protocol_version` in the HTTPS login request. **Before attempting user authentication or creating a session**, the backend must compare this revision with its own for exact equality, following `RTCA028`. If `protocol_version` is missing, invalid, or incompatible, reject the login with the structured HTTPS error specified in `RTCA028`; do not authenticate, create a session, or establish a WebSocket.
 
@@ -199,6 +198,8 @@ After successful protocol-revision validation and independent IMAP authenticatio
 After these prerequisites succeed, the backend binds the accepted `protocol_version` to the session. The client then establishes its **one authenticated WebSocket connection for that session**. The session token is validated during the WebSocket handshake and need not be repeated in each subsequent WebSocket message. The backend must also validate the session-bound protocol revision during WebSocket establishment and reconnection; there is **no further protocol greeting or negotiation through the WebSocket**.
 
 **Successful HTTPS login response:** Return HTTP `200 OK` with a JSON object containing the required `email` (the resolved complete account email address under `RTCA009` and `RTCA010`) and `client_config` (the effective client-facing configuration defined below). In `bearer` mode, additionally include the opaque session credential as the required `token` string; in `cookie` mode, omit `token` entirely and deliver the credential only via `Set-Cookie` under `RTCA014`. Do not echo `client_id` in the response: the optional request identifier remains bound to the session according to this requirement.
+
+The successful HTTPS login response must also provide the existing stored client-specific preferences for the authenticated account and registered application under `RFDS028` and `RTDS038`, without synthesizing missing values. The exact preference response field structure and representation when client-specific storage is unavailable remain to be defined. The examples below show only the already-defined authentication and configuration fields.
 
 Cookie-mode response structure (the configuration object is abbreviated; its required fields are defined below):
 
@@ -234,7 +235,7 @@ If the login request violates its input contract, return HTTP `400 Bad Request` 
 }
 ```
 
-Preserve the specific `protocol_version` error codes defined in `RTCA028` and the independent client-preference validation rules in `RTDS037`.
+Preserve the specific `protocol_version` error codes defined in `RTCA028`. Client-preference write validation belongs to the independent operation under `RTDS038`, not HTTPS login.
 
 If establishing the required IMAP connection during login fails due to DNS resolution, TCP connection, TLS negotiation, or timeout, return HTTP `503 Service Unavailable` with error code `imap-connection-failed`. Keep technical diagnostic details in backend logs. Do not create a session or increment the failed-authentication-attempt counter under `RTCA017`.
 
