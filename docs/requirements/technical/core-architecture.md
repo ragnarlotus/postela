@@ -199,7 +199,7 @@ After these prerequisites succeed, the backend binds the accepted `protocol_vers
 
 **Successful HTTPS login response:** Return HTTP `200 OK` with a JSON object containing the required `email` (the resolved complete account email address under `RTCA009` and `RTCA010`) and `server_config` (the effective client-facing configuration defined below). In `bearer` mode, additionally include the opaque session credential as the required `token` string; in `cookie` mode, omit `token` entirely and deliver the credential only via `Set-Cookie` under `RTCA014`. Do not echo `client_id` in the response: the optional request identifier remains bound to the session according to this requirement.
 
-The successful HTTPS login response must include two distinct configuration groups: `server_config`, containing administrator-controlled values relevant to clients that users cannot modify, and `client_preferences`, containing user-editable preferences. The latter is an object containing `account` (effective account-wide preferences resolved under `RTDS017` and `RTGS002`) and `application` (existing stored client-specific preferences for the authenticated account and registered application under `RFDS028` and `RTDS038`, without synthesizing missing values). These nested fields distinguish the approved persistence and synchronization scopes; they do not change the underlying storage model. The representation of `application` when client-specific storage is unavailable remains to be defined.
+The successful HTTPS login response must expose three distinct top-level groups: `server_config` (administrator-controlled values relevant to clients that users cannot modify), `user_preferences` (effective account-wide preferences resolved under `RTDS017` and `RTGS002`), and `client_preferences` (existing stored application-specific preferences for the authenticated account and registered application under `RFDS028` and `RTDS038`, without synthesizing missing values). The response field names do not change the underlying persistence or synchronization scopes. The representation of `client_preferences` when application-specific storage is unavailable remains to be defined.
 
 The examples below abbreviate configuration and account preference values and show a registered application with no stored preferences.
 
@@ -209,13 +209,11 @@ Cookie-mode response structure:
 {
   "email": "user@example.com",
   "server_config": {},
-  "client_preferences": {
-    "account": {
-      "page_size": 50,
-      "thread_view": true
-    },
-    "application": {}
-  }
+  "user_preferences": {
+    "page_size": 50,
+    "thread_view": true
+  },
+  "client_preferences": {}
 }
 ```
 
@@ -226,13 +224,11 @@ Bearer-mode response structure:
   "email": "user@example.com",
   "token": "opaque-session-token",
   "server_config": {},
-  "client_preferences": {
-    "account": {
-      "page_size": 50,
-      "thread_view": true
-    },
-    "application": {}
-  }
+  "user_preferences": {
+    "page_size": 50,
+    "thread_view": true
+  },
+  "client_preferences": {}
 }
 ```
 
@@ -282,7 +278,7 @@ Example (HTTP `409 Conflict` for an incompatible protocol revision):
 
 The backend must continue enforcing session validity and authorization for operations made over an established WebSocket.
 
-The client may optionally provide a stable application identifier (`client_id`) during HTTPS login. If omitted, the session's `client_id` must be `null`; mail functions and account-wide preferences must remain available without it.
+The client may optionally provide a stable application identifier (`client_id`) during HTTPS login. If omitted, the session's `client_id` must be `null`; mail functions and reading and saving account-wide `user_preferences` must remain available without it. Saving application-specific `client_preferences` requires a valid session-bound `client_id` and an available application registration under `RTDS036` and `RTDS038`.
 
 When provided, `client_id` must be a nonempty, case-sensitive ASCII string of **at most 128 characters**, using only letters, digits, periods (`.`), hyphens (`-`), and underscores (`_`). No reverse-domain or other naming convention may be required. An invalid supplied identifier must be rejected as an invalid login request.
 
