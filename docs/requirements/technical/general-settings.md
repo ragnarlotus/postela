@@ -24,7 +24,7 @@ The SQLite schema, preference transactions, and persistence guarantees belong to
 
 #### RTGS001 — Stable account preference keys
 
-The backend must define and validate these Postela-owned keys in `account_preferences`:
+The backend must define and validate these Postela-owned keys in the JSON object stored by `user_preferences`:
 
 | Key | Stored value |
 | --- | --- |
@@ -48,7 +48,7 @@ The backend must not treat the arbitrary names used by `client_preferences` as P
 
 For account-wide settings with built-in defaults, resolve effective values using this priority:
 
-1. An explicitly stored user override in `account_preferences`.
+1. An explicitly stored user override in `user_preferences`.
 2. The administrator's effective TOML configuration.
 3. The corresponding Postela default in `config.default.toml`.
 
@@ -121,7 +121,7 @@ A user's `page_size` override must be validated against the effective configured
 
 If an existing user's `page_size` override becomes invalid because the administrator changes the allowed interval, the backend must:
 
-- Preserve the original value in `account_preferences` without silently rewriting or deleting it.
+- Preserve the original value in `user_preferences` without silently rewriting or deleting it.
 - Use the administrator's configured **default page size** as the effective value while the override is outside the interval.
 - Inform the client that its saved preference cannot currently be applied.
 
@@ -238,7 +238,7 @@ These are administrator-managed server defaults, not client-specific preferences
 
 #### RTGS013 — Single account-wide user override object
 
-User-customized special-folder assignments must be stored in **one `account_preferences` entry**, with key `special_folders` and a JSON object as its value.
+User-customized special-folder assignments must be stored as the `special_folders` property (a JSON object) within the account's `user_preferences.preferences` object.
 
 The object must contain only roles explicitly overridden by the user, using the role identifiers `sent`, `drafts`, `trash`, `junk`, and `archive` as property names.
 
@@ -252,7 +252,7 @@ The record belongs to the authenticated mail **account**, identified internally 
 
 Resolve each special-folder role independently using this priority:
 
-1. The user's explicit mapping in `account_preferences.special_folders`.
+1. The user's explicit mapping in the stored `user_preferences` object's `special_folders` property.
 2. The administrator's explicit mapping for the mail domain in TOML.
 3. The administrator's global mapping in TOML.
 4. Automatic discovery from IMAP `SPECIAL-USE`.
@@ -345,7 +345,7 @@ Notifications must reflect committed preference changes or the current server-ob
 
 #### RTGS022 — Account-wide deletion preference
 
-The backend must recognize `account_preferences.delete_to_trash` as a boolean, with the Postela default **`true`**. Its effective value must follow RTGS002: explicit account override, administrator TOML default, then Postela default.
+The backend must recognize the `user_preferences` key `delete_to_trash` as a boolean, with the Postela default **`true`**. Its effective value must follow RTGS002: explicit account override, administrator TOML default, then Postela default.
 
 - `true`: deletions from folders other than the configured `Trash` mailbox use the existing Trash destination.
 - `false`: deletions are permanent.
@@ -359,7 +359,7 @@ Validating actual IMAP message operations and their atomicity limitations belong
 
 #### RTGS023 — Account-wide conversation view preference
 
-The backend must recognize `account_preferences.thread_view` as a boolean, with the Postela default **`true`** and the effective priority defined in RTGS002.
+The backend must recognize the `user_preferences` key `thread_view` as a boolean, with the Postela default **`true`** and the effective priority defined in RTGS002.
 
 When enabled and the mail server supports **`THREAD=REFS`**, folder listings use conversation entries; when disabled, they use individual-message entries. If the required capability is unavailable, Postela must return individual messages **without changing the stored `thread_view` override** and inform the client that grouping is unavailable.
 
@@ -371,7 +371,7 @@ Conversation discovery and capability handling belong to `RTRM` and `RTCA`.
 
 #### RTGS024 — Account-wide multi-folder conversation scope preference
 
-The backend must recognize `account_preferences.thread_multifolder` as a boolean, with the Postela default **`false`** and the effective priority defined in RTGS002.
+The backend must recognize the `user_preferences` key `thread_multifolder` as a boolean, with the Postela default **`false`** and the effective priority defined in RTGS002.
 
 - `false`: grouped conversation counters and explicit thread-wide actions consider related physical messages **in the selected folder only**.
 - `true`: they consider related physical messages **across all available account folders**.
@@ -403,7 +403,7 @@ The `RTRM` document defines the IMAP construction, per-session/per-folder cache 
 
 #### RTGS026 — Administrator-configurable search sort defaults
 
-Advanced searches must have **administrator-configurable sorting defaults independent of** `account_preferences.sort`. These defaults are backend TOML configuration rather than a user-owned account preference.
+Advanced searches must have **administrator-configurable sorting defaults independent of** the account-wide `sort` preference. These defaults are backend TOML configuration rather than a user-owned account preference.
 
 The Postela defaults in `config.default.toml` must be:
 
@@ -443,7 +443,7 @@ allow_recursive_folder_deletion = false
 allow_delete_special_folders = false
 ```
 
-Their effective values must follow the layered administrator TOML configuration and be validated as booleans. They are **administrator controls, not user-editable `account_preferences` keys**. Include the three effective boolean values in the successful HTTPS login response's `server_config` under their existing names (`RTCA015`), so clients can adapt folder-management controls. These settings are read-only and do not replace per-mailbox IMAP permissions or backend validation.
+Their effective values must follow the layered administrator TOML configuration and be validated as booleans. They are **administrator controls, not user-editable `user_preferences` keys**. Include the three effective boolean values in the successful HTTPS login response's `server_config` under their existing names (`RTCA015`), so clients can adapt folder-management controls. These settings are read-only and do not replace per-mailbox IMAP permissions or backend validation.
 
 `INBOX` itself must **never** be renamed, moved, or deleted, regardless of these settings. Its subfolders remain eligible for operations where independently permitted. These controls may restrict operations further than IMAP, but must **never override the server's actual permissions**.
 
