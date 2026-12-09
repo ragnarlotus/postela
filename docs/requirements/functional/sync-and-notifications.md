@@ -102,7 +102,7 @@ If a client application's connection to the Postela backend is interrupted unexp
 
 When Postela intentionally closes a connection and communicates the reason, the client must act on that reason and must not attempt to reconnect if the session has been definitively terminated.
 
-If the connection closes without a received indication of intentional termination, the client must treat the interruption as unexpected.
+If the connection closes without a received indication of intentional termination, the client must treat the interruption as unexpected, except when the user has requested logout. If communication is interrupted before positive logout confirmation, the client ends its local session without reconnecting and without treating the remote logout as confirmed, as defined in `RTCA021`.
 
 #### RFSN017 — Backend reconnection failure
 
