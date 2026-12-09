@@ -113,7 +113,7 @@ The default page size remains `[account_preferences].page_size` under `RTGS002`.
 
 At startup, the backend must verify that **minimum ≤ default ≤ maximum**, and that the values are valid positive integers. An inconsistent configuration must fail validation under `RTCA007`.
 
-A user's `page_size` override must be validated against the effective configured interval. The backend must include these effective administrator-controlled bounds as `client_config.page_size_min` and `client_config.page_size_max` in the successful HTTPS login response (`RTCA015`), so clients can constrain their page-size controls. The bounds are **not user-editable preferences**; the selected `page_size` remains an account-wide user preference, and the backend remains authoritative for validation. A folder-list page contains **conversations** when grouping is active, and **individual messages** otherwise. **Advanced-search pages always contain individual matching messages** and reuse the same effective `page_size` and administrator-configured bounds, without a distinct search page-size configuration.
+A user's `page_size` override must be validated against the effective configured interval. The backend must include these effective administrator-controlled bounds as `server_config.page_size_min` and `server_config.page_size_max` in the successful HTTPS login response (`RTCA015`), so clients can constrain their page-size controls. The bounds are **not user-editable preferences**; the selected `page_size` remains an account-wide user preference, and the backend remains authoritative for validation. A folder-list page contains **conversations** when grouping is active, and **individual messages** otherwise. **Advanced-search pages always contain individual matching messages** and reuse the same effective `page_size` and administrator-configured bounds, without a distinct search page-size configuration.
 
 **Related requirements:** RFGS002; RTCA004–RTCA008.
 
@@ -416,7 +416,7 @@ max_results = 500
 
 `sort_by` must be validated against `date`, `folder`, `sender_name`, `sender_email`, and `subject`; `sort_direction` must accept `asc` or `desc`. Administrator overrides use the layered configuration rules of RTCA004–RTCA008.
 
-The backend must include the effective administrator search-sort defaults in the successful HTTPS login response as read-only `client_config.search_sort_by` and `client_config.search_sort_direction` (`RTCA015`). A client may choose a different field and direction for an individual search request without writing an account preference or changing the administrator's defaults. The backend must announce effective available options and apply the agreed fallbacks when requested message metadata is unavailable. Global search-result sorting is performed by Postela using message metadata, without depending on server-side IMAP `SORT` support.
+The backend must include the effective administrator search-sort defaults in the successful HTTPS login response as read-only `server_config.search_sort_by` and `server_config.search_sort_direction` (`RTCA015`). A client may choose a different field and direction for an individual search request without writing an account preference or changing the administrator's defaults. The backend must announce effective available options and apply the agreed fallbacks when requested message metadata is unavailable. Global search-result sorting is performed by Postela using message metadata, without depending on server-side IMAP `SORT` support.
 
 The metadata-based global ordering, multi-folder merge, and pagination algorithms belong to `RTRM`.
 
@@ -443,7 +443,7 @@ allow_recursive_folder_deletion = false
 allow_delete_special_folders = false
 ```
 
-Their effective values must follow the layered administrator TOML configuration and be validated as booleans. They are **administrator controls, not user-editable `account_preferences` keys**. Include the three effective boolean values in the successful HTTPS login response's `client_config` under their existing names (`RTCA015`), so clients can adapt folder-management controls. These settings are read-only and do not replace per-mailbox IMAP permissions or backend validation.
+Their effective values must follow the layered administrator TOML configuration and be validated as booleans. They are **administrator controls, not user-editable `account_preferences` keys**. Include the three effective boolean values in the successful HTTPS login response's `server_config` under their existing names (`RTCA015`), so clients can adapt folder-management controls. These settings are read-only and do not replace per-mailbox IMAP permissions or backend validation.
 
 `INBOX` itself must **never** be renamed, moved, or deleted, regardless of these settings. Its subfolders remain eligible for operations where independently permitted. These controls may restrict operations further than IMAP, but must **never override the server's actual permissions**.
 
@@ -455,7 +455,7 @@ Folder deletion sequence, partial results, special-folder invalidation, and erro
 
 #### RTGS028 — Single administrator-configurable search limit
 
-Provide exactly **one** administrator-only TOML setting, `[search].max_results`, initially **500** in `config.default.toml`. Require a positive integer, validate it with the layered configuration rules of `RTCA004–RTCA008`, and do not expose it as an account or client preference or allow a per-request override. Include its effective value as the read-only `client_config.search_max_results` field in the successful HTTPS login response (`RTCA015`) so clients can inform users of the current search limit. The backend remains authoritative for enforcement.
+Provide exactly **one** administrator-only TOML setting, `[search].max_results`, initially **500** in `config.default.toml`. Require a positive integer, validate it with the layered configuration rules of `RTCA004–RTCA008`, and do not expose it as an account or client preference or allow a per-request override. Include its effective value as the read-only `server_config.search_max_results` field in the successful HTTPS login response (`RTCA015`) so clients can inform users of the current search limit. The backend remains authoritative for enforcement.
 
 This **single configuration value** applies to both (a) the total number of messages matching an advanced search and (b) the number of candidate messages that must be inspected with `UID FETCH BODYSTRUCTURE` to evaluate attachment-presence conditions. No second limit for MIME inspection is defined.
 
