@@ -219,6 +219,21 @@ Bearer-mode response structure:
 
 **Failed HTTPS login response:** Return the applicable HTTP error status and a JSON object containing the shared `error` object defined in `RTCA029`, with required `code` and optional structured `details`. Do not include `type`, `operation`, or `message`. Preserve the existing HTTP status codes and error semantics, including `RTCA028`.
 
+If the login request violates its input contract, return HTTP `400 Bad Request` with error code `invalid-login-request`. The optional `details.fields` array identifies invalid fields or missing required fields, for example:
+
+```json
+{
+  "error": {
+    "code": "invalid-login-request",
+    "details": {
+      "fields": ["client_id"]
+    }
+  }
+}
+```
+
+Preserve the specific `protocol_version` error codes defined in `RTCA028` and the independent client-preference validation rules in `RTDS037`.
+
 If establishing the required IMAP connection during login fails due to DNS resolution, TCP connection, TLS negotiation, or timeout, return HTTP `503 Service Unavailable` with error code `imap-connection-failed`. Keep technical diagnostic details in backend logs. Do not create a session or increment the failed-authentication-attempt counter under `RTCA017`.
 
 If IMAP authentication succeeds but the required monitoring prerequisites in `RTSN003` cannot be satisfied, reject the login with HTTP `503 Service Unavailable` using the following error codes:
