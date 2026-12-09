@@ -366,6 +366,15 @@ An account-specific `max_sessions` overrides only `sessions.max_sessions_per_acc
 
 Valid but temporarily disconnected sessions must count toward these limits until they reconnect or expire. Requests to create sessions beyond a limit must be rejected with a specific error without terminating existing sessions.
 
+Use the HTTPS login error envelope in `RTCA015` for these rejections:
+
+| Limit reached | HTTP status | Error code |
+| --- | --- | --- |
+| Global session limit | `503 Service Unavailable` | `global-session-limit-reached` |
+| Per-account session limit (including any account-specific override) | `409 Conflict` | `account-session-limit-reached` |
+
+Only disclose a per-account session-limit rejection after successful IMAP credential validation under `RTCA011`, so that unauthenticated clients cannot obtain information about an account's active sessions. Neither rejection terminates existing sessions or increments the failed-authentication-attempt counter under `RTCA017`.
+
 These session limits replace the previously considered independent global WebSocket-connection limit; reconnection of an existing session must not consume an additional session slot.
 
 ### Shared mail monitoring
