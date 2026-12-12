@@ -707,6 +707,34 @@ When the effective account preference is `thread_view = true`, Postela must use 
 5. Fetch only the listing metadata needed for the representative messages of the requested conversation page, without fetching full bodies or attachments. Preserve the computed conversation order in the response.
 6. **Do not use `CONTEXT=SORT` `PARTIAL` directly to page conversations:** its range refers to message positions, which do not correspond to conversation positions. Even when partial results are supported, the grouping and deduplication of representative UIDs must precede pagination.
 
+**Grouped-conversation entry structure:** Reuse the complete individual-message entry structure defined in RTRM006 for each conversation's representative, adding only the `thread` object containing `count`, `unread`, and `flagged`. All other metadata and `flags` describe the representative message only, whereas `thread` contains aggregate conversation counters according to the effective `thread_multifolder` preference. Do not introduce an additional conversation identifier or a nested duplicate of the representative message. The representative's identity is established by its `uid` and the listing-level `path` and `uidvalidity`.
+
+```json
+{
+  "uid": 12583,
+  "subject": "Reunión de proyecto",
+  "from": {
+    "name": "Pedro García",
+    "email": "pedro@example.com"
+  },
+  "date_sent": "2026-12-12T10:30:00+01:00",
+  "date_received": "2026-12-12T10:30:05+01:00",
+  "size": 24580,
+  "flags": {
+    "read": true,
+    "answered": false,
+    "flagged": true,
+    "draft": false
+  },
+  "has_attachments": true,
+  "thread": {
+    "count": 8,
+    "unread": 3,
+    "flagged": 2
+  }
+}
+```
+
 **Folder-local conversation counters (`thread_multifolder = false`):**
 
 1. Use the complete conversation membership returned by `UID THREAD REFS` for the selected mailbox (or the valid cached structure) to determine the physical UID members of each conversation.
