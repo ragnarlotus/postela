@@ -309,11 +309,21 @@ Concurrent updates must not lose unrelated properties merely because both sessio
 
 #### RTGS019 — Reset individual special-folder assignments
 
-Resetting one role must remove **only that property** from the user's `special_folders` JSON object. Other user mappings must remain intact.
+Use the independent authenticated WebSocket operation `reset_special_folders` with a `params.roles` array containing the special-folder roles to reset. Multiple roles may be requested in one operation. Resetting a role must remove **only that property** from the user's `special_folders` JSON object. Other user mappings must remain intact.
+
+```json
+{
+  "type": "request",
+  "operation": "reset_special_folders",
+  "params": {
+    "roles": ["sent", "trash"]
+  }
+}
+```
 
 The reset role must again follow the domain-specific administrator mapping when present, then the global administrator mapping, or IMAP `SPECIAL-USE` otherwise, according to `RTGS014`.
 
-When the object has no remaining user-defined mappings, the backend must remove the entire `special_folders` preference row, rather than storing an unnecessary empty override.
+When the object has no remaining user-defined mappings, the backend must remove the `special_folders` property from the stored `user_preferences.preferences` object, rather than storing an unnecessary empty override.
 
 The update or reset must be committed before notifying other sessions.
 
