@@ -455,7 +455,9 @@ Account data modifications, including both kinds of preference, must follow the 
 
 The backend must not introduce edit locks, conflict-version checks, or conflict-resolution dialogs for this data.
 
-After a successful transaction commits, the backend must notify authorized sessions through the existing WebSocket mechanism. **Account-wide changes** must reach the account's other active sessions; **client-specific preference changes** must reach only the same account-and-client-application sessions, as specified in RTDS039.
+After a successful transaction commits, the backend must notify authorized sessions through the existing WebSocket mechanism for data subject to synchronization. **Account-wide changes**, except contact changes, must reach the account's other active sessions; **client-specific preference changes** must reach only the same account-and-client-application sessions, as specified in RTDS039.
+
+Under RFDS023, contact creation, modification, deletion, and import must not generate cross-session synchronization events. Clients retrieve contacts on demand using `get_contacts`, which returns current stored data. The last-write-wins policy remains applicable to contact modifications.
 
 Notifications must not be emitted as successful updates before the underlying transaction has committed.
 
