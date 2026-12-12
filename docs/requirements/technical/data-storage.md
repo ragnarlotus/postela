@@ -482,6 +482,18 @@ For `invalid-contact`, include the rejected fields and their individual reasons 
 }
 ```
 
+**Contact export response:** Return the Base64-encoded contents of the generated vCard file in `result.content`. The frontend decodes the content, assigns the `.vcf` filename, and manages the file download.
+
+```json
+{
+  "type": "response",
+  "operation": "export_contacts",
+  "result": {
+    "content": "QkVHSU46VkNBUkQ..."
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
