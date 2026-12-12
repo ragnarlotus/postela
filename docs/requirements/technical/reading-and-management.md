@@ -522,6 +522,24 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 }
 ```
 
+**Optional pagination and sorting parameters:** `params.page_size` and `params.sort` are independent optional temporary overrides. `page_size` uses the existing integer page-size bounds under RTGS004; `sort` uses the existing object structure with `by` and `direction` under RTGS006. If omitted, use the corresponding effective user preference. If supplied, validate and apply the value to the requested listing without modifying stored preferences. Automatic refreshes retain these values while that listing remains active.
+
+```json
+{
+  "type": "request",
+  "operation": "get_folder_messages",
+  "params": {
+    "path": "INBOX",
+    "page": 1,
+    "page_size": 50,
+    "sort": {
+      "by": "date",
+      "direction": "desc"
+    }
+  }
+}
+```
+
 **Folder selection and effective options:**
 
 1. Select or examine the requested selectable mailbox using a non-persistent, on-demand IMAP connection. Obtain its current `UIDVALIDITY` and validate it against any cached UID results for that folder.
