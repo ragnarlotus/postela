@@ -100,7 +100,7 @@ Autocomplete must not depend on a separate automatically collected recipient his
 
 Users must be able to import contacts from a vCard (`.vcf`) file into their account's address book.
 
-Import must avoid creating duplicate contacts when an imported email address already matches one saved in the account.
+During import, identify matching contacts within the authenticated account by exact full-name comparison, without distinguishing letter case. Merge matching contacts according to RTDS014; create a new contact when the name does not match. The same email address may belong to different contacts. Users may organize and clean up their address book after import.
 
 #### RFDS014 — vCard contact export
 
