@@ -473,6 +473,15 @@ For `invalid-contact`, include the rejected fields and their individual reasons 
 }
 ```
 
+**Contact export request:** `export_contacts` requires no parameters. Export the complete address book of the authenticated account in vCard format, including all stored contact information.
+
+```json
+{
+  "type": "request",
+  "operation": "export_contacts"
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
