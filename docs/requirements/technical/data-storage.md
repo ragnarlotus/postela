@@ -252,6 +252,8 @@ For `invalid-sender-identity`, include the rejected fields and their individual 
 
 The `contacts` table must contain the contact's internal `id`, owning `account_id`, name, and optional organization and notes.
 
+Enforce uniqueness of contact names per account in SQLite using a constraint consistent with the case-insensitive full-name comparison used for contact import. Reject explicit creation or update if the requested name belongs to another contact of the same account. Updating a contact without changing its name or changing only its letter case must not conflict with itself.
+
 A contact belongs to one account only. Contact management must not create a global address book or an independent recipient-history store.
 
 **Related functional requirements:** RFDS009–RFDS011.
@@ -411,6 +413,7 @@ After successful contact deletion, return the explicit confirmation `result.dele
 | --- | --- |
 | `contact-not-found` | The contact does not exist or does not belong to the authenticated account. |
 | `invalid-contact` | Invalid creation or update parameters. |
+| `contact-name-already-exists` | Creation or update would assign a name already belonging to another contact in the same account, using case-insensitive comparison. |
 
 For `invalid-contact`, include the rejected fields and their individual reasons in `error.details`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible contact belongs to another account. Import and export errors are defined with their respective contracts.
 
