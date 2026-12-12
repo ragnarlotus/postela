@@ -540,6 +540,18 @@ Do not introduce a separate update operation, since the email address is the onl
 }
 ```
 
+**Trusted-sender addition request:** `add_trusted_sender` requires only `params.email`. Validate that it is a valid individual email address, rejecting domain-only values and wildcard authorizations under RFDS017 and RTDS015.
+
+```json
+{
+  "type": "request",
+  "operation": "add_trusted_sender",
+  "params": {
+    "email": "info@example.com"
+  }
+}
+```
+
 **Related functional requirements:** RFDS015–RFDS018.
 
 #### RTDS016 — Account-wide user preferences table
