@@ -290,6 +290,8 @@ When an imported contact matches an existing contact by name, merge the imported
 
 Fields absent from the imported contact must not remove existing information. Deduplicate email addresses and telephone numbers within the individual merged contact only, not across different contacts.
 
+Skip an individual imported contact if it has no name or no valid email address. Continue processing the remaining contacts; an invalid contact must not prevent importing valid contacts.
+
 **Related functional requirements:** RFDS013, RFDS014.
 
 **Contact-management WebSocket operations:** Expose the following authenticated, account-scoped operations using RTCA027:
