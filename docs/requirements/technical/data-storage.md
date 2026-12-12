@@ -552,6 +552,19 @@ Do not introduce a separate update operation, since the email address is the onl
 }
 ```
 
+**Trusted-sender addition response:** After successful addition, return the explicit confirmation `result.added: true` and the generated trusted-sender identifier in `result.id`.
+
+```json
+{
+  "type": "response",
+  "operation": "add_trusted_sender",
+  "result": {
+    "added": true,
+    "id": 2
+  }
+}
+```
+
 **Related functional requirements:** RFDS015–RFDS018.
 
 #### RTDS016 — Account-wide user preferences table
