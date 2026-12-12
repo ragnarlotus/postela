@@ -323,6 +323,8 @@ Use the independent authenticated WebSocket operation `reset_special_folders` wi
 
 The reset role must again follow the domain-specific administrator mapping when present, then the global administrator mapping, or IMAP `SPECIAL-USE` otherwise, according to `RTGS014`.
 
+Before removing a role's override, the backend must determine whether the role can resolve to a valid, available default mailbox without that override, following RTGS014–RTGS017. If no valid default assignment can be resolved, do not reset that role and preserve its existing override. Validate before committing any removal; an unresolved or ambiguous default must not cause the existing override to be deleted.
+
 When the object has no remaining user-defined mappings, the backend must remove the `special_folders` property from the stored `user_preferences.preferences` object, rather than storing an unnecessary empty override.
 
 The update or reset must be committed before notifying other sessions.
