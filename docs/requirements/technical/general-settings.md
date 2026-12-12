@@ -313,6 +313,21 @@ Duplicate explicit administrator mappings are invalid configuration and must be 
 
 A user must be able to update a single property or a subset of properties within `special_folders` **without replacing unrelated user mappings**.
 
+Use the existing `set_user_preferences` operation (RTDS038), with `special_folders` in `params` containing the role-to-mailbox assignments to update. Do not define a separate operation for setting these assignments.
+
+```json
+{
+  "type": "request",
+  "operation": "set_user_preferences",
+  "params": {
+    "special_folders": {
+      "sent": "INBOX.Sent",
+      "trash": "INBOX.Trash"
+    }
+  }
+}
+```
+
 The backend must apply the change atomically in SQLite, preserving properties not mentioned in the update and validating the resulting effective mappings before committing.
 
 Concurrent updates must not lose unrelated properties merely because both sessions read the same prior JSON object. The transaction must preserve the previously agreed **last committed write wins** behavior for conflicting changes.
