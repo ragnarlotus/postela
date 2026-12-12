@@ -282,6 +282,17 @@ An imported address already associated with a saved contact must not result in a
 
 **Related functional requirements:** RFDS013, RFDS014.
 
+**Contact-management WebSocket operations:** Expose the following authenticated, account-scoped operations using RTCA027:
+
+| Operation | Responsibility |
+| --- | --- |
+| `get_contacts` | Retrieve contacts belonging to the authenticated account. |
+| `create_contact` | Create a contact. |
+| `update_contact` | Modify an existing contact. |
+| `delete_contact` | Delete a contact. |
+| `import_contacts` | Import contacts from a vCard file under RFDS013 and RTDS014. |
+| `export_contacts` | Export contacts to a vCard file under RFDS014. |
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
