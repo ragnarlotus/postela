@@ -576,6 +576,18 @@ Do not introduce a separate update operation, since the email address is the onl
 }
 ```
 
+**Trusted-sender deletion request:** `delete_trusted_sender` requires only `params.id`, identifying an existing trusted-sender record. Before deleting it, the backend must verify that the record belongs to the authenticated account.
+
+```json
+{
+  "type": "request",
+  "operation": "delete_trusted_sender",
+  "params": {
+    "id": 2
+  }
+}
+```
+
 **Related functional requirements:** RFDS015–RFDS018.
 
 #### RTDS016 — Account-wide user preferences table
