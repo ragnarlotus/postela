@@ -293,6 +293,25 @@ An imported address already associated with a saved contact must not result in a
 | `import_contacts` | Import contacts from a vCard file under RFDS013 and RTDS014. |
 | `export_contacts` | Export contacts to a vCard file under RFDS014. |
 
+**Contact retrieval:** `get_contacts` does not require parameters. When no search parameter is supplied, return all contacts belonging to the authenticated account directly as an array in `result`. The operation also supports an optional contact-search parameter; its name and matching semantics remain to be defined. Use the same result structure for complete and filtered retrievals. Each contact contains `id`, `name`, `emails`, `phones`, `organization`, and `notes`. The `emails` and `phones` fields are arrays of strings. Return `phones: []` when no telephone numbers are defined, and `null` for absent `organization` and `notes`. Preserve the requirement of at least one email address per contact (RTDS012).
+
+```json
+{
+  "type": "response",
+  "operation": "get_contacts",
+  "result": [
+    {
+      "id": 1,
+      "name": "Juan García",
+      "emails": ["juan@example.com", "juan@empresa.com"],
+      "phones": ["+34600123456"],
+      "organization": "Empresa",
+      "notes": null
+    }
+  ]
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
