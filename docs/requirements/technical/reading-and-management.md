@@ -130,6 +130,15 @@ Folder inventory changes and refreshes must follow the existing account-wide mon
 
 Postela must expose only two storage-quota values to clients: **used space** (`used`) and **storage limit** (`limit`). Each value must be expressed in **bytes**, or be `null` if it cannot be established. Other IMAP quota resources, including `MESSAGE`, are outside the initial implementation scope.
 
+**Quota request contract:** `get_quota` requires no parameters and retrieves storage quota information for the authenticated account under the retrieval and scope rules below.
+
+```json
+{
+  "type": "request",
+  "operation": "get_quota"
+}
+```
+
 **Quota delivery contract:** Successful explicit quota retrieval and automatic quota refresh use the same WebSocket message, with `type: "quota"` and `data` containing the two required values `used` and `limit` in bytes (or `null` when unavailable). Automatic delivery is scoped to the enabled `quota` context under `RTSN008` and `RTSN017`; explicit retrieval remains independent of that flag.
 
 ```json
