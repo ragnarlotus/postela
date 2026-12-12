@@ -1124,6 +1124,8 @@ Account deletion, LRU replacement, quota enforcement, batch updates, and inactiv
 
 While `delete_account` is executing, prevent new operations from starting and new logins from completing for the affected account. If deletion succeeds, discard pending operations belonging to the invalidated sessions. If deletion fails, allow the account to continue operating. Concurrent work must not recreate persistent data belonging to the deleted account.
 
+Before starting the deletion transaction, wait for the account's already executing operations (other than the deletion operation itself) to finish within their respective execution timeouts. Do not interrupt ongoing operations merely to delete the account. This must prevent concurrent operations from recreating persistent data after deletion.
+
 Insertion and quota checks must not allow more registered applications or preference keys than the configured maximum. Before rotating or cleaning a registration, the backend must account for valid sessions, not merely whether a WebSocket is currently connected.
 
 Partial errors in a batch must not corrupt previously stored preferences. Notifications must describe only committed changes and must not be emitted before their database transactions complete.
