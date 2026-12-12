@@ -593,6 +593,19 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 
 **Individual-message list delivery:** The common `get_folder_messages` operation requests a paginated folder listing; the backend selects individual-message or grouped-conversation delivery according to the effective `thread_view` preference and server capabilities. Successful explicit retrieval and automatic refresh of an individual-message folder page both deliver `type: "message_list"` with the same `data` schema under `RTSN009` and `RTCA027`. The payload includes the established listing metadata, pagination and effective view context. Failed explicit retrievals use the standard request-bound `type: "response"` with `error` and the corresponding operation name. This contract does not change grouped-conversation listings or advanced-search delivery.
 
+**Common folder-list pagination response:** Both `message_list` and `thread_list` include `data.pagination` with `page` (effective returned page), `page_size` (effective page size), `total_items` (actual total matching messages or conversations, according to listing mode), and `total_pages` (number of accessible pages subject to the administrator's page-count limit under RTGS004). Use this same structure for explicit retrieval and automatic refresh under RTSN009.
+
+```json
+{
+  "pagination": {
+    "page": 2,
+    "page_size": 50,
+    "total_items": 7450,
+    "total_pages": 100
+  }
+}
+```
+
 **Metadata retrieval and response identity:**
 
 1. Once the page's UIDs are known, retrieve their listing metadata using **one `UID FETCH` for that page**, requesting `UID`, `FLAGS`, `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`, as applicable.
