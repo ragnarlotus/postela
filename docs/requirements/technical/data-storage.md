@@ -397,6 +397,15 @@ After successful contact deletion, return the explicit confirmation `result.dele
 }
 ```
 
+**Contact error codes:** Use the standard operation-error envelope in RTCA027–RTCA029 with these codes:
+
+| Code | Meaning |
+| --- | --- |
+| `contact-not-found` | The contact does not exist or does not belong to the authenticated account. |
+| `invalid-contact` | Invalid creation or update parameters. |
+
+For `invalid-contact`, include the rejected fields and their individual reasons in `error.details`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible contact belongs to another account. Import and export errors are defined with their respective contracts.
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
