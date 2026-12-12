@@ -218,7 +218,7 @@ The client must also be able to request its complete set of stored preferences t
 
 An identified client must be able to **create or update multiple preferences in one operation**. The backend must validate each entry independently, persist valid entries, and report rejected entries with the reason for each error.
 
-A request exceeding the configured per-operation entry limit must be rejected in full, without applying any changes.
+A request exceeding the configured maximum number of preferences per client application (RFDS031) must be rejected in full, without applying any changes. The same limit applies to stored preferences and submitted preference entries.
 
 The initial public client-preference API must **not provide an operation to delete individual preference keys**. Internal deletion during account removal, maintenance, or application rotation remains permitted.
 
@@ -232,9 +232,8 @@ A batch of changes must produce a **single notification event** for that operati
 
 The backend must enforce these initial limits, with values configurable through layered TOML settings:
 
-- **200** stored preferences per account and client application.
+- **200** preferences per account and client application, using the same configurable limit for stored preferences and entries submitted in a single save operation.
 - **20** registered client applications per account.
-- **200** preference entries in one operation.
 - **128** Unicode characters per preference key, with keys required to be nonempty and to contain no control characters.
 - **64 KiB (65,536 bytes)** of serialized JSON per preference value.
 
