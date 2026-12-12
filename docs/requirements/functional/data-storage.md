@@ -88,6 +88,8 @@ A contact may also include telephone numbers, an organization, and notes.
 
 Users must be able to create, edit, and delete contacts within their own account.
 
+Contact names must be unique within each account, using case-insensitive full-name comparison. Reject explicit creation or modification when the requested name already belongs to another contact. Import uses the name-based merge behavior in RFDS013.
+
 Contacts must only be added through an explicit user action. Postela must **not automatically create contacts from recipients of sent messages**.
 
 #### RFDS012 — Contact-based address autocomplete
