@@ -509,6 +509,19 @@ Failures and incomplete results must be logged in accordance with RTCA036–RTCA
 
 When the effective `thread_view` preference is `false`, or conversation grouping is unavailable, Postela must retrieve **individual-message** folder listings using the server's IMAP search and sorting facilities wherever supported. **Filtering precedes sorting, and sorting precedes pagination.** Apply `[pagination].max_number_pages` under `RTGS004` to the accessible page range for both explicit page retrieval and automatic refresh. Preserve actual result counts; report the accessible page count, and clamp requests exceeding that count to the last accessible page. The backend must not download all messages or all their metadata merely to construct a page.
 
+**Folder listing request (required parameters):** The common `get_folder_messages` operation requires `params.path` (the full IMAP folder path, string) and `params.page` (the requested page, integer, using one-based page numbering). Other listing parameters are optional; when omitted, use the effective user preferences and apply no quick filters.
+
+```json
+{
+  "type": "request",
+  "operation": "get_folder_messages",
+  "params": {
+    "path": "INBOX",
+    "page": 1
+  }
+}
+```
+
 **Folder selection and effective options:**
 
 1. Select or examine the requested selectable mailbox using a non-persistent, on-demand IMAP connection. Obtain its current `UIDVALIDITY` and validate it against any cached UID results for that folder.
