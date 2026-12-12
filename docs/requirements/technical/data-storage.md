@@ -428,6 +428,32 @@ The successful HTTPS login response must provide the existing preferences of the
 
 The user-preference operations are scoped to the authenticated account and do not require `client_id`. The client-preference operations use the identifier bound to the session under RTCA015.
 
+**Successful preference reads:** `get_user_preferences` and `get_client_preferences` require no request parameters and may omit `params` under RTCA027. Return the corresponding preference object directly in `result` of the standard response envelope, without a redundant enclosing preference-group field. For user preferences, return effective values; for client preferences, return stored values only, including an empty object when an identified application has no stored preferences.
+
+```json
+{
+  "type": "response",
+  "operation": "get_user_preferences",
+  "result": {
+    "page_size": 50,
+    "thread_view": true
+  }
+}
+```
+
+```json
+{
+  "type": "response",
+  "operation": "get_client_preferences",
+  "result": {
+    "theme": "dark",
+    "language": "es"
+  }
+}
+```
+
+The examples abbreviate the preference objects.
+
 One write operation must support creating or updating multiple keys within the stored JSON object, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete. Apply valid changes without replacing unrelated keys; preserve previously stored values for rejected entries, and synchronize read-modify-write transactions to prevent lost updates to unrelated keys.
 
 A write request exceeding the configured entry-count limit must be rejected in full. When a registered application has reached its stored-key quota, writes to existing keys may continue, while new keys must be rejected.
