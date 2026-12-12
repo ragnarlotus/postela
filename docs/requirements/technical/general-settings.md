@@ -344,7 +344,31 @@ The update or reset must be committed before notifying other sessions.
 }
 ```
 
-Use `special-folders-partially-reset` as the warning code when only some requested roles are successfully reset, and `special-folders-not-reset` as the operation error code when none can be reset. Use `special-folder-default-unavailable` as the individual role error code when a valid default assignment cannot be resolved. The exact contextual field structure remains to be defined.
+Use `special-folders-partially-reset` as the warning code when only some requested roles are successfully reset, and `special-folders-not-reset` as the operation error code when none can be reset. Use `special-folder-default-unavailable` as the individual role error code when a valid default assignment cannot be resolved. For partial success, the warning must contain `data.failed`, an object keyed by rejected role identifiers, with an individual error object for each role. For complete failure, return only the general `error.code: "special-folders-not-reset"`, without `details` or a list of failed roles.
+
+```json
+{
+  "type": "warning",
+  "code": "special-folders-partially-reset",
+  "data": {
+    "failed": {
+      "trash": {
+        "code": "special-folder-default-unavailable"
+      }
+    }
+  }
+}
+```
+
+```json
+{
+  "type": "response",
+  "operation": "reset_special_folders",
+  "error": {
+    "code": "special-folders-not-reset"
+  }
+}
+```
 
 **Related requirements:** RFGS001, RFGS009; RFDS021.
 
