@@ -329,6 +329,23 @@ When the object has no remaining user-defined mappings, the backend must remove 
 
 The update or reset must be committed before notifying other sessions.
 
+**Reset response:** Use the standard response envelope under RTCA027. Return the successfully reset roles and their resolved default mailbox names in `result.reset`. If only some requested roles can be reset, return the successful assignments and immediately send a separate warning identifying the rejected roles, following RTCA029. If no requested role can be reset because no valid default assignment is available or the reset fails, return the standard operation-error response. Do not report an unresolved role as successfully reset or remove its existing override.
+
+```json
+{
+  "type": "response",
+  "operation": "reset_special_folders",
+  "result": {
+    "reset": {
+      "sent": "Sent",
+      "trash": "Trash"
+    }
+  }
+}
+```
+
+The specific warning and error codes and their contextual fields remain to be defined.
+
 **Related requirements:** RFGS001, RFGS009; RFDS021.
 
 #### RTGS020 — Refresh special-folder state from IMAP
