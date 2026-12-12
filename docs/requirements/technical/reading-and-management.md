@@ -610,6 +610,21 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 
 **Common folder identity in listing responses:** Both `message_list` and `thread_list` include `data.path` (the full IMAP folder path) and `data.uidvalidity` (the current UIDVALIDITY of that folder). Each individual message or conversation representative is identified by its own `uid`, without repeating the shared folder path or UIDVALIDITY in every entry.
 
+**Common effective sorting and quick filters in listing responses:** Both `message_list` and `thread_list` always include `data.sort` and `data.filters`. The `sort` object uses `by` and `direction`, reflecting the ordering actually applied, or is `null` when no configurable sorting criterion is available. The `filters` object always includes both boolean properties `unread` and `flagged`, reflecting the active quick filters, including when both are false. This identifies the effective listing context for explicit retrieval and automatic refresh under RTSN009 without modifying stored preferences.
+
+```json
+{
+  "sort": {
+    "by": "date",
+    "direction": "desc"
+  },
+  "filters": {
+    "unread": false,
+    "flagged": true
+  }
+}
+```
+
 **Metadata retrieval and response identity:**
 
 1. Once the page's UIDs are known, retrieve their listing metadata using **one `UID FETCH` for that page**, requesting `UID`, `FLAGS`, `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`, as applicable.
