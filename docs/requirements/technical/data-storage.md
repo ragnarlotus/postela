@@ -122,6 +122,24 @@ Changing the default must atomically clear the previous default and set the new 
 
 Use `update_sender_identity` to select the default identity; do not introduce a separate operation for that purpose. Preserve the exactly-one-default invariant and the fixed authenticated `From` address defined in RTDS009–RTDS010.
 
+**Sender-identity retrieval:** `get_sender_identities` requires no parameters and returns the array of all identities belonging to the authenticated account directly in `result`. Each identity contains `id`, `display_name`, `reply_to`, `signature`, and `is_default`. Use `null` for absent optional `reply_to` and `signature` values. Do not include `account_id` or `email` in the identity objects, because the authenticated account is already known by the client.
+
+```json
+{
+  "type": "response",
+  "operation": "get_sender_identities",
+  "result": [
+    {
+      "id": 1,
+      "display_name": "Oscar",
+      "reply_to": null,
+      "signature": null,
+      "is_default": true
+    }
+  ]
+}
+```
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
