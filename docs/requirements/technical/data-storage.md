@@ -193,6 +193,18 @@ After a successful `update_sender_identity` operation, return the explicit confi
 }
 ```
 
+**Sender-identity deletion:** `delete_sender_identity` requires `params.id`, identifying an existing identity belonging to the authenticated account. Reject deletion of the current default identity. To delete it, the user must first select another identity as the default using `update_sender_identity`. The backend must not automatically choose a replacement default.
+
+```json
+{
+  "type": "request",
+  "operation": "delete_sender_identity",
+  "params": {
+    "id": 2
+  }
+}
+```
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
