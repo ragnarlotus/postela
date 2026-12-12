@@ -227,6 +227,18 @@ The backend must validate that a specified parent exists in the current IMAP fol
 - If the outcome cannot be verified, return an identifiable **uncertain-result error**, not an invented success or a definitive creation failure.
 - Report definitive IMAP `NO` or `BAD` responses as failures rather than retrying them as connection errors.
 
+**Folder creation response:** When creation is confirmed, return `result.created: true`. Do not include the folder path in the response. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after successful creation.
+
+```json
+{
+  "type": "response",
+  "operation": "create_folder",
+  "result": {
+    "created": true
+  }
+}
+```
+
 Following a confirmed creation, refresh or propagate the affected folder inventory, counters, and relevant special-folder state to active sessions of that account using the existing shared synchronization architecture. Do not establish an additional persistent IMAP monitoring connection for this operation.
 
 **Related requirements:** RFRM001–RFRM002, RFRM006, RFRM011; RTGS011–RTGS021; RTSN003–RTSN006.
