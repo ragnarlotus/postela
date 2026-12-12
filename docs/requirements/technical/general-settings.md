@@ -344,7 +344,7 @@ The update or reset must be committed before notifying other sessions.
 }
 ```
 
-The specific warning and error codes and their contextual fields remain to be defined.
+Use `special-folders-partially-reset` as the warning code when only some requested roles are successfully reset, and `special-folders-not-reset` as the operation error code when none can be reset. Use `special-folder-default-unavailable` as the individual role error code when a valid default assignment cannot be resolved. The exact contextual field structure remains to be defined.
 
 **Related requirements:** RFGS001, RFGS009; RFDS021.
 
