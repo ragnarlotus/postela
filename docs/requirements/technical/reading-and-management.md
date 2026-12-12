@@ -290,6 +290,19 @@ The backend must use the full IMAP folder names and hierarchy separators obtaine
 }
 ```
 
+**Folder movement request:** `move_folder` requires `params.path`, the full IMAP path of the existing folder. The optional `params.parent` identifies the destination parent by its full IMAP path. If omitted, move the folder to the applicable mailbox root. The backend retains the folder's existing final name component.
+
+```json
+{
+  "type": "request",
+  "operation": "move_folder",
+  "params": {
+    "path": "INBOX/Proyectos",
+    "parent": "INBOX/Trabajo"
+  }
+}
+```
+
 **Validation before `RENAME`:**
 
 1. The source must be an existing folder. **`INBOX` itself must never be renamed or moved**, even if the server permits it; its subfolders may be renamed or moved where eligible.
