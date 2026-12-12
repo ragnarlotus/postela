@@ -265,6 +265,19 @@ Postela must expose **two distinct operations**, `rename_folder` and `move_folde
 
 The backend must use the full IMAP folder names and hierarchy separators obtained from the server. Both operations must preserve the original mailbox's messages and descendant hierarchy as the server allows. The server's `RENAME` semantics, not a sequence of client-side folder-copy operations, are authoritative.
 
+**Folder renaming request:** `rename_folder` requires `params.path`, the full IMAP path of the existing folder, and `params.name`, its new final name component. The backend retains the existing parent and namespace.
+
+```json
+{
+  "type": "request",
+  "operation": "rename_folder",
+  "params": {
+    "path": "INBOX/Proyectos",
+    "name": "Trabajo"
+  }
+}
+```
+
 **Validation before `RENAME`:**
 
 1. The source must be an existing folder. **`INBOX` itself must never be renamed or moved**, even if the server permits it; its subfolders may be renamed or moved where eligible.
