@@ -479,6 +479,8 @@ These validations are not an isolation guarantee against concurrent changes by a
 | `folder-deletion-failed` | Confirmed failure during deletion. |
 | `folder-deletion-uncertain` | The deletion outcome cannot be verified. |
 
+**Folder deletion error details:** Include `error.details` only for `special-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the blocking special folders), `nonempty-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the nonempty folders), and `folder-status-unavailable` (`path`: full IMAP path of the folder whose contents could not be verified). All eight other folder deletion error codes above omit `details`.
+
 **Special-folder mappings after confirmed deletions:**
 
 - When Postela confirms deletion of a mailbox assigned to one or more special-folder roles, explicitly set every affected role to `null` in the account-wide `special_folders` property stored in `user_preferences`. This applies to affected descendants in recursive deletions as well.
