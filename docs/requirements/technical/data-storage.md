@@ -600,6 +600,14 @@ Do not introduce a separate update operation, since the email address is the onl
 }
 ```
 
+**Trusted-sender error codes:** Use the standard operation-error envelope in RTCA027–RTCA029 without `details`, with the following codes:
+
+| Code | Meaning |
+| --- | --- |
+| `invalid-email` | The supplied email address is invalid. |
+| `trusted-sender-already-exists` | The email address is already authorized for the authenticated account. |
+| `trusted-sender-not-found` | The record does not exist or does not belong to the authenticated account. |
+
 **Related functional requirements:** RFDS015–RFDS018.
 
 #### RTDS016 — Account-wide user preferences table
