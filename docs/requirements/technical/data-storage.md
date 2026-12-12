@@ -167,6 +167,20 @@ After successful creation, return only the generated identity identifier in `res
 }
 ```
 
+**Sender-identity update:** `update_sender_identity` requires `params.id`, identifying an existing identity belonging to the authenticated account. All other supported identity fields (`display_name`, `reply_to`, `signature`, `is_default`) are optional; modify only the supplied fields. Accept `null` for `reply_to` and `signature` to remove their values. Setting `is_default` to `true` must atomically replace the previous default. Reject an update setting `is_default` to `false` on the current default identity, preserving the exactly-one-default invariant.
+
+```json
+{
+  "type": "request",
+  "operation": "update_sender_identity",
+  "params": {
+    "id": 2,
+    "display_name": "Oscar",
+    "is_default": true
+  }
+}
+```
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
