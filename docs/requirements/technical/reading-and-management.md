@@ -380,6 +380,18 @@ Postela must support deleting a single existing IMAP folder, optionally includin
 
 **`INBOX` itself must never be deleted** regardless of these settings. Subfolders of INBOX may be deleted when independently permitted. IMAP `DELETE` does not delete descendant mailboxes; recursive deletion must process **deepest descendants first, parent last**, using separate IMAP operations.
 
+**Folder deletion request:** `delete_folder` requires only `params.path`, the full IMAP path of the existing folder to delete. No additional operation parameters are needed: the scope and permitted deletion behavior are determined by the three administrator policies above and the existing validation rules.
+
+```json
+{
+  "type": "request",
+  "operation": "delete_folder",
+  "params": {
+    "path": "INBOX/Proyectos"
+  }
+}
+```
+
 **Full preflight before any modification:**
 
 1. Obtain a sufficiently current server folder hierarchy, including descendants, and determine the scope of the requested operation. If descendants exist but `allow_recursive_folder_deletion = false`, reject the operation without deleting anything.
