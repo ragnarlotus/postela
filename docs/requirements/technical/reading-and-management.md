@@ -627,6 +627,8 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 
 **Metadata retrieval and response identity:**
 
+Use `date_sent` for the date declared in the message's `Date` header and `date_received` for the IMAP `INTERNALDATE` value in individual-message listings and grouped-conversation representative metadata. Reuse these names in advanced-search results. `date_received` describes the server's internal message date, which need not equal actual SMTP delivery time for copied or imported messages.
+
 1. Once the page's UIDs are known, retrieve their listing metadata using **one `UID FETCH` for that page**, requesting `UID`, `FLAGS`, `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`, as applicable.
 2. Use the MIME structure to identify downloadable attachments without downloading attachment contents or message bodies. This listing operation must not itself mark messages as read.
 3. Preserve the effective page order when assembling the response; do not assume that the order of individual `FETCH` responses necessarily matches the sorted UID sequence.
@@ -1127,10 +1129,10 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 
 **Received-date search criteria:**
 
-1. Date filtering uses **only `received_date`** (the IMAP message `INTERNALDATE`), with optional calendar-date **start** and **end** fields. Do not expose a `sent_date` date filter or a date-type selector.
+1. Date filtering uses **only `date_received`** (the IMAP message `INTERNALDATE`), with optional calendar-date **start** and **end** fields. Do not expose a `date_sent` date filter or a date-type selector.
 2. Translate an inclusive start date to IMAP `SINCE <date>`; translate an inclusive end date to `BEFORE <next-calendar-date>` because `BEFORE` is exclusive. Calculate the following **calendar day**, rather than adding a fixed duration in hours.
 3. When start and end are the **same calendar date**, apply both `SINCE` for that date and `BEFORE` for the following date. Do not use `ON` or introduce a separate exact-date parameter.
-4. Encode a date condition in the JSON criteria tree as `{ "field": "received_date", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD" }`, with `start` or `end` individually optional but at least one required. Validate strict calendar dates without time or timezone, and reject absent/empty bounds, invalid dates, and intervals where `start` is later than `end`. An omitted date filter contributes no date search key; an explicit date-condition object with neither bound is invalid.
+4. Encode a date condition in the JSON criteria tree as `{ "field": "date_received", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD" }`, with `start` or `end` individually optional but at least one required. Validate strict calendar dates without time or timezone, and reject absent/empty bounds, invalid dates, and intervals where `start` is later than `end`. An omitted date filter contributes no date search key; an explicit date-condition object with neither bound is invalid.
 5. Run the date criteria server-side via `UID SEARCH` for each in-scope mailbox, according to IMAP's internal-date calendar-day comparison, without downloading messages to inspect timestamps.
 
 **Nested boolean composition of search criteria:**
@@ -1269,7 +1271,7 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 
 1. Return a single result structure for one-folder and multi-folder searches: `messages` (ordered page entries), `total` (actual number of obtained matching messages), `page` (effective page), and `total_pages` (number of accessible pages at the account's effective page size, capped by `[pagination].max_number_pages` under `RTGS004`). Do not include redundant `page_size` or a `sort` object in this successful result payload. The frontend already knows the requested sorting; any fallback/capability reporting remains governed by the existing requirements and is not redesigned here.
 2. For **every** entry in `messages`, return its `folder`, `uidvalidity`, and `uid`, even when searching only one mailbox. Unlike `RTRM006` single-folder listing responses, search results do not lift the mailbox identity to the response level.
-3. Reuse `RFRM013` and the individual listing metadata retrieval of `RTRM006`: provide `subject`, sender (`from` display name and email when present), message `date`, `internal_date`, `size`, `flags`, and `has_attachments`. Request the necessary `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, `FLAGS`, and `BODYSTRUCTURE` metadata only for the resulting page, **reusing any data already retrieved for global sorting** rather than fetching it twice. Do not download bodies or attachment contents. Do not require recipients, body previews, or conversation counters.
+3. Reuse `RFRM013` and the individual listing metadata retrieval of `RTRM006`: provide `subject`, sender (`from` display name and email when present), message `date_sent` (message Date header), `date_received` (IMAP INTERNALDATE), `size`, `flags`, and `has_attachments`. Request the necessary `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, `FLAGS`, and `BODYSTRUCTURE` metadata only for the resulting page, **reusing any data already retrieved for global sorting** rather than fetching it twice. Do not download bodies or attachment contents. Do not require recipients, body previews, or conversation counters.
 4. Preserve the previously approved global result order, page clamping, and available-result `total`. With no matches, return `messages: []`, `total: 0`, and `page: 1` with an empty page count (`total_pages: 0`).
 5. Do not embed `incomplete` or `failed_folders` within the successful search-result payload. Preserve the approved backend partial-result/cache behavior and ability to report failures; the cross-cutting error notification/response mechanism is **deferred to its appropriate separate requirements section**, not defined in `RTRM014`.
 
