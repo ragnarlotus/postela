@@ -494,6 +494,18 @@ For `invalid-contact`, include the rejected fields and their individual reasons 
 }
 ```
 
+**Contact export errors:** If the backend cannot generate the vCard file, return `contacts-export-failed` in the standard operation-error envelope without `details`. Retain technical diagnostics in backend logs.
+
+```json
+{
+  "type": "response",
+  "operation": "export_contacts",
+  "error": {
+    "code": "contacts-export-failed"
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
