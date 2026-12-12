@@ -588,6 +588,18 @@ Do not introduce a separate update operation, since the email address is the onl
 }
 ```
 
+**Trusted-sender deletion response:** After successful deletion, return the explicit confirmation `result.deleted: true`.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_trusted_sender",
+  "result": {
+    "deleted": true
+  }
+}
+```
+
 **Related functional requirements:** RFDS015–RFDS018.
 
 #### RTDS016 — Account-wide user preferences table
