@@ -190,6 +190,19 @@ Postela must expose an operation that creates **exactly one folder per request**
 
 The backend must validate that a specified parent exists in the current IMAP folder inventory. It must construct the target **full IMAP mailbox name** from the server-reported hierarchy separator, namespace, and selected parent, without assuming that the separator is `/` or automatically creating additional intermediate folders.
 
+**Folder creation request:** `create_folder` requires `params.name`, the new folder's name. The optional `params.parent` identifies the existing parent by its full IMAP mailbox path. If omitted, create the folder at the applicable account mailbox root. The backend constructs the full target path using the server-provided hierarchy separator and namespace.
+
+```json
+{
+  "type": "request",
+  "operation": "create_folder",
+  "params": {
+    "name": "Proyectos",
+    "parent": "INBOX"
+  }
+}
+```
+
 **Parent eligibility:**
 
 - An existing folder with `\Noselect` may be used as a parent when the server allows children beneath it: message selectability is separate from the ability to contain subfolders.
