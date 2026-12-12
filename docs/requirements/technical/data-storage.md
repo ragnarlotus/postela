@@ -480,6 +480,75 @@ The examples abbreviate the preference objects.
 
 One write operation must support creating or updating multiple keys within the stored JSON object, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete. Apply valid changes without replacing unrelated keys; preserve previously stored values for rejected entries, and synchronize read-modify-write transactions to prevent lost updates to unrelated keys.
 
+**Preference-write responses:** Both `set_user_preferences` and `set_client_preferences` follow RTCA027 and RTCA029. When all submitted preferences are saved, return a successful response with `result.saved` containing the successfully saved key-value pairs. When only some are saved, return the same response with only the saved pairs, immediately followed by a separate `type: "warning"` notification with code `preferences-partially-saved` and `data.failed` containing the rejected keys and their individual error objects. When none can be saved due to entry validation failures, return a response with `error.code: "preferences-not-saved"` and `error.details.failed` containing the rejected keys and their individual error objects. Each per-key error has a stable `code`, such as `invalid-value` or `invalid-type`, following RTCA029. Do not include a `message` field. The warning follows its response with no interleaved outgoing messages.
+
+Complete success:
+
+```json
+{
+  "type": "response",
+  "operation": "set_user_preferences",
+  "result": {
+    "saved": {
+      "page_size": 100,
+      "thread_view": false
+    }
+  }
+}
+```
+
+Partial success (two consecutive messages):
+
+```json
+{
+  "type": "response",
+  "operation": "set_user_preferences",
+  "result": {
+    "saved": {
+      "thread_view": false
+    }
+  }
+}
+```
+
+```json
+{
+  "type": "warning",
+  "code": "preferences-partially-saved",
+  "data": {
+    "failed": {
+      "page_size": {
+        "code": "invalid-value"
+      }
+    }
+  }
+}
+```
+
+Complete entry-validation failure:
+
+```json
+{
+  "type": "response",
+  "operation": "set_user_preferences",
+  "error": {
+    "code": "preferences-not-saved",
+    "details": {
+      "failed": {
+        "page_size": {
+          "code": "invalid-value"
+        },
+        "thread_view": {
+          "code": "invalid-type"
+        }
+      }
+    }
+  }
+}
+```
+
+The same structures apply to `set_client_preferences`, with its corresponding operation name and application-specific keys. Whole-request failures retain the standard operation-error envelope; their specific codes are defined separately.
+
 A write request exceeding the configured entry-count limit must be rejected in full. When a registered application has reached its stored-key quota, writes to existing keys may continue, while new keys must be rejected.
 
 All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. With a valid session-bound `client_id`, an unregistered application has no stored preferences to read; an explicit preference save may create its registration under RTDS036. Reading and saving account-wide `user_preferences` does not require `client_id`. The public API must not expose deletion of individual client-preference keys.
