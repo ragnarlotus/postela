@@ -461,6 +461,18 @@ For `invalid-contact`, include the rejected fields and their individual reasons 
 }
 ```
 
+**Contact import errors:** If the supplied content is not valid Base64, return `invalid-base64`. If the decoded content is not a processable vCard file, return `invalid-vcard`. Both errors use the standard operation-error envelope without `details`. Individual invalid contacts in a valid file are reported in `result.skipped` instead. When all contacts are skipped, return the successful processing result with `created: 0`, `merged: []`, and the corresponding skipped entries.
+
+```json
+{
+  "type": "response",
+  "operation": "import_contacts",
+  "error": {
+    "code": "invalid-vcard"
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
