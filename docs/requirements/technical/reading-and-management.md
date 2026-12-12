@@ -547,6 +547,23 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 3. Consult the account's existing IMAP capability cache under `RTCA`; do not issue a fresh `CAPABILITY` before every page request solely for this purpose.
 4. Expose the effective available sorting criteria, direction, and any fallback to the client through the agreed capability and response contract, without exposing raw IMAP extension names as product-level features.
 
+**Optional quick-filter request parameter:** `params.filters` is an optional object containing the independent optional boolean properties `unread` and `flagged`, each defaulting to `false`. Omitting `filters` applies no quick filters. When both properties are `true`, apply the approved AND semantics. Automatic refreshes retain the active listing's filters. This contract applies to both individual-message and grouped-conversation listings.
+
+```json
+{
+  "type": "request",
+  "operation": "get_folder_messages",
+  "params": {
+    "path": "INBOX",
+    "page": 1,
+    "filters": {
+      "unread": true,
+      "flagged": true
+    }
+  }
+}
+```
+
 **Folder-local quick filters:**
 
 - No quick filter: use the equivalent of IMAP `ALL`.
