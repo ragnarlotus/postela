@@ -332,6 +332,22 @@ The backend must use the full IMAP folder names and hierarchy separators obtaine
 - If the inventory reliably confirms that **no change occurred**, Postela may retry `RENAME`, subject to the same validation and failure-handling safeguards.
 - If the observed result is **partial or uncertain**, return an error with the verified state and do not attempt additional modifications or automatic rollback. Definitive IMAP `NO` or `BAD` responses must be reported as failures, not automatically retried as connection errors.
 
+**Folder renaming and movement errors:** Use the standard error contract under RTCA029 with the following codes as applicable to each operation:
+
+| Code | Condition |
+| --- | --- |
+| `folder-not-found` | The source folder does not exist. |
+| `invalid-folder-name` | The requested new folder name is invalid. |
+| `folder-parent-not-found` | The destination parent does not exist. |
+| `folder-parent-not-allowed` | The destination parent does not permit subfolders. |
+| `folder-already-exists` | The target path is occupied by another folder. |
+| `folder-protected` | An attempt is made to rename or move INBOX itself. |
+| `invalid-folder-destination` | An attempt is made to move a folder into itself or one of its descendants. |
+| `folder-rename-failed` | Confirmed renaming failure. |
+| `folder-move-failed` | Confirmed movement failure. |
+| `folder-rename-uncertain` | The renaming outcome cannot be confirmed. |
+| `folder-move-uncertain` | The movement outcome cannot be confirmed. |
+
 **Preserve account special-folder assignments:**
 
 Following a confirmed IMAP rename or move, Postela must determine which explicit special-folder mappings refer to the renamed/moved folder or descendants whose full names have changed.
