@@ -431,6 +431,36 @@ For `invalid-contact`, include the rejected fields and their individual reasons 
 }
 ```
 
+**Contact import response:** Return the number of newly created contacts in `result.created`, an array in `result.merged` identifying each merged contact by `id` and `name`, and an array in `result.skipped` containing the original `name`, original `emails`, and the rejection `code` for each skipped contact. Use `null` for an absent name and an empty array when there are no email addresses. Use `missing-name` when the required name is absent and `missing-email` when the imported contact has no valid email address. The client can derive the merged and skipped counts from the lengths of their arrays and inform the user of the affected contacts. Include all three result fields, using empty arrays when appropriate.
+
+```json
+{
+  "type": "response",
+  "operation": "import_contacts",
+  "result": {
+    "created": 25,
+    "merged": [
+      {
+        "id": 12,
+        "name": "Juan García"
+      }
+    ],
+    "skipped": [
+      {
+        "name": "Pedro López",
+        "emails": [],
+        "code": "missing-email"
+      },
+      {
+        "name": null,
+        "emails": ["ana@example.com"],
+        "code": "missing-name"
+      }
+    ]
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
