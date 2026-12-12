@@ -73,6 +73,18 @@ Deleting data in Postela must not issue deletion commands against the remote mai
 }
 ```
 
+**Account deletion response:** After successful deletion of the account and all its associated persistent Postela data, return the explicit confirmation `result.deleted: true`. Send the confirmation only after the deletion has committed successfully.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_account",
+  "result": {
+    "deleted": true
+  }
+}
+```
+
 **Related functional requirements:** RFDS003–RFDS005.
 
 ### Account and identity schema
