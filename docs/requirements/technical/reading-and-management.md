@@ -493,7 +493,7 @@ These validations are not an isolation guarantee against concurrent changes by a
 **SQLite failure after a successful IMAP deletion:**
 
 1. Do **not** attempt to restore or repeat a mailbox deletion that has already succeeded on the IMAP server.
-2. Record the SQLite failure as an `ERROR` under RTCA036–RTCA037, and report **partial success**: the mailbox was deleted, but its special-folder preferences could not be updated.
+2. Record the SQLite failure as an `ERROR` under RTCA036–RTCA037, and report **partial success**: the mailbox was deleted, but its special-folder preferences could not be updated. Reuse the RTCA029 warning `special-folders-update-failed` defined in RTRM004, with `data.roles` containing only the affected roles whose assignments could not be updated. Send it after the operation response; if the deletion was also incomplete, send `folder-deletion-incomplete` first and then `special-folders-update-failed`.
 3. Preserve sufficient information about the confirmed deletions and affected roles to retry **only the SQLite preference update**, without executing IMAP `DELETE` again.
 4. Refresh the actual folder hierarchy and notify account sessions of the server changes, distinguishing the confirmed IMAP result from stale or uncommitted preference mappings.
 5. For recursive operations, update or retry mappings **only for mailboxes whose deletion has been confirmed**, regardless of whether other deletions failed or remain uncertain.
