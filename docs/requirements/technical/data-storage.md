@@ -403,7 +403,7 @@ When the configured maximum number of registrations has been reached, the backen
 
 The eviction and insertion of the new application's preference row must be performed **atomically in one SQLite transaction**, with proper synchronization of concurrent saves and session changes so the maximum number of application rows cannot be exceeded. A save that persists no preference must not create a registration or evict another application.
 
-Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, reject the preference save requiring a new registration without affecting the valid session or account-wide features. The login is independent of registration capacity.
+Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, reject the `set_client_preferences` operation requiring a new registration with the standard operation-error response and `error.code: "client-limit-reached"`. Do not modify any preferences or invalidate the session; account-wide features remain available. The login is independent of registration capacity.
 
 **Related functional requirements:** RFDS026, RFDS032.
 
