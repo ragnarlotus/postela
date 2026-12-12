@@ -273,7 +273,7 @@ An absent mapping means "try the next source." **An explicit mapping that refers
 
 This precedence differs intentionally from a general preference with a Postela built-in value: special folders have **no fixed Postela mailbox-name defaults**.
 
-**Effective special-folder read contract:** In the successful HTTPS login response and in the result of `get_user_preferences` (RTDS038), the effective `special_folders` preference must always contain all five roles (`sent`, `drafts`, `trash`, `junk`, `archive`). Each value is the effective resolved full IMAP mailbox name, or `null` if there is no effective assignment. Report unavailable and ambiguous mappings separately under RTGS015–RTGS016, without changing this object structure. This representation does not change the stored override-only object or its resolution rules.
+**Effective special-folder read contract:** In the successful HTTPS login response and in the result of `get_user_preferences` (RTDS038), the effective `special_folders` preference must always contain all five roles (`sent`, `drafts`, `trash`, `junk`, `archive`). Each value is the effective resolved full IMAP mailbox name, or `null` if there is no effective assignment. Report unavailable roles separately under RTGS015–RTGS016, without changing this object structure. This representation does not change the stored override-only object or its resolution rules.
 
 ```json
 {
@@ -301,15 +301,27 @@ If an administrator or user mapping points to a deleted, renamed, or otherwise u
 
 An unavailable explicit mapping does not authorize fallback to another mailbox for that same role.
 
+**Unavailable-role notification:** Use `type: "warning"`, `code: "special-folder-unavailable"`, and `data.roles` containing an array of the affected special-folder role identifiers. Do not include mailbox paths or candidate lists. The same notification applies to unresolved automatic discovery under RTGS016.
+
+```json
+{
+  "type": "warning",
+  "code": "special-folder-unavailable",
+  "data": {
+    "roles": ["trash", "archive"]
+  }
+}
+```
+
 **Related requirements:** RFGS009.
 
-#### RTGS016 — Ambiguous SPECIAL-USE discovery
+#### RTGS016 — Unresolved SPECIAL-USE discovery
 
 If the server advertises **exactly one eligible mailbox** for a special-use role, Postela may resolve it automatically.
 
-If multiple mailboxes advertise the same role, Postela must not select one arbitrarily. It must report the **ambiguous** role and provide its candidate mailbox names to the client so the user can choose an explicit mapping.
+If no unique eligible mailbox can be identified for a role, including when multiple mailboxes advertise the same role, Postela must not select one arbitrarily. Treat the role as unavailable and use the same `special-folder-unavailable` notification defined in RTGS015. Do not expose a distinct ambiguous-assignment notification or candidate list.
 
-An existing valid user or administrator mapping retains its configured priority despite such ambiguity.
+An existing valid user or administrator mapping retains its configured priority regardless of automatic-discovery results.
 
 **Related requirements:** RFGS008–RFGS009.
 
@@ -364,7 +376,7 @@ Use the independent authenticated WebSocket operation `reset_special_folders` wi
 
 The reset role must again follow the domain-specific administrator mapping when present, then the global administrator mapping, or IMAP `SPECIAL-USE` otherwise, according to `RTGS014`.
 
-Before removing a role's override, the backend must determine whether the role can resolve to a valid, available default mailbox without that override, following RTGS014–RTGS017. If no valid default assignment can be resolved, do not reset that role and preserve its existing override. Validate before committing any removal; an unresolved or ambiguous default must not cause the existing override to be deleted.
+Before removing a role's override, the backend must determine whether the role can resolve to a valid, available default mailbox without that override, following RTGS014–RTGS017. If no valid default assignment can be resolved, do not reset that role and preserve its existing override. Validate before committing any removal; an unavailable default must not cause the existing override to be deleted.
 
 When the object has no remaining user-defined mappings, the backend must remove the `special_folders` property from the stored `user_preferences.preferences` object, rather than storing an unnecessary empty override.
 
@@ -429,7 +441,7 @@ This requirement uses the existing monitoring architecture; it must not establis
 
 After a user changes or resets a special-folder override, Postela must notify **all other active sessions of the same mail account**, regardless of their client application identifier.
 
-The backend must also notify those sessions when a change in the IMAP mailbox inventory affects a special folder's resolved mailbox, availability, or ambiguity.
+The backend must also notify those sessions when a change in the IMAP mailbox inventory affects a special folder's resolved mailbox or availability.
 
 Notifications must reflect committed preference changes or the current server-observed mailbox state. They must not leak mailbox or preference information to another account.
 
