@@ -438,7 +438,7 @@ The backend must not retain credentials from an invalidated session solely to ke
 
 #### RTCA025 — Monitoring-connection lifetime
 
-The shared monitoring connection must be operational before the first session requiring supervision completes its HTTPS login, as specified in `RTCA015` and `RTSN003`. Additional successful logins reuse the same operational monitoring connection; they must not create another persistent connection for the account.
+The shared monitoring connection must be operational before the first session requiring supervision completes its HTTPS login, as specified in `RTCA015` and `RTSN003`. Additional successful logins reuse the same operational monitoring connection; they must not create another persistent connection for the account. If an additional login independently validates its credentials while the shared monitoring connection is undergoing recovery under `RTSN012`, wait for the outcome of that existing recovery process before completing login. If monitoring is restored, continue the login subject to its remaining prerequisites. If the recovery attempts are exhausted, reject the pending login with HTTP `503 Service Unavailable` and `imap-monitoring-failed` under `RTCA015`, without issuing a session token or leaving a new valid session. Do not start a parallel recovery process or reset the existing attempt counter.
 
 It must remain available while at least one valid session still requires it, including sessions retained during the agreed WebSocket reconnection period.
 
