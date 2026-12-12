@@ -477,10 +477,11 @@ These validations are not an isolation guarantee against concurrent changes by a
 | `trash-in-deletion-scope` | Trash is within the deletion subtree and `delete_to_trash` is enabled. |
 | `trash-unavailable` | No valid Trash destination is available for moving messages. |
 | `folder-emptying-failed` | Confirmed failure during emptying. |
+| `folder-emptying-uncertain` | The emptying outcome cannot be verified. |
 | `folder-deletion-failed` | Confirmed failure during deletion. |
 | `folder-deletion-uncertain` | The deletion outcome cannot be verified. |
 
-**Folder deletion error details:** Include `error.details` only for `special-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the blocking special folders), `nonempty-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the nonempty folders), and `folder-status-unavailable` (`path`: full IMAP path of the folder whose contents could not be verified). All eight other folder deletion error codes above omit `details`.
+**Folder deletion error details:** Include `error.details` only for `special-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the blocking special folders), `nonempty-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the nonempty folders), and `folder-status-unavailable` (`path`: full IMAP path of the folder whose contents could not be verified). All nine other folder deletion error codes above omit `details`.
 
 **Special-folder mappings after confirmed deletions:**
 
