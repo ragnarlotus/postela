@@ -217,6 +217,16 @@ After successful deletion, return the explicit confirmation `result.deleted: tru
 }
 ```
 
+**Sender-identity error codes:** Use the standard operation-error envelope in RTCA027–RTCA029 with these codes:
+
+| Code | Meaning |
+| --- | --- |
+| `sender-identity-not-found` | The identity does not exist or does not belong to the authenticated account. |
+| `default-identity-required` | The request attempts to delete the current default identity or clear its default status. |
+| `invalid-sender-identity` | Invalid creation or update parameters. |
+
+For `invalid-sender-identity`, include the rejected fields and their individual reasons in `error.details`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible identity belongs to another account.
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
