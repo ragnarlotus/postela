@@ -347,6 +347,20 @@ After successful contact creation, return only the generated contact identifier 
 }
 ```
 
+**Contact update:** `update_contact` requires `params.id`, identifying an existing contact belonging to the authenticated account. All other supported contact fields (`name`, `emails`, `phones`, `organization`, `notes`) are optional; modify only the supplied fields. When supplied, `emails` and `phones` each replace their entire respective array. The `emails` array must contain at least one valid email address. Use `phones: []` to remove all telephone numbers and `null` for `organization` or `notes` to remove their respective values.
+
+```json
+{
+  "type": "request",
+  "operation": "update_contact",
+  "params": {
+    "id": 2,
+    "name": "Juan García",
+    "phones": []
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
