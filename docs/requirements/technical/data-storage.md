@@ -604,6 +604,8 @@ Account-wide preference notifications continue to reach the other active authori
 
 **Preference change event contracts:** Send `type: "user_preferences_changed"` for account-wide preference changes and `type: "client_preferences_changed"` for application-specific preference changes. In both cases `data` is a JSON object containing only the successfully changed preference keys and their values, grouped into one event per operation. These are state-change events, not `info`, `warning`, or `error` notifications. Preserve the approved recipient scopes and post-commit delivery rules. For changes to effective special-folder assignments, include the complete effective `special_folders` object with all five roles in `user_preferences_changed.data`, including when the change results from an IMAP event rather than a preference write (RTGS014, RTGS021).
 
+**WebSocket disconnection:** Discard preference-change events that cannot be delivered to a disconnected client, consistently with RTCA034–RTCA035. Do not retain or replay these messages, maintain preference-specific pending-update indicators, or automatically refresh preferences merely because the WebSocket reconnects. Preference recovery after reconnection is the responsibility of the client application; no mandatory retrieval sequence is imposed. The existing context-dependent recovery rules in RTSN017 remain unchanged.
+
 ```json
 {
   "type": "user_preferences_changed",
