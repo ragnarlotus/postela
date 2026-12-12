@@ -322,6 +322,19 @@ An imported address already associated with a saved contact must not result in a
 }
 ```
 
+**Contact creation:** `create_contact` requires `params.name` and `params.emails`, with at least one valid email address. The `phones`, `organization`, and `notes` fields are optional and are omitted from the request when not supplied. For omitted optional fields, represent the absence of phone numbers as `[]` and absent organization and notes as `null` in stored contact data and returned contact objects. The backend generates the contact's `id`.
+
+```json
+{
+  "type": "request",
+  "operation": "create_contact",
+  "params": {
+    "name": "Juan García",
+    "emails": ["juan@example.com"]
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
