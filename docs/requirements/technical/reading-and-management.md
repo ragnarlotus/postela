@@ -239,6 +239,17 @@ The backend must validate that a specified parent exists in the current IMAP fol
 }
 ```
 
+**Folder creation errors:** Use the standard error contract under RTCA029 without `details`, with the following codes:
+
+| Code | Condition |
+| --- | --- |
+| `invalid-folder-name` | Empty or invalid new-folder name. |
+| `folder-parent-not-found` | The specified parent folder does not exist. |
+| `folder-parent-not-allowed` | The specified parent folder does not permit subfolders. |
+| `folder-already-exists` | The target folder already exists before attempting creation. |
+| `folder-creation-failed` | Confirmed creation failure. |
+| `folder-creation-uncertain` | The creation outcome cannot be verified. |
+
 Following a confirmed creation, refresh or propagate the affected folder inventory, counters, and relevant special-folder state to active sessions of that account using the existing shared synchronization architecture. Do not establish an additional persistent IMAP monitoring connection for this operation.
 
 **Related requirements:** RFRM001–RFRM002, RFRM006, RFRM011; RTGS011–RTGS021; RTSN003–RTSN006.
