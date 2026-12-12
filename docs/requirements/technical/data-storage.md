@@ -142,6 +142,18 @@ Use `update_sender_identity` to select the default identity; do not introduce a 
 
 **Sender-identity creation:** `create_sender_identity` requires `params.display_name`. The optional `reply_to` and `signature` fields default to `null` when omitted. The optional boolean `is_default` defaults to `false`; when `true`, creation and replacement of the previous default must occur atomically, preserving the exactly-one-default invariant. The backend generates the identity's `id`.
 
+After successful creation, return only the generated identity identifier in `result.id`, rather than repeating the submitted identity attributes.
+
+```json
+{
+  "type": "response",
+  "operation": "create_sender_identity",
+  "result": {
+    "id": 2
+  }
+}
+```
+
 ```json
 {
   "type": "request",
