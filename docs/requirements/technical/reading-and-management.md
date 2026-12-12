@@ -278,6 +278,18 @@ The backend must use the full IMAP folder names and hierarchy separators obtaine
 }
 ```
 
+**Folder renaming response:** On confirmed successful renaming, or when the requested name already matches the existing name (success with no changes), return `result.renamed: true`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
+
+```json
+{
+  "type": "response",
+  "operation": "rename_folder",
+  "result": {
+    "renamed": true
+  }
+}
+```
+
 **Validation before `RENAME`:**
 
 1. The source must be an existing folder. **`INBOX` itself must never be renamed or moved**, even if the server permits it; its subfolders may be renamed or moved where eligible.
