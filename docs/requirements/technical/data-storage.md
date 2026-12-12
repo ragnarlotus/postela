@@ -421,6 +421,7 @@ The successful HTTPS login response must provide the existing preferences of the
 | --- | --- |
 | `get_user_preferences` | Retrieve the effective account-wide preferences under RTDS017 and RTGS002. |
 | `set_user_preferences` | Save account-wide preferences under RTDS016–RTDS018. |
+| `reset_user_preferences` | Remove selected account-wide preference overrides and restore their effective defaults under RTDS017. |
 | `get_client_preferences` | Retrieve the complete set of stored application-specific preferences. |
 | `set_client_preferences` | Save application-specific preferences under the batch-write rules below. |
 
@@ -451,6 +452,18 @@ The user-preference operations are scoped to the authenticated account and do no
 ```
 
 The examples abbreviate the preference objects.
+
+**Resetting user preferences:** Use the independent `reset_user_preferences` operation with a `params.keys` array of preference identifiers, allowing multiple account-wide preferences to be reset in one request. Remove the selected overrides under RTDS017 rather than assigning `null` to their values. This operation is exclusive to `user_preferences`; no corresponding client-preference reset operation is defined.
+
+```json
+{
+  "type": "request",
+  "operation": "reset_user_preferences",
+  "params": {
+    "keys": ["page_size", "thread_view"]
+  }
+}
+```
 
 **Preference-write requests:** Both `set_user_preferences` and `set_client_preferences` must receive the preference key-value pairs directly in the request's `params` object, without an additional enclosing preference-group field. Modify only the submitted preferences; retain unrelated stored preferences. For example:
 
