@@ -273,6 +273,20 @@ An absent mapping means "try the next source." **An explicit mapping that refers
 
 This precedence differs intentionally from a general preference with a Postela built-in value: special folders have **no fixed Postela mailbox-name defaults**.
 
+**Effective special-folder read contract:** In the successful HTTPS login response and in the result of `get_user_preferences` (RTDS038), the effective `special_folders` preference must always contain all five roles (`sent`, `drafts`, `trash`, `junk`, `archive`). Each value is the effective resolved full IMAP mailbox name, or `null` if there is no effective assignment. Report unavailable and ambiguous mappings separately under RTGS015–RTGS016, without changing this object structure. This representation does not change the stored override-only object or its resolution rules.
+
+```json
+{
+  "special_folders": {
+    "sent": "INBOX.Sent",
+    "drafts": "INBOX.Drafts",
+    "trash": "INBOX.Trash",
+    "junk": "INBOX.Junk",
+    "archive": null
+  }
+}
+```
+
 **Related requirements:** RFGS008–RFGS009.
 
 #### RTGS015 — Validate mapped mailbox availability
