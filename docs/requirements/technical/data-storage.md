@@ -406,6 +406,18 @@ After successful contact deletion, return the explicit confirmation `result.dele
 
 For `invalid-contact`, include the rejected fields and their individual reasons in `error.details`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible contact belongs to another account. Import and export errors are defined with their respective contracts.
 
+**Contact import request:** `import_contacts` receives the Base64-encoded contents of the vCard file in `params.content`, following the inline file-transfer approach used in RTCD007. The filename is not required; process the supplied content directly without storing the uploaded file.
+
+```json
+{
+  "type": "request",
+  "operation": "import_contacts",
+  "params": {
+    "content": "QkVHSU46VkNBUkQ..."
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
