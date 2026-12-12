@@ -347,8 +347,7 @@ Explicit logout must immediately invalidate **only the session being logged out*
 ```json
 {
   "type": "request",
-  "operation": "logout",
-  "params": {}
+  "operation": "logout"
 }
 ```
 
@@ -458,7 +457,7 @@ No frontend framework, including Vue, React, or Angular, may be assumed by the b
 
 The WebSocket protocol must support these message categories:
 
-- **Request:** a JSON object with `type: "request"`, an `operation` name, and a `params` object containing the operation parameters (an empty object when none are needed).
+- **Request:** a JSON object with `type: "request"` and an `operation` name. Include the `params` object when the operation requires parameters; for operations requiring no parameters, `params` is optional and may be omitted.
 - **Client context message:** a JSON object with `type: "context"` and required `data` containing an active context object or `null`. It communicates the session's current presentation context under `RTSN008`, independently of the request/response operation envelope. Newly authenticated sessions start with every context flag disabled; temporary IMAP or WebSocket reconnections preserve the flags and active listing parameters of existing valid sessions under `RTSN017`. `null` disables context-dependent automatic data updates, not authentication, account monitoring, or context-independent notifications. The initial active-context object contains the independent boolean flags `folder_tree`, `folder_list`, and `quota` defined in `RTSN008`; multiple flags can be enabled simultaneously. Each valid message replaces all previous context flags. Every supported flag is required in an object and must be a JSON boolean; `data: null` is equivalent to all flags being `false`. Successful context updates do not produce a response or acknowledgement. Enabling a context flag does not initiate a data query or initial snapshot; explicit retrieval remains a separate operation under `RTSN008`. Invalid context messages are rejected atomically without changing the previous context, with `{ "type": "error", "code": "invalid-context" }` under `RTSN008`. Malformed JSON retains the `invalid-json` contract.
 - **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier. **Exceptions:** successful folder-hierarchy retrieval uses `type: "folder_tree"`, successful individual-message folder-page retrieval uses `type: "message_list"`, successful grouped-conversation folder-page retrieval uses `type: "thread_list"`, and successful quota retrieval uses `type: "quota"`, each with the same `data` contract as its backend-pushed update. Failures of the originating requests still use the standard `response`/`error` envelope.
 - **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be replaced by change-only signals requiring a separate frontend refresh request. The **complete folder hierarchy** always uses `type: "folder_tree"` with the same `data` schema, whether sent in response to an initial/explicit retrieval or after a server-side change.
@@ -477,7 +476,7 @@ The WebSocket protocol must support these message categories:
 }
 ```
 
-This example illustrates **only the envelope**, not a complete valid advanced-search request; `RTRM014` additionally requires effective search criteria. The `type` discriminates the message category, `operation` identifies the requested operation, and `params` is its JSON object of parameters.
+This example illustrates **only the envelope**, not a complete valid advanced-search request; `RTRM014` additionally requires effective search criteria. The `type` discriminates the message category, `operation` identifies the requested operation, and `params`, when supplied, is its JSON object of parameters. Requests for operations without parameters may omit `params`, as illustrated by `logout` in RTCA021.
 
 **Approved backend response envelope:**
 
