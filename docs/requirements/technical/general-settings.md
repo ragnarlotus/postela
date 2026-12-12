@@ -167,6 +167,18 @@ The optional account-wide `timezone` preference must be a valid **IANA time-zone
 
 **When the user has no time-zone override, the backend must not impose or return a default time zone.** Each client must use the time zone of its device.
 
+To remove an existing time-zone override, accept `timezone: null` in the `params` object of `set_user_preferences` (RTDS038). Delete the `timezone` property from the stored `user_preferences.preferences` object rather than persisting a null override. The client must then use its device time zone. This does not introduce a default or make `timezone` eligible for `reset_user_preferences`.
+
+```json
+{
+  "type": "request",
+  "operation": "set_user_preferences",
+  "params": {
+    "timezone": null
+  }
+}
+```
+
 Backend date and time values exchanged with clients must use UTC. Clients are responsible for rendering dates and times in their selected language and effective display time zone.
 
 **Related requirements:** RFGS005–RFGS006.
