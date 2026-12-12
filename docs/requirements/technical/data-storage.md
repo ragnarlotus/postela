@@ -520,6 +520,16 @@ The database must prevent duplicate addresses **within the same account**, using
 
 A trusted-sender record must apply to an individual address, **not to a domain wildcard**. It must not be interpreted as a guarantee that an incoming message genuinely originated from that address; the reading and security requirements will govern sender verification and safe remote-content loading.
 
+**Trusted-sender WebSocket operations:** Expose the following authenticated, account-scoped operations using RTCA027:
+
+| Operation | Responsibility |
+| --- | --- |
+| `get_trusted_senders` | Retrieve the authorized sender addresses belonging to the authenticated account. |
+| `add_trusted_sender` | Add an authorized sender address. |
+| `delete_trusted_sender` | Remove an authorized sender address. |
+
+Do not introduce a separate update operation, since the email address is the only editable data in each trusted-sender record.
+
 **Related functional requirements:** RFDS015–RFDS018.
 
 #### RTDS016 — Account-wide user preferences table
