@@ -360,7 +360,7 @@ Following a confirmed IMAP rename or move, Postela must determine which explicit
 **If SQLite updating the mappings fails after successful IMAP `RENAME`:**
 
 1. **Do not automatically reverse or repeat the successful IMAP rename/move.**
-2. Report the **partial success** explicitly: the folder was renamed or moved, but special-folder mappings could not be updated. Include appropriate error information.
+2. Report the **partial success** explicitly: the folder was renamed or moved, but special-folder mappings could not be updated. Include appropriate error information. Return the successful operation response (`result.renamed: true` or `result.moved: true`, respectively), immediately followed by a separate `warning` notification under RTCA029 with code `special-folders-update-failed` and `data.roles` containing only the roles whose assignments could not be updated.
 3. Preserve enough source/destination and affected-mapping information to retry the **mapping update only**, without executing `RENAME` again. Do not silently mark the saved mappings as corrected when the SQLite transaction failed.
 4. Refresh the actual folder hierarchy and special-folder availability and notify other active sessions of the same account of the real observed state, distinguishing committed mappings from unavailable/stale ones.
 
