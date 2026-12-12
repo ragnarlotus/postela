@@ -227,6 +227,23 @@ After successful deletion, return the explicit confirmation `result.deleted: tru
 
 For `invalid-sender-identity`, include the rejected fields and their individual reasons in `error.details`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible identity belongs to another account.
 
+**Sender-identity change events:** After a successful identity creation, update, or deletion commits, send a single `sender_identities_changed` event to the other connected sessions of the authenticated account, regardless of `client_id`. Its `data` contains the complete updated array of sender identities using the same identity-object schema as `get_sender_identities`, including the current default status of each identity. Do not define separate event types for creation, update, or deletion.
+
+```json
+{
+  "type": "sender_identities_changed",
+  "data": [
+    {
+      "id": 1,
+      "display_name": "Oscar",
+      "reply_to": null,
+      "signature": null,
+      "is_default": true
+    }
+  ]
+}
+```
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
