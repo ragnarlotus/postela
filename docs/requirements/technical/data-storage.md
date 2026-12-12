@@ -454,6 +454,30 @@ The user-preference operations are scoped to the authenticated account and do no
 
 The examples abbreviate the preference objects.
 
+**Preference-write requests:** Both `set_user_preferences` and `set_client_preferences` must receive the preference key-value pairs directly in the request's `params` object, without an additional enclosing preference-group field. Modify only the submitted preferences; retain unrelated stored preferences. For example:
+
+```json
+{
+  "type": "request",
+  "operation": "set_user_preferences",
+  "params": {
+    "page_size": 100,
+    "thread_view": false
+  }
+}
+```
+
+```json
+{
+  "type": "request",
+  "operation": "set_client_preferences",
+  "params": {
+    "theme": "dark",
+    "language": "es"
+  }
+}
+```
+
 One write operation must support creating or updating multiple keys within the stored JSON object, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete. Apply valid changes without replacing unrelated keys; preserve previously stored values for rejected entries, and synchronize read-modify-write transactions to prevent lost updates to unrelated keys.
 
 A write request exceeding the configured entry-count limit must be rejected in full. When a registered application has reached its stored-key quota, writes to existing keys may continue, while new keys must be rejected.
