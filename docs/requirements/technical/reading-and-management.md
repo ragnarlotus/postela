@@ -463,6 +463,22 @@ These validations are not an isolation guarantee against concurrent changes by a
 4. If it still exists, verify its actual current state and permissions before a possible retry; its continued presence alone does not prove the previous attempt had no effects.
 5. If a reliable determination is impossible, return an identifiable **uncertain-result error** and stop all remaining destructive operations.
 
+**Folder deletion error codes:** Use the standard error contract under RTCA029 with the following codes as applicable when the operation cannot be completed:
+
+| Code | Condition |
+| --- | --- |
+| `folder-not-found` | The requested folder does not exist. |
+| `folder-protected` | An attempt is made to delete INBOX itself. |
+| `recursive-folder-deletion-not-allowed` | The folder has descendants and recursive deletion is not permitted. |
+| `special-folder-deletion-not-allowed` | Deletion of an affected special folder is not permitted. |
+| `nonempty-folder-deletion-not-allowed` | Deletion of folders containing messages is not permitted. |
+| `folder-status-unavailable` | The contents of an affected folder cannot be reliably determined. |
+| `trash-in-deletion-scope` | Trash is within the deletion subtree and `delete_to_trash` is enabled. |
+| `trash-unavailable` | No valid Trash destination is available for moving messages. |
+| `folder-emptying-failed` | Confirmed failure during emptying. |
+| `folder-deletion-failed` | Confirmed failure during deletion. |
+| `folder-deletion-uncertain` | The deletion outcome cannot be verified. |
+
 **Special-folder mappings after confirmed deletions:**
 
 - When Postela confirms deletion of a mailbox assigned to one or more special-folder roles, explicitly set every affected role to `null` in the account-wide `special_folders` property stored in `user_preferences`. This applies to affected descendants in recursive deletions as well.
