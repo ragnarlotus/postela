@@ -330,9 +330,9 @@ The backend must use the full IMAP folder names and hierarchy separators obtaine
 - Obtain a reliable refreshed `LIST` inventory covering the source, target, and affected descendants. Check full mailbox names and hierarchy relationships to distinguish a completed move/rename from no change or a partial/uncertain result.
 - If the entire expected rename or move is confirmed, treat the IMAP change as completed and proceed with the special-folder mapping updates described below.
 - If the inventory reliably confirms that **no change occurred**, Postela may retry `RENAME`, subject to the same validation and failure-handling safeguards.
-- If the observed result is **partial or uncertain**, return an error with the verified state and do not attempt additional modifications or automatic rollback. Definitive IMAP `NO` or `BAD` responses must be reported as failures, not automatically retried as connection errors.
+- If the observed result is **partial or uncertain**, return the applicable uncertain-result error without `details` and do not attempt additional modifications or automatic rollback. Keep the verification state internal to the backend. Definitive IMAP `NO` or `BAD` responses must be reported as failures, not automatically retried as connection errors.
 
-**Folder renaming and movement errors:** Use the standard error contract under RTCA029 with the following codes as applicable to each operation:
+**Folder renaming and movement errors:** Use the standard error contract under RTCA029 without `details`, with the following codes as applicable to each operation:
 
 | Code | Condition |
 | --- | --- |
