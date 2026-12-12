@@ -64,6 +64,15 @@ Deleting an account must remove its owned sender identities, contacts, contact e
 
 Deleting data in Postela must not issue deletion commands against the remote mail server.
 
+**Account deletion request:** Expose the authenticated WebSocket operation `delete_account` under RTCA027. It requires no parameters and applies exclusively to the authenticated account, deleting its persistent Postela data according to RFDS004 and the cascading relationships defined above.
+
+```json
+{
+  "type": "request",
+  "operation": "delete_account"
+}
+```
+
 **Related functional requirements:** RFDS003–RFDS005.
 
 ### Account and identity schema
