@@ -361,8 +361,7 @@ The backend must never use account-wide fallback rules or TOML defaults to synth
 The initial backend configuration must define these defaults, individually overridable through the layered TOML configuration system:
 
 - Maximum **20** registered client applications per mail account.
-- Maximum **200** stored preference keys per registered client application and account.
-- Maximum **200** preference entries submitted in one operation.
+- Maximum **200** preferences per client application and account, applying the same limit to stored keys and entries submitted in one `set_client_preferences` operation.
 - Maximum preference-key length of **128 Unicode characters**.
 - Maximum serialized JSON value size of **65,536 bytes (64 KiB)**.
 - Application inactivity retention of **30 days** since the most recent successful login.
@@ -372,8 +371,7 @@ Use the following administrative TOML defaults:
 ```toml
 [client_preferences]
 max_clients_per_account = 20
-max_keys = 200
-max_entries_per_request = 200
+max_preferences_per_client = 200
 max_key_chars = 128
 max_value_bytes = 65536
 inactivity_retention_days = 30
@@ -381,7 +379,7 @@ inactivity_retention_days = 30
 
 These are configurable **limits**, not application-specific preference defaults. The backend must apply them to relevant application registration and explicit preference write operations. These settings retain explicit numeric values; automatic resource sizing does not apply.
 
-The successful HTTPS login response must include the four effective limits relevant to client-side preference validation in the read-only `server_config` object (`RTCA015`): `client_preferences_max_keys` (stored keys per registered client and account), `client_preferences_max_entries_per_request` (submitted entries per operation), `client_preferences_max_key_chars` (Unicode character count), and `client_preferences_max_value_bytes` (serialized JSON bytes). Clients may validate before submitting writes, but cannot override these administrative limits; the backend must always enforce them. The maximum registered application count and application inactivity retention remain backend-internal settings and are not included in `server_config`.
+The successful HTTPS login response must include the three effective limits relevant to client-side preference validation in the read-only `server_config` object (`RTCA015`): `max_preferences_per_client` (the shared limit for stored keys per account and application and submitted entries per save operation), `client_preferences_max_key_chars` (Unicode character count), and `client_preferences_max_value_bytes` (serialized JSON bytes). Clients may validate before submitting writes, but cannot override these administrative limits; the backend must always enforce them. The maximum registered application count and application inactivity retention remain backend-internal settings and are not included in `server_config`.
 
 **Related functional requirements:** RFDS031–RFDS034.
 
@@ -549,7 +547,7 @@ Complete entry-validation failure:
 
 The same structures apply to `set_client_preferences`, with its corresponding operation name and application-specific keys. Whole-request failures retain the standard operation-error envelope; their specific codes are defined separately.
 
-A write request exceeding the configured entry-count limit must be rejected in full. When a registered application has reached its stored-key quota, writes to existing keys may continue, while new keys must be rejected.
+For `set_client_preferences`, use the same `[client_preferences].max_preferences_per_client` limit for the number of submitted keys and the number of stored keys per account and application. A request exceeding that limit in submitted keys must be rejected in full. When the stored-key quota has been reached, writes to existing keys may continue within the request limit, while additional keys exceeding the storage limit must be rejected individually. No separately configurable request-entry limit applies.
 
 All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. A request for either `get_client_preferences` or `set_client_preferences` from a session without a bound `client_id` must be rejected with the standard operation-error response and `error.code: "client-id-required"`, without accessing storage, ending the session, or affecting account-wide user-preference operations.
 
