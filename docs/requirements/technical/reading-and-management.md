@@ -222,12 +222,12 @@ The backend must validate that a specified parent exists in the current IMAP fol
 
 - A `CREATE` command modifies server state. If the connection is lost after sending it and Postela cannot determine whether the server completed it, **do not blindly repeat the command**.
 - First attempt a fresh, reliable `LIST` check for the specific requested full mailbox name, validating the actual returned name rather than treating an unrelated wildcard match as confirmation.
-- If the folder exists, report its current existence, **without claiming that the interrupted operation necessarily created it**.
+- If a reliable check confirms that the requested folder exists, return the same successful creation response as for a confirmed `CREATE`, regardless of whether the interrupted command itself can be established as the cause. This recovery rule does not change the duplicate-name rejection before `CREATE`.
 - If a reliable check confirms the folder does not exist, Postela may retry `CREATE`, subject again to the same validation and uncertainty-handling rules.
 - If the outcome cannot be verified, return an identifiable **uncertain-result error**, not an invented success or a definitive creation failure.
 - Report definitive IMAP `NO` or `BAD` responses as failures rather than retrying them as connection errors.
 
-**Folder creation response:** When creation is confirmed, return `result.created: true`. Do not include the folder path in the response. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after successful creation.
+**Folder creation response:** When creation is confirmed, or the requested folder's existence is reliably verified following uncertain completion of `CREATE`, return `result.created: true`. Do not include the folder path in the response. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after successful creation.
 
 ```json
 {
