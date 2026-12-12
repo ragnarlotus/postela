@@ -174,9 +174,11 @@ The source and layering of application and administrator configuration are defin
 
 #### RFDS023 — Real-time propagation of account-data changes
 
-When sender identities, trusted senders, or **account-wide preferences** are modified, Postela must notify the other active sessions authorized for the same account so their views can reflect the updated data.
+When sender identities or **account-wide preferences** are modified, Postela must notify the other active sessions authorized for the same account so their views can reflect the updated data.
 
 Contacts are retrieved on demand rather than maintained as a persistent in-memory contact list by the frontend. Contact creation, modification, deletion, and import do not generate cross-session synchronization events. Subsequent `get_contacts` requests return the current stored data.
+
+Trusted senders are also retrieved on demand rather than maintained as a persistent in-memory list by the frontend. Adding or removing trusted senders does not generate cross-session synchronization events. Subsequent `get_trusted_senders` requests return the current stored data.
 
 Client-specific preference changes must follow the narrower account-and-client notification scope defined in RFDS030. No account-data change may be sent to sessions of unrelated accounts.
 
@@ -186,7 +188,7 @@ If multiple sessions modify the same persistent account data, the **last modific
 
 Postela must not require edit locks, conflict-resolution dialogs, or concurrent-edit version checks for this data.
 
-After a successful modification, the resulting state must be made available to the appropriate authorized sessions, respecting application-specific data isolation and the on-demand contact retrieval exception in RFDS023.
+After a successful modification, the resulting state must be made available to the appropriate authorized sessions, respecting application-specific data isolation and the on-demand contact and trusted-sender retrieval exceptions in RFDS023.
 
 ### Client-specific preference storage
 
