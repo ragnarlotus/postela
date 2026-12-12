@@ -602,7 +602,7 @@ It must never notify other client applications, other accounts, or sessions with
 
 Account-wide preference notifications continue to reach the other active authorized sessions of the owning account, regardless of `client_id`, under RTDS018.
 
-**Preference change event contracts:** Send `type: "user_preferences_changed"` for account-wide preference changes and `type: "client_preferences_changed"` for application-specific preference changes. In both cases `data` is a JSON object containing only the successfully changed preference keys and their values, grouped into one event per operation. These are state-change events, not `info`, `warning`, or `error` notifications. Preserve the approved recipient scopes and post-commit delivery rules.
+**Preference change event contracts:** Send `type: "user_preferences_changed"` for account-wide preference changes and `type: "client_preferences_changed"` for application-specific preference changes. In both cases `data` is a JSON object containing only the successfully changed preference keys and their values, grouped into one event per operation. These are state-change events, not `info`, `warning`, or `error` notifications. Preserve the approved recipient scopes and post-commit delivery rules. For changes to effective special-folder assignments, include the complete effective `special_folders` object with all five roles in `user_preferences_changed.data`, including when the change results from an IMAP event rather than a preference write (RTGS014, RTGS021).
 
 ```json
 {
