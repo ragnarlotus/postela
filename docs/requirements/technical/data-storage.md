@@ -530,6 +530,16 @@ A trusted-sender record must apply to an individual address, **not to a domain w
 
 Do not introduce a separate update operation, since the email address is the only editable data in each trusted-sender record.
 
+**Trusted-sender retrieval:** `get_trusted_senders` requires no parameters and returns the complete array of authorized email addresses belonging to the authenticated account directly in `result`. Each element is a string; do not expose the internal record identifier, because the email address is unique within the account's trusted-sender list. Return an empty array when no addresses are authorized.
+
+```json
+{
+  "type": "response",
+  "operation": "get_trusted_senders",
+  "result": ["info@example.com", "contacto@example.org"]
+}
+```
+
 **Related functional requirements:** RFDS015–RFDS018.
 
 #### RTDS016 — Account-wide user preferences table
