@@ -431,7 +431,7 @@ These validations are not an isolation guarantee against concurrent changes by a
 - Report separately the mailboxes confirmed deleted, any confirmed message changes before failure, the step where the operation stopped, and the error. Never claim that a partially successful recursive deletion was atomic or complete.
 - Refresh the actual server folder inventory and special-folder availability, and notify affected sessions of the same account through the existing IMAP monitoring architecture.
 
-**Folder deletion partial-result response (basic contract):** When the requested deletion is incomplete but some folders have been confirmed deleted or some message changes have been confirmed, return `result.deleted: false` and `result.deleted_folders`, the array of confirmed deleted full IMAP folder paths (empty if none). Immediately follow this response with a separate RTCA029 warning with code `folder-deletion-incomplete`, `data.path` identifying the folder at which execution stopped, and `data.step` identifying the failed phase (`empty` or `delete`). Include `result.message_changes` only when message changes have been confirmed: an array of objects containing `path` (full IMAP folder path), `moved` (number of messages confirmed moved to Trash), and `deleted` (number of messages confirmed permanently deleted). Do not include message UIDs or count uncertain changes.
+**Folder deletion partial-result response (basic contract):** When the requested deletion is incomplete but some folders have been confirmed deleted or some message changes have been confirmed, return `result.deleted: false` and `result.deleted_folders`, the array of confirmed deleted full IMAP folder paths (empty if none). Immediately follow this response with a separate RTCA029 warning with code `folder-deletion-incomplete`, `data.path` identifying the folder at which execution stopped, `data.step` identifying the failed phase (`empty` or `delete`), and `data.code` identifying the specific error that interrupted execution, using the approved folder deletion error codes below. Include `result.message_changes` only when message changes have been confirmed: an array of objects containing `path` (full IMAP folder path), `moved` (number of messages confirmed moved to Trash), and `deleted` (number of messages confirmed permanently deleted). Do not include message UIDs or count uncertain changes.
 
 ```json
 {
@@ -450,7 +450,8 @@ These validations are not an isolation guarantee against concurrent changes by a
   "code": "folder-deletion-incomplete",
   "data": {
     "path": "INBOX/Proyectos/2025",
-    "step": "delete"
+    "step": "delete",
+    "code": "folder-deletion-uncertain"
   }
 }
 ```
