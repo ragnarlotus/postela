@@ -129,7 +129,7 @@ Each individual message entry, or the representative message for a grouped conve
 - Its UID, identifying the message within its IMAP folder.
 - Subject.
 - Sender display name and address, when present.
-- Message date and received/internal date, when available.
+- Message date (`date_sent`, from the Date header) and received/internal date (`date_received`, from IMAP INTERNALDATE), when available.
 - Message size in bytes.
 - IMAP flags, including read, answered, flagged, and draft status where present.
 - Whether it contains downloadable attachments.
@@ -425,7 +425,7 @@ If **any folder from the original array has been deleted or renamed** when the c
 
 The client must be able to filter messages by sender, recipients, subject, message content, dates, and message state/flags.
 
-Date searches must use **only the received/internal date** (`received_date`, IMAP `INTERNALDATE`). The JSON criterion is `{ "field": "received_date", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD" }`, with either bound individually optional but **at least one required**. Both bounds are inclusive; no date-type selector or `sent_date` search filter is required. For a search on a **single calendar day**, the client supplies **the same date as both start and end**. Date criteria are evaluated by calendar days according to IMAP semantics. Invalid calendar dates and an interval with a start date after its end date must be rejected.
+Date searches must use **only the received/internal date** (`date_received`, IMAP `INTERNALDATE`). The JSON criterion is `{ "field": "date_received", "start": "YYYY-MM-DD", "end": "YYYY-MM-DD" }`, with either bound individually optional but **at least one required**. Both bounds are inclusive; no date-type selector or `date_sent` search filter is required. For a search on a **single calendar day**, the client supplies **the same date as both start and end**. Date criteria are evaluated by calendar days according to IMAP semantics. Invalid calendar dates and an interval with a start date after its end date must be rejected.
 
 Text search conditions are encoded in the JSON criteria tree as `{ "field": "<field>", "value": "<nonempty string>" }`, with supported fields `from`, `to`, `cc`, `bcc`, `recipients` (matches any of To/Cc/Bcc), `subject`, `body`, and `text`. They use the server's IMAP text-match semantics, not SQL `LIKE`, wildcards, or regular expressions. The backend validates strings, treats their contents strictly as data, and handles IMAP character encoding safely. These fields can participate in the agreed nested `AND`/`OR`/`NOT` groups.
 
