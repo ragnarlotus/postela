@@ -181,6 +181,18 @@ After successful creation, return only the generated identity identifier in `res
 }
 ```
 
+After a successful `update_sender_identity` operation, return the explicit confirmation `result.updated: true`, without repeating the submitted identity attributes.
+
+```json
+{
+  "type": "response",
+  "operation": "update_sender_identity",
+  "result": {
+    "updated": true
+  }
+}
+```
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
