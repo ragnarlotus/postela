@@ -335,6 +335,18 @@ An imported address already associated with a saved contact must not result in a
 }
 ```
 
+After successful contact creation, return only the generated contact identifier in `result.id`, without repeating the submitted contact attributes.
+
+```json
+{
+  "type": "response",
+  "operation": "create_contact",
+  "result": {
+    "id": 2
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
