@@ -392,6 +392,18 @@ Postela must support deleting a single existing IMAP folder, optionally includin
 }
 ```
 
+**Folder deletion success response:** When deletion of the requested folder and, where applicable, all its descendants is confirmed, return `result.deleted: true`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_folder",
+  "result": {
+    "deleted": true
+  }
+}
+```
+
 **Full preflight before any modification:**
 
 1. Obtain a sufficiently current server folder hierarchy, including descendants, and determine the scope of the requested operation. If descendants exist but `allow_recursive_folder_deletion = false`, reject the operation without deleting anything.
