@@ -278,7 +278,15 @@ A contact may have multiple telephone numbers. Deleting a contact must cascade t
 
 During vCard import, the backend must check imported email addresses against existing contact email addresses **within the same account** before inserting contacts.
 
-An imported address already associated with a saved contact must not result in a duplicate contact. The exact user-facing treatment of additional details on duplicate entries may be defined with the contact import workflow; it must not silently create a second contact for a matching address.
+An imported address already associated with a saved contact must not result in a duplicate contact. When an imported contact matches an existing contact by email address, merge the imported information into the existing contact, preserving its `id`:
+
+- `name`: use the imported name when supplied.
+- `emails`: combine existing and imported addresses without duplicates.
+- `phones`: combine existing and imported telephone numbers without duplicates.
+- `organization`: use the imported organization when supplied.
+- `notes`: retain existing notes and append imported notes when different.
+
+Fields absent from the imported contact must not remove existing information.
 
 **Related functional requirements:** RFDS013, RFDS014.
 
