@@ -453,7 +453,7 @@ The user-preference operations are scoped to the authenticated account and do no
 
 The examples abbreviate the preference objects.
 
-**Resetting user preferences:** Use the independent `reset_user_preferences` operation with a `params.keys` array of preference identifiers, allowing multiple account-wide preferences to be reset in one request. Remove the selected overrides under RTDS017 rather than assigning `null` to their values. This operation is exclusive to `user_preferences`; no corresponding client-preference reset operation is defined.
+**Resetting user preferences:** Use the independent `reset_user_preferences` operation with a `params.keys` array of preference identifiers, allowing multiple account-wide preferences to be reset in one request. For preferences with an effective default, remove the selected overrides under RTDS017 rather than assigning `null` to their values. Ignore preferences without a default: do not modify their stored values, include them in the response, or report them as errors or warnings. In particular, `timezone` cannot be reset using this operation (RTGS008). This operation is exclusive to `user_preferences`; no corresponding client-preference reset operation is defined.
 
 ```json
 {
@@ -461,6 +461,21 @@ The examples abbreviate the preference objects.
   "operation": "reset_user_preferences",
   "params": {
     "keys": ["page_size", "thread_view"]
+  }
+}
+```
+
+**User-preference reset responses:** Return the successfully reset keys and their resulting effective values in `result.reset`. For partial success, return the successfully reset preferences and immediately send a separate `type: "warning"` notification with code `preferences-partially-reset` and `data.failed` containing the failed keys and their individual error objects, following RTCA029. If no eligible preference can be reset due to failures, return `error.code: "preferences-not-reset"` with `error.details.failed` containing the failed keys and their individual error objects. Ignored preferences without defaults do not count as failures and must not appear in these payloads.
+
+```json
+{
+  "type": "response",
+  "operation": "reset_user_preferences",
+  "result": {
+    "reset": {
+      "page_size": 50,
+      "thread_view": true
+    }
   }
 }
 ```
