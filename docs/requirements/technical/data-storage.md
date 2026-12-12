@@ -87,6 +87,18 @@ Deleting data in Postela must not issue deletion commands against the remote mai
 
 **Account deletion and session invalidation:** After successful account deletion commits, invalidate every session and token belonging to the deleted account, including valid temporarily disconnected sessions. Send the successful `delete_account` response to the requesting session, then close the account's established WebSockets using the existing session-invalidation close code `4001` under RTSN015. Release the account's IMAP connections and associated resources. Do not affect sessions or resources belonging to other accounts.
 
+**Account deletion errors:** If the account deletion transaction fails, roll it back in full, preserving all persistent account data. Do not invalidate any session as a consequence of the failed deletion. Return `account-deletion-failed` in the standard operation-error envelope without `details`; retain technical diagnostics in backend logs.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_account",
+  "error": {
+    "code": "account-deletion-failed"
+  }
+}
+```
+
 **Related functional requirements:** RFDS003–RFDS005.
 
 ### Account and identity schema
