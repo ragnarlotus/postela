@@ -530,7 +530,7 @@ A trusted-sender record must apply to an individual address, **not to a domain w
 
 Do not introduce a separate update operation, since the email address is the only editable data in each trusted-sender record.
 
-**Trusted-sender retrieval:** `get_trusted_senders` requires no parameters and returns the complete array of trusted-sender records belonging to the authenticated account directly in `result`. Each element contains the record's `id` and `email`. Return an empty array when no addresses are authorized.
+**Trusted-sender retrieval:** `get_trusted_senders` requires no parameters and returns the complete array of trusted-sender records belonging to the authenticated account directly in `result`. Each element contains the record's `id`, `email`, and `contact_names`. The `contact_names` array contains the names of all contacts in the authenticated account's address book whose email addresses match the trusted sender's email address. Resolve these names from the current contact data at retrieval time, without duplicating them in `trusted_senders`. Multiple contacts may share the same email address. Return `contact_names: []` when no contacts match, and an empty `result` array when no addresses are authorized.
 
 ```json
 {
@@ -539,11 +539,13 @@ Do not introduce a separate update operation, since the email address is the onl
   "result": [
     {
       "id": 1,
-      "email": "info@example.com"
+      "email": "info@example.com",
+      "contact_names": ["Juan García"]
     },
     {
       "id": 2,
-      "email": "contacto@example.org"
+      "email": "contacto@example.org",
+      "contact_names": []
     }
   ]
 }
