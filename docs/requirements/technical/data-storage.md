@@ -389,7 +389,7 @@ Preference keys must be nonempty valid UTF-8 strings within the configured maxim
 
 Values must be valid JSON and may be strings, numbers, booleans, `null`, arrays, or objects. The maximum size must be measured from the serialized JSON value in bytes. Reading and writing values must preserve JSON types without forcing all data into strings or converting arbitrary application-defined structures.
 
-The backend must reject invalid entries with actionable errors, without modifying their existing values. It must not enforce application-specific meaning or a frontend preference schema.
+The backend must reject invalid entries with actionable errors, without modifying their existing values. Use the per-key error code `preference-key-too-long` when a preference key exceeds the configured character limit, and `preference-value-too-large` when its serialized JSON value exceeds the configured byte limit. It must not enforce application-specific meaning or a frontend preference schema.
 
 **Related functional requirements:** RFDS025, RFDS029, RFDS031.
 
@@ -547,7 +547,7 @@ Complete entry-validation failure:
 
 The same structures apply to `set_client_preferences`, with its corresponding operation name and application-specific keys. Whole-request failures retain the standard operation-error envelope; their specific codes are defined separately.
 
-For `set_client_preferences`, use the same `[client_preferences].max_preferences_per_client` limit for the number of submitted keys and the number of stored keys per account and application. A request exceeding that limit in submitted keys must be rejected in full. When the stored-key quota has been reached, writes to existing keys may continue within the request limit, while additional keys exceeding the storage limit must be rejected individually. No separately configurable request-entry limit applies.
+For `set_client_preferences`, use the same `[client_preferences].max_preferences_per_client` limit for the number of submitted keys and the number of stored keys per account and application. A request exceeding that limit in submitted keys must be rejected in full with `error.code: "preferences-limit-reached"`. When the stored-key quota has been reached, writes to existing keys may continue within the request limit, while additional keys exceeding the storage limit must be rejected individually with the same code, `preferences-limit-reached`, in the corresponding per-key error object. No separately configurable request-entry limit applies.
 
 All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. A request for either `get_client_preferences` or `set_client_preferences` from a session without a bound `client_id` must be rejected with the standard operation-error response and `error.code: "client-id-required"`, without accessing storage, ending the session, or affecting account-wide user-preference operations.
 
