@@ -551,7 +551,19 @@ The same structures apply to `set_client_preferences`, with its corresponding op
 
 A write request exceeding the configured entry-count limit must be rejected in full. When a registered application has reached its stored-key quota, writes to existing keys may continue, while new keys must be rejected.
 
-All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. With a valid session-bound `client_id`, an unregistered application has no stored preferences to read; an explicit preference save may create its registration under RTDS036. Reading and saving account-wide `user_preferences` does not require `client_id`. The public API must not expose deletion of individual client-preference keys.
+All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. A request for either `get_client_preferences` or `set_client_preferences` from a session without a bound `client_id` must be rejected with the standard operation-error response and `error.code: "client-id-required"`, without accessing storage, ending the session, or affecting account-wide user-preference operations.
+
+```json
+{
+  "type": "response",
+  "operation": "set_client_preferences",
+  "error": {
+    "code": "client-id-required"
+  }
+}
+```
+
+With a valid session-bound `client_id`, an unregistered application has no stored preferences to read; an explicit preference save may create its registration under RTDS036. Reading and saving account-wide `user_preferences` does not require `client_id`. The public API must not expose deletion of individual client-preference keys.
 
 **Related functional requirements:** RFDS026, RFDS028–RFDS031.
 
