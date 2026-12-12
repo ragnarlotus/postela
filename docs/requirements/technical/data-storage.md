@@ -417,7 +417,16 @@ Authentication must not insert or update client-specific preference values. Clie
 
 #### RTDS038 — Reading and batch-writing preferences
 
-The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application under `client_preferences` without inventing absent values, as defined in RTCA015. The separate `user_preferences` group contains the effective account-wide preferences resolved under RTDS017 and RTGS002. These response groups correspond to the respective stored preference objects, subject to effective-value resolution for `user_preferences`; persistence and synchronization scopes remain distinct. During login, return `client_preferences: null` only when `client_id` is omitted. For a supplied valid identifier, return the existing stored preferences, or `{}` if there are none. For an unregistered application, return `{}` without creating a registration or attempting rotation. Apply registration capacity and rotation rules only when saving preferences under RTDS036. The backend must also provide a single authenticated WebSocket operation to read the complete set.
+The successful HTTPS login response must provide the existing preferences of the session's registered account-and-client application under `client_preferences` without inventing absent values, as defined in RTCA015. The separate `user_preferences` group contains the effective account-wide preferences resolved under RTDS017 and RTGS002. These response groups correspond to the respective stored preference objects, subject to effective-value resolution for `user_preferences`; persistence and synchronization scopes remain distinct. During login, return `client_preferences: null` only when `client_id` is omitted. For a supplied valid identifier, return the existing stored preferences, or `{}` if there are none. For an unregistered application, return `{}` without creating a registration or attempting rotation. Apply registration capacity and rotation rules only when saving preferences under RTDS036. The backend must provide the following independent authenticated WebSocket operations, using the request and response envelopes in RTCA027:
+
+| Operation | Responsibility |
+| --- | --- |
+| `get_user_preferences` | Retrieve the effective account-wide preferences under RTDS017 and RTGS002. |
+| `set_user_preferences` | Save account-wide preferences under RTDS016–RTDS018. |
+| `get_client_preferences` | Retrieve the complete set of stored application-specific preferences. |
+| `set_client_preferences` | Save application-specific preferences under the batch-write rules below. |
+
+The user-preference operations are scoped to the authenticated account and do not require `client_id`. The client-preference operations use the identifier bound to the session under RTCA015.
 
 One write operation must support creating or updating multiple keys within the stored JSON object, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete. Apply valid changes without replacing unrelated keys; preserve previously stored values for rejected entries, and synchronize read-modify-write transactions to prevent lost updates to unrelated keys.
 
