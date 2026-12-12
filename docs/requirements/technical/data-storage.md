@@ -1122,6 +1122,8 @@ Delete the eligible `client_preferences` row, including its stored JSON object a
 
 Account deletion, LRU replacement, quota enforcement, batch updates, and inactivity cleanup must preserve database integrity under concurrent sessions.
 
+While `delete_account` is executing, prevent new operations from starting and new logins from completing for the affected account. If deletion succeeds, discard pending operations belonging to the invalidated sessions. If deletion fails, allow the account to continue operating. Concurrent work must not recreate persistent data belonging to the deleted account.
+
 Insertion and quota checks must not allow more registered applications or preference keys than the configured maximum. Before rotating or cleaning a registration, the backend must account for valid sessions, not merely whether a WebSocket is currently connected.
 
 Partial errors in a batch must not corrupt previously stored preferences. Notifications must describe only committed changes and must not be emitted before their database transactions complete.
