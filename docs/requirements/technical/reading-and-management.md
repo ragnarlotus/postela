@@ -431,6 +431,30 @@ These validations are not an isolation guarantee against concurrent changes by a
 - Report separately the mailboxes confirmed deleted, any confirmed message changes before failure, the step where the operation stopped, and the error. Never claim that a partially successful recursive deletion was atomic or complete.
 - Refresh the actual server folder inventory and special-folder availability, and notify affected sessions of the same account through the existing IMAP monitoring architecture.
 
+**Folder deletion partial-result response (basic contract):** When the requested deletion is incomplete but some folders have been confirmed deleted, return `result.deleted: false` and `result.deleted_folders`, the array of confirmed deleted full IMAP folder paths. Immediately follow this response with a separate RTCA029 warning with code `folder-deletion-incomplete`, `data.path` identifying the folder at which execution stopped, and `data.step` identifying the failed phase (`empty` or `delete`). The representation of confirmed message changes during an incomplete emptying operation remains to be specified.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_folder",
+  "result": {
+    "deleted": false,
+    "deleted_folders": ["INBOX/Proyectos/2024"]
+  }
+}
+```
+
+```json
+{
+  "type": "warning",
+  "code": "folder-deletion-incomplete",
+  "data": {
+    "path": "INBOX/Proyectos/2025",
+    "step": "delete"
+  }
+}
+```
+
 **Unknown outcome after connection loss during IMAP `DELETE`:**
 
 1. Do **not** automatically repeat a `DELETE` command when its outcome is uncertain.
