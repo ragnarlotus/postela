@@ -111,6 +111,17 @@ Backend transactions must additionally maintain **at least one default identity 
 
 Changing the default must atomically clear the previous default and set the new one. Deleting a default identity must not leave a registered account without a default identity.
 
+**Sender-identity WebSocket operations:** Expose the following authenticated, account-scoped operations using RTCA027:
+
+| Operation | Responsibility |
+| --- | --- |
+| `get_sender_identities` | Retrieve all sender identities belonging to the authenticated account. |
+| `create_sender_identity` | Create a sender identity. |
+| `update_sender_identity` | Modify an existing sender identity, including selecting it as the default. |
+| `delete_sender_identity` | Delete a sender identity. |
+
+Use `update_sender_identity` to select the default identity; do not introduce a separate operation for that purpose. Preserve the exactly-one-default invariant and the fixed authenticated `From` address defined in RTDS009–RTDS010.
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
