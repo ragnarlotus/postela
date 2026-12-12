@@ -361,6 +361,18 @@ After successful contact creation, return only the generated contact identifier 
 }
 ```
 
+After a successful `update_contact` operation, return the explicit confirmation `result.updated: true`, without repeating the submitted contact attributes.
+
+```json
+{
+  "type": "response",
+  "operation": "update_contact",
+  "result": {
+    "updated": true
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
