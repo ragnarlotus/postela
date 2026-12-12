@@ -445,6 +445,23 @@ The backend must also notify those sessions when a change in the IMAP mailbox in
 
 Notifications must reflect committed preference changes or the current server-observed mailbox state. They must not leak mailbox or preference information to another account.
 
+When effective special-folder assignments change, reuse the `user_preferences_changed` event defined in RTDS039, including the complete effective `special_folders` object with all five roles as defined in RTGS014. Use this same event for preference modifications and changes in effective assignments caused by IMAP events; do not introduce a separate special-folder change event.
+
+```json
+{
+  "type": "user_preferences_changed",
+  "data": {
+    "special_folders": {
+      "sent": "Sent",
+      "drafts": "Drafts",
+      "trash": "Trash",
+      "junk": "Junk",
+      "archive": null
+    }
+  }
+}
+```
+
 **Related requirements:** RFDS005, RFDS023–RFDS024; RTDS018.
 
 ### Deletion and conversation settings
