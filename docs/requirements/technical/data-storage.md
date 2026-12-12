@@ -422,6 +422,7 @@ The successful HTTPS login response must provide the existing preferences of the
 | `get_user_preferences` | Retrieve the effective account-wide preferences under RTDS017 and RTGS002. |
 | `set_user_preferences` | Save account-wide preferences under RTDS016–RTDS018. |
 | `reset_user_preferences` | Remove selected account-wide preference overrides and restore their effective defaults under RTDS017. |
+| `reset_special_folders` | Remove selected special-folder role overrides and resolve their effective assignments under RTGS019. |
 | `get_client_preferences` | Retrieve the complete set of stored application-specific preferences. |
 | `set_client_preferences` | Save application-specific preferences under the batch-write rules below. |
 
