@@ -205,6 +205,18 @@ After a successful `update_sender_identity` operation, return the explicit confi
 }
 ```
 
+After successful deletion, return the explicit confirmation `result.deleted: true`.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_sender_identity",
+  "result": {
+    "deleted": true
+  }
+}
+```
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
