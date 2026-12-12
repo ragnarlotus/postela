@@ -140,6 +140,21 @@ Use `update_sender_identity` to select the default identity; do not introduce a 
 }
 ```
 
+**Sender-identity creation:** `create_sender_identity` requires `params.display_name`. The optional `reply_to` and `signature` fields default to `null` when omitted. The optional boolean `is_default` defaults to `false`; when `true`, creation and replacement of the previous default must occur atomically, preserving the exactly-one-default invariant. The backend generates the identity's `id`.
+
+```json
+{
+  "type": "request",
+  "operation": "create_sender_identity",
+  "params": {
+    "display_name": "Oscar",
+    "reply_to": null,
+    "signature": null,
+    "is_default": false
+  }
+}
+```
+
 **Related functional requirements:** RFDS006, RFDS007.
 
 ### Contacts schema
