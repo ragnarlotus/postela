@@ -608,6 +608,8 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 
 **Folder-list page bounds and empty results:** For both individual-message and grouped-conversation listings, clamp integer page requests below 1 to page 1 and requests above the last accessible page to that last page. Keep requests within the accessible range unchanged. If no results match, return page 1 with an empty list, `total_items: 0`, and `total_pages: 0`. Always report the effective page and page size. Apply these rules to explicit retrieval and automatic refresh, consistently with the advanced-search page-bound behavior in RTRM014.
 
+**Common folder identity in listing responses:** Both `message_list` and `thread_list` include `data.path` (the full IMAP folder path) and `data.uidvalidity` (the current UIDVALIDITY of that folder). Each individual message or conversation representative is identified by its own `uid`, without repeating the shared folder path or UIDVALIDITY in every entry.
+
 **Metadata retrieval and response identity:**
 
 1. Once the page's UIDs are known, retrieve their listing metadata using **one `UID FETCH` for that page**, requesting `UID`, `FLAGS`, `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`, as applicable.
