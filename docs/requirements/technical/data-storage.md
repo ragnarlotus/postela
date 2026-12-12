@@ -373,6 +373,18 @@ After a successful `update_contact` operation, return the explicit confirmation 
 }
 ```
 
+**Contact deletion:** `delete_contact` requires only `params.id`, identifying an existing contact belonging to the authenticated account. Deleting the contact also deletes its associated email addresses and telephone numbers through the cascading relationships defined in RTDS012 and RTDS013.
+
+```json
+{
+  "type": "request",
+  "operation": "delete_contact",
+  "params": {
+    "id": 2
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
