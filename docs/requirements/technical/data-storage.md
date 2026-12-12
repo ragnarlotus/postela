@@ -385,6 +385,18 @@ After a successful `update_contact` operation, return the explicit confirmation 
 }
 ```
 
+After successful contact deletion, return the explicit confirmation `result.deleted: true`.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_contact",
+  "result": {
+    "deleted": true
+  }
+}
+```
+
 ### Trusted senders and preferences schema
 
 #### RTDS015 — Trusted senders table
