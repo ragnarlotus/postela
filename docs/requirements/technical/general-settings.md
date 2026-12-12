@@ -356,6 +356,26 @@ Use the existing `set_user_preferences` operation (RTDS038), with `special_folde
 
 The backend must apply the change atomically in SQLite, preserving properties not mentioned in the update and validating the resulting effective mappings before committing.
 
+For a successful `special_folders` update through `set_user_preferences`, return the complete effective object with all five roles under `result.saved.special_folders`, following RTGS014 and RTDS038. If any submitted role assignment is invalid, reject the entire `special_folders` update atomically, preserving the previous mappings. Other valid preferences in the same request may still be saved according to RTDS038.
+
+```json
+{
+  "type": "response",
+  "operation": "set_user_preferences",
+  "result": {
+    "saved": {
+      "special_folders": {
+        "sent": "Sent",
+        "drafts": "Drafts",
+        "trash": "Trash",
+        "junk": "Junk",
+        "archive": null
+      }
+    }
+  }
+}
+```
+
 Concurrent updates must not lose unrelated properties merely because both sessions read the same prior JSON object. The transaction must preserve the previously agreed **last committed write wins** behavior for conflicting changes.
 
 **Related requirements:** RFDS023–RFDS024; RTDS005, RTDS018.
