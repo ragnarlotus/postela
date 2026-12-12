@@ -625,6 +625,29 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 }
 ```
 
+**Individual-message entry structure:** Each entry in the `data.messages` array of `message_list` uses the JSON structure below. Reuse the same message metadata for grouped-conversation representatives under RTRM007 and advanced-search entries under RTRM014 (with their separately required identity and conversation fields). `size` is the complete message size in bytes; `flags` includes the boolean fields `read`, `answered`, `flagged`, and `draft`; `has_attachments` indicates downloadable attachments. Do not include recipients, body previews, or attachment metadata in these listing entries.
+
+```json
+{
+  "uid": 12583,
+  "subject": "Reunión de proyecto",
+  "from": {
+    "name": "Pedro García",
+    "email": "pedro@example.com"
+  },
+  "date_sent": "2026-12-12T10:30:00+01:00",
+  "date_received": "2026-12-12T10:30:05+01:00",
+  "size": 24580,
+  "flags": {
+    "read": true,
+    "answered": false,
+    "flagged": true,
+    "draft": false
+  },
+  "has_attachments": true
+}
+```
+
 **Metadata retrieval and response identity:**
 
 Use `date_sent` for the date declared in the message's `Date` header and `date_received` for the IMAP `INTERNALDATE` value in individual-message listings and grouped-conversation representative metadata. Reuse these names in advanced-search results. `date_received` describes the server's internal message date, which need not equal actual SMTP delivery time for copied or imported messages.
