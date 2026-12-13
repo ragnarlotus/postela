@@ -301,7 +301,7 @@ If an administrator or user mapping points to a deleted, renamed, or otherwise u
 
 An unavailable explicit mapping does not authorize fallback to another mailbox for that same role.
 
-**Unavailable-role notification:** Use `type: "warning"`, `code: "special-folder-unavailable"`, and `data.roles` containing an array of the affected special-folder role identifiers. Do not include mailbox paths or candidate lists. The same notification applies to unresolved automatic discovery under RTGS016.
+**Unavailable-role reporting:** For an independently detected unavailable role, use the existing asynchronous `type: "warning"` notification with code `special-folder-unavailable` and `data.roles` containing the affected role identifiers. If the condition is detected while executing an explicit operation, include the applicable warning or error in that operation's result under RTCA027–RTCA029, without duplicating it as a standalone operation notification. Preserve the specific operation error or partial-result code where already defined. Do not include mailbox paths or candidate lists. Apply the same reporting rule to unresolved automatic discovery under RTGS016.
 
 ```json
 {
@@ -319,7 +319,7 @@ An unavailable explicit mapping does not authorize fallback to another mailbox f
 
 If the server advertises **exactly one eligible mailbox** for a special-use role, Postela may resolve it automatically.
 
-If no unique eligible mailbox can be identified for a role, including when multiple mailboxes advertise the same role, Postela must not select one arbitrarily. Treat the role as unavailable and use the same `special-folder-unavailable` notification defined in RTGS015. Do not expose a distinct ambiguous-assignment notification or candidate list.
+If no unique eligible mailbox can be identified for a role, including when multiple mailboxes advertise the same role, Postela must not select one arbitrarily. Treat the role as unavailable and use the same `special-folder-unavailable` reporting rule defined in RTGS015. Do not expose a distinct ambiguous-assignment code or candidate list.
 
 An existing valid user or administrator mapping retains its configured priority regardless of automatic-discovery results.
 
@@ -427,12 +427,19 @@ Use `special-folders-partially-reset` as the warning code when only some request
 
 ```json
 {
-  "type": "warning",
-  "code": "special-folders-partially-reset",
-  "data": {
-    "failed": {
-      "trash": {
-        "code": "special-folder-default-unavailable"
+  "type": "response",
+  "operation": "reset_special_folders",
+  "result": {
+    "type": "warning",
+    "code": "special-folders-partially-reset",
+    "data": {
+      "reset": {
+        "sent": "Sent"
+      },
+      "failed": {
+        "trash": {
+          "code": "special-folder-default-unavailable"
+        }
       }
     }
   }
