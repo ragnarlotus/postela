@@ -1224,7 +1224,7 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 }
 ```
 
-**Partial message flag update response:** When the requested flag state is confirmed for some but not all targets, return `result.type: "warning"`, `result.code: "message-flags-update-incomplete"`, and `result.data.updated_messages` containing only the full identities (`folder`, `uidvalidity`, `uid`) confirmed to have the requested state. Do not include failed or uncertain messages as updated or repeat the requested flag and value.
+**Partial message flag update response:** When some but not all requested flag states are confirmed across the target messages, including partial completion on a single message, return `result.type: "warning"`, `result.code: "message-flags-update-incomplete"`, and `result.data.updated_messages`. Each entry contains the full physical identity (`folder`, `uidvalidity`, `uid`) and a `flags` object containing exclusively the requested flag states confirmed for that message, including states already matching the request. Include only messages with at least one confirmed requested state. Do not include unconfirmed or failed flag states, omitted flags, or messages with no confirmed requested state. The successful response remains unchanged when all requested states are confirmed for every target.
 
 ```json
 {
@@ -1238,7 +1238,10 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
         {
           "folder": "INBOX",
           "uidvalidity": 1742638800,
-          "uid": 12583
+          "uid": 12583,
+          "flags": {
+            "read": false
+          }
         }
       ]
     }
@@ -1246,9 +1249,7 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 }
 ```
 
-**Multiple-flag partial outcomes (pending):** The existing partial-result example covers a single requested flag. The representation of independently confirmed flag states when several flags are requested, including partial completion on a single message, remains to be specified.
-
-**Message flag update errors:** When the requested flag state cannot be confirmed for any target message, use the standard request-bound error response under RTCA027 and RTCA029 with the following codes:
+**Message flag update errors:** When no requested flag state can be confirmed for any target message, use the standard request-bound error response under RTCA027 and RTCA029 with the following codes:
 
 | Code | Meaning |
 | --- | --- |
@@ -1259,7 +1260,7 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 | `message-flags-update-failed` | The flag update is confirmed to have failed. |
 | `message-flags-update-uncertain` | The outcome of the flag update cannot be established reliably. |
 
-When an update outcome is uncertain, attempt to verify the current flag state before returning an error. If the requested state is confirmed for at least one but not all target messages, use the approved `result.type: "warning"` partial-result response instead. If all requested states are confirmed, use the successful response. Never present an unconfirmed update as successful.
+When an update outcome is uncertain, attempt to verify the current requested flag states before returning an error. If at least one but not all requested message/flag states are confirmed, use the approved `result.type: "warning"` partial-result response instead. If every requested flag state is confirmed for every target, use the successful response. Never present an unconfirmed update as successful.
 
 **Mark one or multiple messages as read or unread (`\Seen`):**
 
