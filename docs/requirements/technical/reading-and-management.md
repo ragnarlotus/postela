@@ -1300,7 +1300,7 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 }
 ```
 
-**Partial mark-folder-as-read response:** If the requested state is confirmed for some but not all targeted unread messages, return `result.type: "warning"` and `result.code: "message-flags-update-incomplete"` in the same response. Do not return individual UIDs or counters; synchronize the actual state through the existing mechanisms. When no requested change can be confirmed, return the applicable error under RTCA029. The detailed operation-specific error mapping remains to be defined.
+**Partial mark-folder-as-read response:** If the requested state is confirmed for some but not all targeted unread messages, return `result.type: "warning"` and `result.code: "message-flags-update-incomplete"` in the same response. Do not return individual UIDs or counters; synchronize the actual state through the existing mechanisms. When no requested change can be confirmed, return the applicable error under RTCA029.
 
 ```json
 {
@@ -1312,6 +1312,28 @@ When an update outcome is uncertain, attempt to verify the current flag state be
   }
 }
 ```
+
+**Mark-folder-as-read errors:** Return `result.type: "error"` and the applicable `result.code`, without `result.data`, when the operation fails without any confirmed successful update. Reuse the following codes:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The requested folder does not exist. |
+| `folder-not-selectable` | The requested folder does not permit selecting messages. |
+| `message-flags-update-failed` | The set of unread messages could not be obtained or updated. |
+| `message-flags-update-uncertain` | The update outcome cannot be established reliably. |
+
+```json
+{
+  "type": "response",
+  "operation": "mark_folder_as_read",
+  "result": {
+    "type": "error",
+    "code": "message-flags-update-failed"
+  }
+}
+```
+
+If a partial update is confirmed, use the already approved `result.type: "warning"` with code `message-flags-update-incomplete` instead.
 
 **Mark all unread messages in one folder as read:**
 
