@@ -311,7 +311,7 @@ The administrator must be able to override the default through TOML, and the use
 
 #### RFRM036 — Delete selected messages
 
-A `delete_messages` operation must accept a source folder and a **list of client-selected UIDs** and apply the account's deletion policy only to those messages.
+A `delete_messages` operation must accept one or more source folders, each with its `UIDVALIDITY` and a **list of client-selected UIDs**, and apply the account's deletion policy per source folder only to those messages.
 
 When deleting messages **already in `Trash`**, Postela must delete them permanently regardless of `delete_to_trash`.
 
@@ -329,13 +329,13 @@ The backend must not track which messages were visually selected in a client's p
 
 #### RFRM038 — Delete messages belonging to a conversation
 
-A `delete_thread` operation must support deleting the **identified physical messages belonging to a conversation**, including distinct physical copies sharing the same `Message-ID`.
+Postela must support deleting the **identified physical messages belonging to a conversation**, including distinct physical copies sharing the same `Message-ID`, using `delete_thread` from grouped listings and `delete_messages` from open conversations.
 
 **When initiated from a grouped folder listing**, `delete_thread` must respect the account-wide `thread_multifolder` preference: **`false`** affects only related messages in the selected folder, while **`true`** includes related messages across the account, including `Sent` and `Archive`. The source folder identifies the grouped-list context.
 
-**When initiated from an open conversation displayed through `read_thread`**, `delete_thread` must apply to **all discovered related physical messages across the account**, independently of `thread_multifolder`, including physically distinct copies sharing a `Message-ID`.
+**When initiated from an open conversation displayed through `read_thread`**, `delete_messages` must apply to **all discovered related physical messages across the account**, independently of `thread_multifolder`, including physically distinct copies sharing a `Message-ID`.
 
-From an **open conversation**, the client may supply the folder/`UIDVALIDITY`/UID identifiers already returned by `read_thread`; Postela must not repeat conversation discovery solely to perform that action. The backend must validate those message identifiers and apply the account-wide open-conversation scope before modifying them.
+From an **open conversation**, the client supplies the folder/`UIDVALIDITY`/UID identifiers already returned by `read_thread`, grouped by source folder in `delete_messages`; Postela must not repeat conversation discovery solely to perform that action. The backend must validate those message identifiers and apply the account-wide open-conversation scope before modifying them.
 
 From a **grouped listing**, the client can supply the representative identifier; Postela must locate the related messages needed for the effective scope before acting. Complete-conversation deletion must **not be restricted to the detailed conversation view**.
 
