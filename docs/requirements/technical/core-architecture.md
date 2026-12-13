@@ -360,16 +360,16 @@ The operation takes no parameters and applies only to the session bound to the c
   "type": "response",
   "operation": "logout",
   "result": {
-    "logged_out": true
+    "type": "success"
   }
 }
 ```
 
-`result.logged_out: true` confirms that the logout has completed successfully. An empty or absent result is not a positive confirmation of logout. The standard operation-error contract remains unchanged.
+`result.type: "success"` confirms that the logout has completed successfully. A missing response or a non-success result is not a positive confirmation of logout. The standard operation-error contract remains unchanged.
 
-**Explicit logout sequence:** First invalidate the session and its token; then send the successful response with `result.logged_out: true` over the existing WebSocket; finally close that WebSocket using the already defined session-invalidation close code `4001` under `RTSN015`. The positive response must not be sent before the session and token have actually been invalidated.
+**Explicit logout sequence:** First invalidate the session and its token; then send the successful response with `result.type: "success"` over the existing WebSocket; finally close that WebSocket using the already defined session-invalidation close code `4001` under `RTSN015`. The positive response must not be sent before the session and token have actually been invalidated.
 
-**Communication failure during explicit logout:** If the WebSocket disconnects after the user requests logout but before the client receives `result.logged_out: true`, the client must end its local session without attempting to reconnect. The missing positive operation response must not be treated as confirmation of successful remote logout. If the backend has not already invalidated the session, it independently expires it under the disconnected-session retention policy in `RTCA020`. This explicit user-requested logout case is an exception to automatic WebSocket reconnection under `RTSN014`–`RTSN015`.
+**Communication failure during explicit logout:** If the WebSocket disconnects after the user requests logout but before the client receives `result.type: "success"`, the client must end its local session without attempting to reconnect. The missing positive operation response must not be treated as confirmation of successful remote logout. If the backend has not already invalidated the session, it independently expires it under the disconnected-session retention policy in `RTCA020`. This explicit user-requested logout case is an exception to automatic WebSocket reconnection under `RTSN014`–`RTSN015`.
 
 The backend must not persist sessions or session tokens for restoration after a process restart. **Restarting the backend invalidates all existing sessions**, and clients must authenticate again.
 
@@ -459,8 +459,8 @@ The WebSocket protocol must support these message categories:
 
 - **Request:** a JSON object with `type: "request"` and an `operation` name. Include the `params` object when the operation requires parameters; for operations requiring no parameters, `params` is optional and may be omitted.
 - **Client context message:** a JSON object with `type: "context"` and required `data` containing an active context object or `null`. It communicates the session's current presentation context under `RTSN008`, independently of the request/response operation envelope. Newly authenticated sessions start with every context flag disabled; temporary IMAP or WebSocket reconnections preserve the flags and active listing parameters of existing valid sessions under `RTSN017`. `null` disables context-dependent automatic data updates, not authentication, account monitoring, or context-independent notifications. The initial active-context object contains the independent boolean flags `folder_tree`, `folder_list`, and `quota` defined in `RTSN008`; multiple flags can be enabled simultaneously. Each valid message replaces all previous context flags. Every supported flag is required in an object and must be a JSON boolean; `data: null` is equivalent to all flags being `false`. Successful context updates do not produce a response or acknowledgement. Enabling a context flag does not initiate a data query or initial snapshot; explicit retrieval remains a separate operation under `RTSN008`. Invalid context messages are rejected atomically without changing the previous context, with `{ "type": "error", "code": "invalid-context" }` under `RTSN008`. Malformed JSON retains the `invalid-json` contract.
-- **Response:** a JSON object with `type: "response"`, the corresponding `operation` name, and **exactly one** of `result` or `error`, without requiring a request identifier. **Exceptions:** successful folder-hierarchy retrieval uses `type: "folder_tree"`, successful individual-message folder-page retrieval uses `type: "message_list"`, successful grouped-conversation folder-page retrieval uses `type: "thread_list"`, and successful quota retrieval uses `type: "quota"`, each with the same `data` contract as its backend-pushed update. Failures of the originating requests still use the standard `response`/`error` envelope.
-- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the **current state needed by the client**, without requiring a preceding request. These updates are produced by the backend after processing IMAP changes under `RTSN008`–`RTSN009`; they must not be replaced by change-only signals requiring a separate frontend refresh request. The **complete folder hierarchy** always uses `type: "folder_tree"` with the same `data` schema, whether sent in response to an initial/explicit retrieval or after a server-side change.
+- **Response:** a JSON object with `type: "response"`, the corresponding `operation`, and a required `result` object containing `type` (`success`, `warning`, or `error`), `code` when required, and optional `data`. All identifiable WebSocket requests use this response envelope; there are no successful retrieval exceptions or root `error` objects. No universal request identifier is required.
+- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the current state needed by the client, without requiring a preceding request. Preserve the existing `folder_tree`, `message_list`, `thread_list`, and `quota` push envelopes. Explicit retrieval uses the response envelope, reusing the underlying data schema.
 - **Supplemental folder change event:** an asynchronous JSON object whose specific `type` identifies a confirmed folder change and whose `data` contains the affected paths. Under `RTSN006`, `folder_created`, `folder_deleted`, and `folder_renamed` are sent **in addition to** the complete refreshed folder tree, to sessions authorized for the account whose current context requires the folder tree, regardless of which folder they are viewing. These events are not user-facing `info`/`warning`/`error` notifications and do not require a separate client fetch.
 - **Asynchronous notification:** an independent JSON object with required root fields `type` (severity: `"info"`, `"warning"`, or `"error"`) and `code` (stable event identifier), plus optional `data` for structured context. Notifications have **no `message` field**. The backend decides severity; the frontend chooses the localized display text by `code` and presentation by `type`. Notifications do not replace backend-pushed state updates or require a frontend refresh request.
 
@@ -480,17 +480,35 @@ This example illustrates **only the envelope**, not a complete valid advanced-se
 
 **Approved backend response envelope:**
 
-Successful operation:
+Successful operation without data:
+
+```json
+{"type":"response","operation":"mark_folder_as_read","result":{"type":"success"}}
+```
+
+Successful retrieval:
 
 ```json
 {
   "type": "response",
   "operation": "search",
   "result": {
-    "messages": [],
-    "total": 0,
-    "page": 1,
-    "total_pages": 0
+    "type": "success",
+    "data": {"messages": [], "total": 0, "page": 1, "total_pages": 0}
+  }
+}
+```
+
+Partial result:
+
+```json
+{
+  "type": "response",
+  "operation": "search",
+  "result": {
+    "type": "warning",
+    "code": "search-incomplete",
+    "data": {"messages": [], "total": 0, "page": 1, "total_pages": 0, "failed_folders": [{"folder":"Archive"}]}
   }
 }
 ```
@@ -498,20 +516,12 @@ Successful operation:
 Failed operation:
 
 ```json
-{
-  "type": "response",
-  "operation": "search",
-  "error": {
-    "code": "invalid-search-criteria"
-  }
-}
+{"type":"response","operation":"search","result":{"type":"error","code":"invalid-search-criteria"}}
 ```
 
-The response's `operation` identifies the requested operation. A successful response contains `result`, whereas a failed response contains `error` following the shared object defined in `RTCA029`. **Never include both** `result` and `error` in the same response. For `send_message`, a processed request returns its SMTP submission outcome in `result` under `RTCD026`, even when SMTP submission fails or its acceptance is uncertain. In this operation, `result.sent` determines the sending outcome; `error` remains reserved for request-processing failures. The approved success-envelope exceptions are folder-tree retrieval (`type: "folder_tree"`), individual-message folder-page retrieval (`type: "message_list"`), grouped-conversation folder-page retrieval (`type: "thread_list"`), and quota retrieval (`type: "quota"`): all four deliver `data` rather than a `type: "response"`/`result` message; retrieval errors remain ordinary error responses bound to the operation.
+All responses contain a required result object. Its required type is success for complete success, warning for partial success or recoverable secondary failures, and error for failure or unconfirmed outcomes without confirmed usable success. Code is required for warning and error; omit it for success unless an operation explicitly defines a success code. Data is optional and contains the existing operation-specific payload or structured error context. Do not include redundant success booleans or a root error field. Operation-specific business data (including counts and actual message flags) retains its types and meaning. See RTCA029 for multiple warning conditions and cached partial results.
 
-**Asynchronous backend-pushed state updates:** A folder-counter change uses the complete `folder_tree` contract under `RTSN005`, not a separate counter-only message. Individual-message folder-page delivery always uses `type: "message_list"` with the same `data` schema for successful explicit retrieval and automatic refresh, including the complete visible-page messages and pagination, together with the affected folder and effective view context under `RTSN009` and `RTRM006`. Grouped-conversation folder-page delivery always uses `type: "thread_list"` with the same grouped-list `data` schema for successful explicit retrieval and automatic refresh under `RTSN009` and `RTRM007`. When grouping is unavailable and retrieval falls back to an individual-message page, use `message_list`. Do not define separate initial-response and update formats for either listing type. Successful explicit quota retrieval and automatic quota refresh both use `type: "quota"` with the same `data` schema (`used` and `limit`) under `RTRM002`.
-
-**Complete folder-tree delivery (initial/explicit retrieval and later changes):** The message always has `type: "folder_tree"` and `data` containing the complete hierarchy including counters in the single folder-inventory schema defined by `RTRM001`, whether the change affects counters, structure, or subscriptions. Do not define separate initial-response and update payload formats; this is a documented exception to the generic successful request-response envelope.
+**Explicit retrieval versus asynchronous state updates:** Explicit folder-tree, quota and folder-message queries return the common response envelope, putting the corresponding state payload into result.data. Preserve the existing push data schemas for independent updates: folder_tree, message_list, thread_list and quota. For get_folder_messages only, include result.data.mode as "message_list" or "thread_list" to distinguish the effective listing mode; the remaining data fields match the existing listing payload. Automatic updates still identify the listing mode by the outer message type. Do not change the push payload or require a frontend fetch after a push. Explicit queries remain independent of enabled automatic-update contexts.
 
 **Supplemental folder change event envelopes (approved under `RTSN006`):**
 
@@ -565,16 +575,10 @@ Information (only when the new-mail arrival is reliably established):
 }
 ```
 
-Warning (an operation returned usable partial results):
+Warning (a special-folder assignment became unavailable independently of an explicit request):
 
 ```json
-{
-  "type": "warning",
-  "code": "search-incomplete",
-  "data": {
-    "failed_folders": ["Archive"]
-  }
-}
+{"type":"warning","code":"special-folder-unavailable","data":{"roles":["archive"]}}
 ```
 
 Error (a change was detected but the refreshed state could not be retrieved):
@@ -595,13 +599,13 @@ A single IMAP change may produce one or more state updates and, only when justif
 
 **Do not require `request_id` or another universal request identifier in the initial protocol solely to correlate requests and responses.** This does not prohibit identifiers if a concrete operation or the finalized transport protocol establishes a justified need.
 
-**Dispatch each valid response as soon as its result or error is available.** Do not impose a separate FIFO response-order requirement or hold a completed response solely to wait for another request. A newer replaceable query may supersede an older query's response under `RTCA030`–`RTCA031`; accepted side-effecting operations remain protected by their execution queue in `RTCA033`. When an operation produces a `type: "warning"` notification, transmit the response and warning consecutively with no interleaved outgoing messages, as established in `RTCA029`. The bounded technical outbound WebSocket queue under `RTCA034` remains independent of application-level response ordering.
+**Dispatch each valid response as soon as its result or error is available.** Do not impose a separate FIFO response-order requirement or hold a completed response solely to wait for another request. A newer replaceable query may supersede an older query's response under `RTCA030`–`RTCA031`; accepted side-effecting operations remain protected by their execution queue in `RTCA033`. Operation warnings are contained in the response itself; no response-and-warning adjacency rule is needed. The bounded technical outbound WebSocket queue under `RTCA034` remains independent of application-level response ordering.
 
 The `operation` name identifies the active replaceable query within its authenticated session; the latest query of that operation supersedes earlier unfinished queries of the same operation, regardless of `params`. Independent operations may complete and respond out of order. Cross-operation exclusions, if needed, must be specified explicitly for the affected operations rather than assumed globally.
 
 **Handling invalid client requests:**
 
-1. If a valid JSON request identifies an `operation` but the operation is **unknown** or its `params` are **invalid**, return a `type: "response"` message containing that received `operation` and an identifiable `error` object following `RTCA029`. Do not execute the invalid request; the error does not by itself close the WebSocket or invalidate the authenticated session.
+1. If a valid JSON request identifies an `operation` but the operation is **unknown** or its `params` are **invalid**, return a `type: "response"` message containing that received `operation` and `result.type: "error"` with the applicable `result.code` following RTCA029. Do not execute the invalid request; the error does not by itself close the WebSocket or invalidate the authenticated session.
 2. If the incoming message is **not valid JSON**, or a message of `type: "request"` cannot identify its `operation` because that field is missing, send a standalone asynchronous notification with `type: "error"` and the appropriate root `code`, rather than fabricating a response bound to an unknown operation. Use the distinct codes `invalid-json` and `missing-operation` for these respective cases, and include contextual `data` only if useful. Do not send a `message` field.
 3. Keep the WebSocket and valid authenticated session open for these ordinary protocol/request-validation failures. Existing security, session-expiration, and protocol-version rules may independently require disconnecting; this rule must not override those conditions.
 4. Ensure the client receives error information instead of waiting indefinitely for an invalid request to succeed. Neither kind of validation failure requires a `request_id`.
@@ -657,49 +661,25 @@ For a request missing its operation name, use the same `type: "error"` with `cod
 
 **RTCA028 is complete for the approved scope.** The independent version numbers, exact-match revision validation during HTTPS login, structured HTTP 400/409 errors, and session-bound WebSocket compatibility checks are defined. General HTTPS login envelopes and other authentication details remain governed by their corresponding requirements.
 
-#### RTCA029 — Consistent errors and session failures
+#### RTCA029 — Consistent operation outcomes, notifications and session failures
 
-Operation failures must use stable, language-independent error codes, with enough detail for the client to select an appropriate user-facing message. The same concrete failure uses the same code whether retrieval was explicitly requested or initiated automatically by the backend. Explicit failures use the request-bound error object; automatic failures use the standalone `type: "error"` notification with root `code` and optional structured `data` under `RTCA027`. Define operation-specific codes in their corresponding requirements and maintain a single shared catalog; do not replace them with a generic automatic-refresh error code.
+Use stable language-independent codes, documented in the relevant operation requirements and a shared catalog. The same concrete failure uses the same code in a request-bound result or a backend-initiated notification.
 
-**Distinguish an operation failure from a partially completed operation across all modules:**
+**WebSocket operation results:**
 
-- **Operation failure that prevents completion:** return an identifiable error in the response associated with the originating client request, using the response category defined in `RTCA027`. The explicit SMTP submission outcome defined in `RTCD026` is returned in `result`, not as a request-processing error; post-submission partial failures remain subject to the separate-warning rule.
-- **Operation completed with partial results or recoverable failures:** return the available successful result in the response and send a **separate warning notification** associated with the request that triggered the operation. The client may use this notification to display a toast explaining the partial outcome. Do not embed that warning in the successful result payload or incorrectly report a complete success.
+- Complete success: result.type is success; include result.data only when the operation returns useful data.
+- Partial success or recoverable secondary failure: result.type is warning, result.code identifies the condition, and optional result.data contains both confirmed operation results and relevant warning context. Do not report unconfirmed changes as successful.
+- Complete failure or an uncertain outcome with no confirmed usable success: result.type is error, result.code identifies the failure or uncertainty, and optional result.data contains the structured error context. Never include a root error object in an identifiable WebSocket operation response.
 
-Backend-originated warning notifications must not, solely because they were sent, terminate an active advanced search or discard its session cache. Any independent invalidation resulting from actual relevant IMAP state changes remains subject to the existing search-cache rules.
+A warning caused by executing a request is part of that response, not a separate notification. For multiple warning conditions in one operation, use the first applicable code in the operation's established warning order as result.code, preserve its context in result.data, and include additional conditions in result.data.warnings as objects with code and optional data. This retains each specific code in one response. If no order is already specified, use the order of the documented secondary steps. Do not emit duplicate standalone notifications for these operation outcomes.
 
-**Common JSON error object for failed operations and HTTPS requests:**
+**Independent asynchronous notifications:** Preserve the root type (info, warning or error), code and optional data envelope in RTCA027. Use it for independently detected events and failures of automatic retrieval, and for malformed or unidentifiable requests as already specified. State updates retain their own envelopes. Do not change the scope or routing of these communications.
 
-1. Represent an error as a JSON object with a required stable, language-independent string `code` and optional structured `details` for operation-specific context. **Do not include a `message` field** in WebSocket error responses or HTTPS error responses.
-2. For example: `{ "code": "folder-not-found", "details": { "folders": ["Archive/2025"] } }`.
-3. Place this object in the error-bearing response associated with the originating request: under the `error` field of the WebSocket response envelope in `RTCA027`, or within the existing HTTP endpoint's error envelope. This shared object does not change the enclosing HTTP response shape or its status code.
-4. The frontend uses `code` to select a localized user-facing message; `details` supplies structured information when needed. The backend maintains documented meanings for the codes and retains technical diagnostics in server logs instead of transmitting them in an error `message`.
+**HTTPS errors:** Retain the existing HTTP status codes and HTTP JSON error envelope, with a required error.code and optional error.details. The WebSocket result migration does not change HTTPS login, download or other HTTP contracts. No response or notification contains a localized message field; the frontend localizes codes, and technical diagnostics stay in logs.
 
-**Common warning notification and ordered delivery after a partial result:**
+**Cached partial results:** Report newly detected partial search failures in the response that performs the search or regenerates invalidated results. Later requests successfully serving a page from the same cached incomplete result use success for the page retrieval and do not repeat the earlier warning; the frontend retains the known incomplete-search state until a new search or regeneration replaces it. A new execution with partial failures returns warning again. Preserve cached completeness information and existing invalidation rules; reporting an outcome does not itself invalidate a search cache.
 
-1. Send a separate asynchronous WebSocket notification with `type: "warning"`, a required root `code`, and optional contextual `data`, following `RTCA027`. The client presents it as a warning based on `type` and selects the localized text using `code`, without a diagnostic `message` field. This is separate from the error object used in request responses.
-2. Example: `{ "type": "warning", "code": "search-incomplete", "data": { "failed_folders": [{ "folder": "Archive" }] } }`.
-3. First send the successful response containing only the results obtained, then **immediately send its warning notification through the same session WebSocket, with no other outgoing message interleaved between them**. Coordinate outbound writes/queueing to guarantee that order and adjacency even if other backend operations are concurrent.
-4. **Do not include `request_id`** in this warning notification or require request-identifier correlation for displaying it. The warning is an autonomous frontend notification, not part of the successful result JSON. Its severity is defined by `type` rather than inferred from `code`.
-5. Sending the warning does not, by itself, invalidate or release search caches; retain the independently defined IMAP state-change invalidation rules.
-
-**Warning repetition policy:**
-
-1. Emit **one warning per newly detected partial-operation failure**, immediately after that operation's available-result response as specified above. The warning reflects the partial failure detected in that execution, not the mere existence of previously recorded failure information.
-2. For advanced searches, issue a warning when the **initial search** has partial mailbox failures, or when an explicitly **new search** has partial failures.
-3. **Do not resend the previous warning** when serving later pages from the same cached incomplete search result. Reusing an already-known partial result is not a new failure.
-4. If the cached search result is independently invalidated and a subsequent page request **regenerates** the search, report any **new partial failures from that regeneration** with a new warning. This also applies if the same mailboxes fail again during the new execution.
-5. Apply the same principle to other operations: reuse of a previously produced partial result does not, by itself, justify another warning; a newly executed operation with a newly detected partial failure does.
-
-**No error or notification payload contains a `message` field.** Failed WebSocket operations and HTTPS requests return the shared `code`/`details` error object; asynchronous notifications use the root `type`/`code` and optional `data` contract of `RTCA027`. Maintain documented meanings and emission conditions for all error and notification codes for frontend localization, and store technical diagnostics in backend logs.
-
-The general WebSocket request/response envelope remains separately defined under `RTCA027`; this requirement fixes the warning notification, its adjacent delivery, and its repeat policy.
-
-An ordinary operation failure must not terminate other requests, the authenticated session, or its WebSocket.
-
-An invalid or expired session must produce a recognizable session error and definitive disconnection, requiring new authentication. The client is responsible for presenting localized messages.
-
-**RTCA029 is complete for the approved scope.** The general WebSocket message envelope and any necessary response-correlation mechanism remain in `RTCA027`; the comprehensive, cross-module error-code catalog may be specified separately without reopening this requirement.
+An ordinary operation failure must not terminate other requests, the authenticated session, or its WebSocket. Invalid or expired sessions require recognizable session failure and definitive disconnection under the existing session rules.
 
 #### RTCA030 — Per-session query supersession and side-effecting operations
 
@@ -741,7 +721,7 @@ An operation must release its IMAP connection when it completes or times out.
 
 #### RTCA033 — Bounded per-session queue for side-effecting operations
 
-Maintain a **FIFO execution queue per authenticated session for accepted side-effecting operations**, preserving their arrival order. A later frontend request must not supersede, reorder, or discard an accepted state-changing operation merely because it is older. Execute queued operations in order subject to available resources and the established safe completion/uncertain-outcome rules. **Do not impose a separate FIFO queue on their responses:** send each result or error when the operation completes, subject only to the response-and-warning adjacency rule in `RTCA029` and the technical outbound queue in `RTCA034`.
+Maintain a **FIFO execution queue per authenticated session for accepted side-effecting operations**, preserving their arrival order. A later frontend request must not supersede, reorder, or discard an accepted state-changing operation merely because it is older. Execute queued operations in order subject to available resources and the established safe completion/uncertain-outcome rules. **Do not impose a separate FIFO queue on their responses:** send each result or error when the operation completes, subject only to the technical outbound queue in `RTCA034`.
 
 Keep queue capacity and maximum waiting time administrator-configurable. The capacity defaults to `"auto"` under `RTCA007`; the waiting time does not accept `auto`. Use the following administrative TOML defaults for the operation queue and the outbound WebSocket queue under `RTCA034`:
 
