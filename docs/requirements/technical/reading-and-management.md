@@ -1630,7 +1630,7 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 }
 ```
 
-The existing partial and uncertain response data schemas still require adaptation to multiple source mailboxes; their revised contracts are pending approval.
+The existing uncertain-error response data schema still requires adaptation to multiple source mailboxes; its revised contract is pending approval.
 
 **Successful message deletion response:** When deletion of every requested message is confirmed, whether by moving the messages to Trash or by permanently deleting them according to the effective deletion policy, return `result.type: "success"` using the standard response envelope. Omit `result.data`. Synchronize affected folder listings and counters through the established mechanisms.
 
@@ -1644,7 +1644,7 @@ The existing partial and uncertain response data schemas still require adaptatio
 }
 ```
 
-**Partial message deletion response:** When some requested deletions or intermediate copy stages are confirmed but the operation is not completely successful, return `result.type: "warning"`, `result.code: "message-deletion-incomplete"`, and `result.data` with `deleted_uids` (messages whose deletion is confirmed, whether by complete movement to Trash or permanent deletion), `copied_uids` (messages confirmed copied to Trash but whose removal from the source has not been confirmed), and `uncertain_uids` (messages whose outcome cannot be established reliably). All UIDs refer to the source mailbox. Include all three arrays; `copied_uids` is empty for permanent deletion. Preserve the existing prohibition on automatically repeating completed or uncertain destructive operations and synchronize actual server state through the established mechanisms.
+**Partial message deletion response:** When some requested deletions or intermediate copy stages are confirmed but the operation is not completely successful, return `result.type: "warning"`, `result.code: "message-deletion-incomplete"`, and `result.data.sources`, grouping the results by source mailbox. Each source group identifies its `folder` and `uidvalidity` and contains `deleted_uids` (messages whose deletion is confirmed, whether by complete movement to Trash or permanent deletion), `copied_uids` (messages confirmed copied to Trash but whose removal from the source has not been confirmed), and `uncertain_uids` (messages whose outcome cannot be established reliably). All UIDs refer to their respective source mailbox. Include all three arrays in each returned group; `copied_uids` is empty for permanent deletion. Unlike `delete_thread`, do not include `failed_uids`: the frontend already knows the complete set of requested physical identities and can determine failed messages by exclusion. Preserve the existing prohibition on automatically repeating completed or uncertain destructive operations and synchronize actual server state through the established mechanisms.
 
 ```json
 {
@@ -1654,9 +1654,22 @@ The existing partial and uncertain response data schemas still require adaptatio
     "type": "warning",
     "code": "message-deletion-incomplete",
     "data": {
-      "deleted_uids": [12583],
-      "copied_uids": [12584],
-      "uncertain_uids": [12585]
+      "sources": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "deleted_uids": [12583],
+          "copied_uids": [12584],
+          "uncertain_uids": []
+        },
+        {
+          "folder": "Sent",
+          "uidvalidity": 1742638900,
+          "deleted_uids": [],
+          "copied_uids": [],
+          "uncertain_uids": [321]
+        }
+      ]
     }
   }
 }
