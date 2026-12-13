@@ -1953,6 +1953,18 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 }
 ```
 
+**Successful spam-classification response:** For both `mark_as_spam` and `mark_thread_as_spam`, return `result.type: "success"` in the standard response envelope, using the requested operation name and omitting `result.data`, when all eligible messages are confirmed moved into Junk, or when all affected messages are excluded because they are already in the effective Sent or Junk mailboxes and no movement is necessary. For grouped-list requests, the applicable conversation membership must have been determined completely within the effective scope. Intentional Sent and Junk exclusions are neither failures nor partial results. The required special-folder validations remain applicable. Synchronize affected listings and counters through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_as_spam",
+  "result": {
+    "type": "success"
+  }
+}
+```
+
 **Mark as spam by moving selected physical messages to Junk:**
 
 1. Provide `mark_as_spam` and `mark_thread_as_spam`. Resolve and validate both effective special `sent` and `junk` mailboxes through `RTGS` (user override, administrator mapping, then IMAP `SPECIAL-USE`) before modifying any messages. Reject either operation if either required mailbox is unavailable or ineligible for its role.
