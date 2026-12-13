@@ -1516,6 +1516,24 @@ If some but not all requested states are confirmed, including incomplete members
 }
 ```
 
+**Partial message move response:** When some requested moves or intermediate copy stages are confirmed but the operation is not completely successful, return `result.type: "warning"`, `result.code: "message-move-incomplete"`, and `result.data` with `moved_uids` (messages whose complete move is confirmed), `copied_uids` (messages confirmed copied to the destination but whose removal from the source has not been confirmed), and `uncertain_uids` (messages whose outcome cannot be established reliably). All UIDs refer to the source mailbox. Distinguish confirmed complete moves, confirmed copies without confirmed source removal, and otherwise uncertain outcomes; do not report an unconfirmed move as completed. Preserve the existing prohibition on automatically repeating a completed or uncertain move or copy stage. Synchronize actual source and destination state through the existing mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "move_messages",
+  "result": {
+    "type": "warning",
+    "code": "message-move-incomplete",
+    "data": {
+      "moved_uids": [12583],
+      "copied_uids": [12584],
+      "uncertain_uids": [12585]
+    }
+  }
+}
+```
+
 **Primary mechanism: `UID MOVE` (RFC 6851):**
 
 1. Accept the **source folder, its `UIDVALIDITY`, and the selected message UIDs** from the client, together with the destination folder. The destination must be a different, existing mailbox capable of storing messages.
