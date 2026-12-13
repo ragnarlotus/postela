@@ -843,6 +843,27 @@ The `read_message` operation must retrieve **only the message explicitly request
 }
 ```
 
+**Recipient and reply-address response fields:** Include `to`, `cc`, `bcc`, and `reply_to` directly in the `read_message` result. All four properties are required arrays of address objects with `name` and `email`, using `null` for an unavailable display name. Return an empty array when the corresponding header supplies no addresses. Expose only blind-copy addresses present in the stored message, and do not synthesize `reply_to` from `from` when the Reply-To header is absent. This uses the address structure already established for listing metadata and composition under RTCD002.
+
+```json
+{
+  "to": [
+    {
+      "name": "Óscar",
+      "email": "oscar@example.com"
+    }
+  ],
+  "cc": [],
+  "bcc": [],
+  "reply_to": [
+    {
+      "name": null,
+      "email": "contacto@example.com"
+    }
+  ]
+}
+```
+
 **Initial metadata and MIME-structure retrieval:**
 
 1. After validating the mailbox's `UIDVALIDITY`, use a `UID FETCH` request targeted to the selected message to obtain `ENVELOPE`, `FLAGS`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`.
