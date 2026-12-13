@@ -1534,6 +1534,36 @@ If some but not all requested states are confirmed, including incomplete members
 }
 ```
 
+**Message move errors:** When no complete move or intermediate copy stage is confirmed, return `result.type: "error"` and the applicable `result.code`:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The source folder does not exist. |
+| `folder-not-selectable` | The source folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the source folder's current UIDVALIDITY. |
+| `message-not-found` | A requested message does not exist in the source folder. |
+| `folder-destination-not-found` | The destination folder does not exist. |
+| `invalid-folder-destination` | The destination is the source folder or does not permit storing messages. |
+| `message-move-not-supported` | Neither of the approved move mechanisms is supported by the server. |
+| `message-move-failed` | The move is confirmed to have failed without confirmed changes. |
+| `message-move-uncertain` | The move outcome cannot be established reliably. |
+
+Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids` with the source UIDs whose outcome cannot be confirmed. All other errors omit `result.data`. When at least one complete move or intermediate copy is confirmed but the operation is incomplete, use the approved `message-move-incomplete` warning response instead. Preserve the existing verification and no-automatic-retry rules for uncertain outcomes.
+
+```json
+{
+  "type": "response",
+  "operation": "move_messages",
+  "result": {
+    "type": "error",
+    "code": "message-move-uncertain",
+    "data": {
+      "uncertain_uids": [12583, 12584]
+    }
+  }
+}
+```
+
 **Primary mechanism: `UID MOVE` (RFC 6851):**
 
 1. Accept the **source folder, its `UIDVALIDITY`, and the selected message UIDs** from the client, together with the destination folder. The destination must be a different, existing mailbox capable of storing messages.
