@@ -1711,6 +1711,18 @@ Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_
 }
 ```
 
+**Successful folder emptying response:** When deletion of every message in the initial UID set is confirmed, or the initial UID set is empty, return `result.type: "success"` using the standard response envelope. Omit `result.data`. Synchronize affected folder listings and counters through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "empty_folder",
+  "result": {
+    "type": "success"
+  }
+}
+```
+
 **Empty a selected folder without explicit message selection:**
 
 1. Provide a separate `empty_folder` operation accepting **only the target mailbox**; do not require client-supplied message UIDs or use the selected items from a paginated client listing.
