@@ -1280,6 +1280,18 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 }
 ```
 
+**Successful mark-folder-as-read response:** When the operation completes successfully, return `result.updated: true` using the standard response envelope. A folder with no unread messages also counts as a successful operation. Do not return affected message UIDs or counters; use the established synchronization mechanisms to deliver updated state.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_folder_as_read",
+  "result": {
+    "updated": true
+  }
+}
+```
+
 **Mark all unread messages in one folder as read:**
 
 1. Provide an explicit operation for a **single selected mailbox**. Select that IMAP mailbox and verify that the current session has permission to modify the `\Seen` flag.
