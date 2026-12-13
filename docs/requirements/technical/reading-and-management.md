@@ -2090,6 +2090,31 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 }
 ```
 
+**Partial not-spam classification response:** For both `mark_as_not_spam` and `mark_thread_as_not_spam`, reuse the approved partial spam-classification response schema and conditions, with INBOX as the destination and the requested operation name. When a confirmed move or intermediate copy exists but the operation is incomplete, return `result.type: "warning"`, `result.code: "message-move-incomplete"`, and `result.data.sources`. Preserve the common source-group structure (`folder`, `uidvalidity`, `moved_uids`, `copied_uids`, `failed_uids`, `uncertain_uids`), including all four outcome arrays, even though only the effective Junk mailbox can be a source of affected messages. Messages intentionally omitted because they are outside Junk must not appear in any outcome array. Preserve the existing verification, no-automatic-retry, and actual-state synchronization rules.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_as_not_spam",
+  "result": {
+    "type": "warning",
+    "code": "message-move-incomplete",
+    "data": {
+      "sources": [
+        {
+          "folder": "Junk",
+          "uidvalidity": 1742638800,
+          "moved_uids": [12583],
+          "copied_uids": [12584],
+          "failed_uids": [12585],
+          "uncertain_uids": [12586]
+        }
+      ]
+    }
+  }
+}
+```
+
 **Mark messages as not spam by moving them from Junk to INBOX:**
 
 1. Provide `mark_as_not_spam`. Resolve the effective special `junk` source mailbox using `RTGS` and use the existing `INBOX` mailbox as destination. Validate that the source and destination are available and permit the operation; if the necessary destination is unavailable, do not move messages.
