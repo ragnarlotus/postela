@@ -207,7 +207,7 @@ Generate this header only when storing drafts. Retrieve and validate its data th
 
 #### RTCD016 — Draft storage and identification
 
-Use IMAP `APPEND` with the `\Draft` flag to store a draft in the effective special `drafts` mailbox resolved and validated under RTCD003. After confirmed storage, return the created draft's safe IMAP identity in the successful `save_draft` response:
+Use IMAP `APPEND` with the `\Draft` flag to store a draft in the effective special `drafts` mailbox resolved and validated under RTCD003. After confirmed storage and identification, a successful `save_draft` response returns `result.type: "success"` and `result.data` containing the newly stored draft's physical identity (`folder`, `uidvalidity`, `uid`), both when creating a draft and when successfully replacing an existing draft. For replacement, successful completion also requires removal of the previous version under RTCD017; failure of that secondary step follows the warning contract. Always return the identity of the newly stored version, not the previous draft's identity. Omit `result.code` on success:
 
 ```json
 {
