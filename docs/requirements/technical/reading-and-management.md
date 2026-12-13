@@ -1917,6 +1917,24 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 
 #### RTRM013 — Classify messages and conversations as spam or not spam
 
+**Explicit message spam-classification request:** Use `mark_as_spam` with `params.sources`, a nonempty array of source mailbox groups, each requiring `folder`, `uidvalidity`, and a nonempty array `uids`, reusing the multi-source request structure of `delete_messages` under RTRM012. Classify only the explicitly selected physical messages, whether selected from individual listings or individually within an open conversation. Resolve the effective `junk` destination on the backend; do not require a destination parameter. Do not exclude explicitly selected messages located in the effective `sent` mailbox. Whole-conversation request contracts remain to be defined separately, preserving the existing Sent exclusion and validation rules below.
+
+```json
+{
+  "type": "request",
+  "operation": "mark_as_spam",
+  "params": {
+    "sources": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uids": [12583, 12584]
+      }
+    ]
+  }
+}
+```
+
 **Mark as spam by moving selected physical messages to Junk:**
 
 1. Provide `mark_as_spam`. Resolve the effective special `junk` destination through `RTGS` (user override, administrator mapping, then IMAP `SPECIAL-USE`) and reject the action without modifying messages if no eligible destination is available.
