@@ -523,6 +523,29 @@ For `invalid-email`, include `result.data.emails`, an array containing the inval
 }
 ```
 
+**Composition message-identity errors:** When validation of the `draft` or `original` reference is required for `send_message` or `save_draft`, reuse the following error codes:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The referenced mailbox does not exist. |
+| `folder-not-selectable` | The referenced mailbox cannot be selected. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY does not match the mailbox. |
+| `message-not-found` | The referenced message does not exist. |
+| `message-not-draft` | The message referenced by `draft` does not carry the IMAP Draft flag. |
+
+Return `result.type: "error"` and the applicable code, omitting `result.data` for these errors. Preserve the existing draft compatibility behavior under RTCD032 and RFCD018–RFCD020: an unavailable original message does not prevent sending an existing draft; applicable original-message flag failures after confirmed SMTP acceptance remain secondary warnings under RTCD020.
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "message-not-found"
+  }
+}
+```
+
 #### RTCD034 — SMTP submission outcome codes
 
 Use the following stable `result.code` values for SMTP submission outcomes under `RTCD026`:
