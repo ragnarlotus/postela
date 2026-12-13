@@ -494,7 +494,7 @@ Successful retrieval:
   "operation": "search",
   "result": {
     "type": "success",
-    "data": {"messages": [], "total": 0, "page": 1, "total_pages": 0}
+    "data": {"messages": [], "total_results": 0, "page": 1, "total_pages": 0}
   }
 }
 ```
@@ -508,7 +508,7 @@ Partial result:
   "result": {
     "type": "warning",
     "code": "search-incomplete",
-    "data": {"messages": [], "total": 0, "page": 1, "total_pages": 0, "failed_folders": [{"folder":"Archive"}]}
+    "data": {"messages": [], "total_results": 0, "page": 1, "total_pages": 0, "failed_folders": [{"folder":"Archive"}]}
   }
 }
 ```
