@@ -709,7 +709,7 @@ When the effective account preference is `thread_view = true`, Postela must use 
 - Retrieve the **complete conversation structure of the selected folder**, including messages that do not match the currently active quick filters. Quick-filter application must not determine the initial membership of a conversation.
 - Return at most one grouped entry for each conversation represented in that folder. A conversation may also be represented independently in the listing of another folder in which it has physical messages.
 - If the IMAP server does **not** advertise `THREAD=REFS`, use the individual-message listing described in `RTRM006`. Preserve the saved `thread_view` preference and inform the client of the unavailable grouped-list capability.
-- The conversation structure **may be cached temporarily per authenticated session** within the separate limits already defined in `RTGS025`, without persisting a message/conversation index. Detailed cache lifecycle and invalidation rules will be specified in later decisions for this requirement.
+- The conversation structure **may be cached temporarily per authenticated session** within the separate limits already defined in `RTGS025`, without persisting a message/conversation index. The conversation-structure cache lifecycle and invalidation rules are defined below.
 
 **Folder-local quick filtering:**
 
@@ -2311,7 +2311,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 
 4. Validate folder names, supported criteria, fields, operators, values, and tree structure before generating safe backend-controlled IMAP search commands. Reject arbitrary IMAP syntax supplied by the client. Preserve the previously agreed `invalid-search-criteria` and `search-scope-required` handling.
 5. Continue applying established search defaults when `sort` is omitted. A search-specific sort override does not modify saved account preferences. Later pagination requests reuse the active session search definition and cached ordered identities rather than resubmitting the full JSON criteria.
-6. This decision fixes the overall JSON structure and the illustrated text-condition representation; the exact encodings of other criterion types and remaining page/error response fields can be specified separately without changing the approved three-part request structure.
+6. The approved three-part request structure is complemented by the criterion-specific encodings and page and error response contracts defined in this requirement.
 
 **Boolean field encoding in JSON search criteria:**
 
@@ -2549,5 +2549,5 @@ Do not report a match count when the processing limit is exceeded: execution may
 ## Scope boundaries and follow-up documentation
 
 - **Quota information:** `RTRM002` implements only on-demand `STORAGE` usage and limit, beginning with `GETQUOTAROOT INBOX`. A complete per-mailbox quota-root inventory and other quota resources are outside the initial scope.
-- **Folder modifications and listings:** `RTRM003` covers folder creation, `RTRM004` covers renaming and movement, `RTRM005` covers deletion, and `RTRM006` covers individual-message listings. `RTRM007` covers grouped-conversation listings, while `RTRM008` begins the individual-message reading operation; remaining message operations will follow.
+- **Folder modifications, listings and message operations:** `RTRM003`–`RTRM005` cover folder creation, renaming, movement and deletion; `RTRM006`–`RTRM007` cover individual and grouped-conversation listings; `RTRM008`–`RTRM009` cover message and conversation retrieval; `RTRM010`–`RTRM013` cover flag updates, moves, deletion and spam classification; `RTRM014` covers advanced search.
 - **Server authority:** actual mailbox inventory, status values, attributes, and access restrictions come from the IMAP server.
