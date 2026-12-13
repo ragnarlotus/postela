@@ -866,8 +866,9 @@ The `read_message` operation must retrieve **only the message explicitly request
 
 **Initial metadata and MIME-structure retrieval:**
 
-1. After validating the mailbox's `UIDVALIDITY`, use a `UID FETCH` request targeted to the selected message to obtain `ENVELOPE`, `FLAGS`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`.
+1. After validating the mailbox's `UIDVALIDITY`, use a `UID FETCH` request targeted to the selected message to obtain `ENVELOPE`, `FLAGS`, `INTERNALDATE`, `RFC822.SIZE`, `BODYSTRUCTURE`, and `BODY.PEEK[HEADER.FIELDS (REPLY-TO)]`.
 2. Use `ENVELOPE` for the available sender, recipient, subject, and message-date information; `FLAGS` for the current IMAP flags; and `INTERNALDATE` for the date recorded by the IMAP server.
+   Use the retrieved `Reply-To` header to establish whether that header is actually present: IMAP ENVELOPE may substitute From when Reply-To is absent. Return `reply_to: []` for an absent header, rather than that substituted address. Include the header-field fetch in the initial metadata request, without retrieving all headers or changing the read state.
    For messages carrying the `\Draft` flag, retrieve the `Postela-Draft-Context` header and expose the `composition` object according to `RTCD015` and `RTCD031`, including the compatibility behavior of `RFCD020`. Omit this object for non-draft messages.
 3. Use `BODYSTRUCTURE` to determine the message's MIME hierarchy, available content types, attachment filenames and sizes where provided, and embedded-part `Content-ID` values. Expose metadata only when the underlying message provides it; do not invent missing names or sizes.
 4. Do not download the contents of every attachment in order to construct the attachment listing. The exact body-section retrieval and individual-attachment download rules will be specified separately.
