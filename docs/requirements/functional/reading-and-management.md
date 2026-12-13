@@ -366,9 +366,7 @@ The operation's scope depends on how it is initiated:
 
 **For every spam-classification action**, automatically **exclude messages physically stored in the effective special `Sent` or `Junk` mailboxes**, including explicitly selected messages. Identify these mailboxes through the existing special-folder resolution rules, **not** through the message's `From` header. Messages already in Junk must not be moved again.
 
-If the special `Sent` mailbox **cannot be resolved unambiguously and validated as available**, preserve the approved rejection of spam classification from a grouped conversation listing, with an identifiable error requesting a valid `Sent` mapping. The shared explicit-message and open-conversation operation no longer distinguishes these contexts; its behavior when the Sent mapping is unavailable remains pending approval. Postela must not guess the Sent mailbox by name or by `From`.
-
-If the `Junk` destination is unavailable, Postela must reject the operation without modifying those messages.
+Every spam-classification action requires both the effective special `Sent` and `Junk` mailboxes to be resolved unambiguously and validated as available and eligible for their respective roles. If either required mapping is unavailable, Postela must reject the operation without moving any messages and return an identifiable error for the affected special folder. Postela must not guess the Sent mailbox by name or by `From`.
 
 #### RFRM041 — Mark messages as not spam
 
