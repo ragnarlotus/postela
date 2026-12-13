@@ -99,6 +99,27 @@ The supported `source.type` values are `client` for files supplied by the client
 
 Do not introduce separate upload operations, transfer identifiers, or inter-request temporary file storage for this mechanism. Transfer only the selected client-provided files when saving or sending. Account for Base64 expansion and request-processing memory overhead when defining and enforcing size limits.
 
+**Complete `send_message` request contract:** Use the standard WebSocket request envelope with `operation: "send_message"` and the composition parameters defined in RTCD002–RTCD007. The required `mode` is `new`, `reply`, or `forward`. The `identity_id`, `subject`, `text`, `html`, `draft`, `attachments`, and `inline_resources` fields are optional. The `to`, `cc`, and `bcc` arrays are individually optional, but at least one recipient across them is required. The `original` reference is conditional under RTCD004, including the existing compatibility rules for drafts created by other clients. Do not accept `folder` or `from` as composition parameters for this operation. Apply the established defaults and validation under RTCD033; do not introduce additional composition fields.
+
+```json
+{
+  "type": "request",
+  "operation": "send_message",
+  "params": {
+    "identity_id": 1,
+    "mode": "new",
+    "to": [
+      {
+        "name": "Destinatario",
+        "email": "recipient@example.com"
+      }
+    ],
+    "subject": "Asunto del mensaje",
+    "text": "Contenido del mensaje"
+  }
+}
+```
+
 #### RTCD008 — File validation before saving or sending
 
 Validate all attachments and embedded resources before starting SMTP submission or storing the draft in IMAP. Validate Base64 encoding for `client` sources; availability and safe message and MIME-section identity for `imap` sources; actual decoded binary size against applicable limits; MIME-type identification under `RTCD005` (including its defined fallback); and uniqueness of `cid` identifiers among embedded resources.
