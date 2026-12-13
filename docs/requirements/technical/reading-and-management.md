@@ -947,6 +947,20 @@ The `read_message` operation must retrieve **only the message explicitly request
 5. Inline CID images already embedded as validated `data:image/...;base64,...` URLs remain available immediately and are independent of the remote-sender trust decision.
 6. Ordinary clickable links such as `<a href="https://...">` may remain available after sanitization because merely displaying them does not trigger automatic loading. Active content and dangerous URL schemes remain prohibited regardless of sender trust.
 
+**Remote resource response fields:** Include the required `remote_resources` object directly in the `read_message` result. Its boolean `auto_load` expresses the backend's authorization for automatic loading under the trusted-sender and DMARC rules below. Its `items` array contains the identified remote resources, each with an `id` associating the resource with its inert HTML placeholder and a `url` containing the original remote URL. Return an empty `items` array when there are no external resources. When `auto_load` is false, the frontend must activate those resources only after explicit user authorization for that message. The returned HTML retains inert placeholders regardless of authorization, under the preventive-blocking rules above.
+
+```json
+{
+  "remote_resources": {
+    "auto_load": false,
+    "items": [
+      {"id": "r1", "url": "https://example.com/banner.png"},
+      {"id": "r2", "url": "https://example.com/logo.png"}
+    ]
+  }
+}
+```
+
 **Trusted-sender authorization for remote resources:**
 
 1. Automatically authorize otherwise permitted remote resources only when the message's `From` email address matches an **exact address** in the authenticated account's trusted-sender list. A matching domain alone is insufficient.
