@@ -1607,21 +1607,30 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 
 #### RTRM012 — Delete messages under the account deletion policy
 
-**Message deletion request:** Use the `delete_messages` operation to delete one or more physical messages from a single source mailbox. Require `params.source`, an object containing `folder` (full source IMAP mailbox path), `uidvalidity` (source mailbox UIDVALIDITY), and `uids` (a nonempty array of selected message UIDs), reusing the source structure of `move_messages` under RTRM011. All these fields are required. Do not require a destination or deletion-mode parameter. The backend determines whether to move the messages to Trash or permanently delete them according to the effective `delete_to_trash` preference and whether the source is the resolved Trash mailbox, following the rules below.
+**Message deletion request:** Use the `delete_messages` operation to delete one or more explicitly selected physical messages from one or more source mailboxes. Require `params.sources`, a nonempty array of source mailbox objects, each containing `folder` (full source IMAP mailbox path), `uidvalidity` (source mailbox UIDVALIDITY), and `uids` (a nonempty array of selected message UIDs), reusing the individual source structure of `move_messages` under RTRM011. All these fields are required. Do not require a destination or deletion-mode parameter. Apply the effective `delete_to_trash` preference per source mailbox, permanently deleting messages already in the resolved Trash mailbox, following the rules below. Reuse this request for open-conversation deletion using the physical identities already returned by `read_thread`, grouped by source mailbox, without repeating discovery. This does not change `move_messages` or grouped-list `delete_thread`.
 
 ```json
 {
   "type": "request",
   "operation": "delete_messages",
   "params": {
-    "source": {
-      "folder": "INBOX",
-      "uidvalidity": 1742638800,
-      "uids": [12583, 12584]
-    }
+    "sources": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uids": [12583, 12584]
+      },
+      {
+        "folder": "Sent",
+        "uidvalidity": 1742638900,
+        "uids": [321]
+      }
+    ]
   }
 }
 ```
+
+The existing partial and uncertain response data schemas still require adaptation to multiple source mailboxes; their revised contracts are pending approval.
 
 **Successful message deletion response:** When deletion of every requested message is confirmed, whether by moving the messages to Trash or by permanently deleting them according to the effective deletion policy, return `result.type: "success"` using the standard response envelope. Omit `result.data`. Synchronize affected folder listings and counters through the established mechanisms.
 
@@ -1684,7 +1693,7 @@ Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_
 
 **Delete selected messages when `delete_to_trash = true`:**
 
-1. Provide the `delete_messages` operation accepting a **source mailbox, its `UIDVALIDITY`, and the client-selected UIDs**. Validate these message identities before acting.
+1. Provide the `delete_messages` operation accepting **one or more source mailboxes, their respective `UIDVALIDITY` values, and the client-selected UIDs per mailbox**. Validate these message identities before acting. Apply the following deletion rules per source mailbox.
 2. Resolve the account's effective `delete_to_trash` preference using the existing `RTGS022` rules. When its value is **`true`**, deletion of selected messages outside the Trash mailbox must be implemented by moving them into Trash, not permanently deleting them.
 3. Resolve the effective special-folder role **`trash`** through the existing `RTGS` priority: explicit user preference, administrator-defined mapping, then IMAP `SPECIAL-USE`. Validate that the destination mailbox exists and is eligible to store messages.
 4. **Reuse the generic `move_messages` behavior from `RTRM011`** with the resolved Trash mailbox as destination, including its `UID MOVE` primary mechanism, approved `UIDPLUS` fallback, message-identity checks, and partial/uncertain-result handling. Do not download message bodies or attachments.
@@ -1693,7 +1702,7 @@ Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_
 
 **Permanently delete selected messages:**
 
-1. Use `delete_messages` with the source folder, its `UIDVALIDITY`, and the list of selected UIDs. Validate message identities and IMAP permissions before acting.
+1. Use `delete_messages` with the requested source groups, each identifying its folder, `UIDVALIDITY`, and selected UIDs. Validate message identities and IMAP permissions before acting. Apply permanent deletion rules per source mailbox.
 2. Perform **permanent deletion** when the effective `delete_to_trash` preference is `false`, or when the selected messages are **already in the resolved Trash mailbox** regardless of the preference.
 3. Require the IMAP server to support **`UIDPLUS`** for permanent deletion of selected messages. If `UIDPLUS` is unavailable, reject the operation as unsupported instead of using an unrestricted `EXPUNGE` that could also delete other messages already carrying `\Deleted`.
 4. Use `UID STORE +FLAGS.SILENT (\Deleted)` to mark **only the selected UIDs** for deletion, followed by `UID EXPUNGE` with **the same UID set** to permanently expunge only the selected messages.
@@ -1870,7 +1879,7 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 
 **Delete a conversation from an open `read_thread` view:**
 
-1. Accept the **full set of related physical-message identities** (folder, `UIDVALIDITY`, and UID) already returned by `read_thread`. This operation affects **all discovered messages across the account**, regardless of the effective `thread_multifolder` preference.
+1. Reuse `delete_messages` with `params.sources` containing the **full set of related physical-message identities** (folder, `UIDVALIDITY`, and UIDs) already returned by `read_thread`, grouped by source mailbox. This action affects **all discovered messages across the account**, regardless of the effective `thread_multifolder` preference.
 2. Reuse those identifiers without rediscovering the conversation. Retain physically distinct copies even when they share a `Message-ID`, and group the identifiers by source mailbox.
 3. Validate each mailbox's current `UIDVALIDITY`, each message identity, and the applicable IMAP permissions before modifying its messages.
 4. Apply the account's effective `delete_to_trash` policy **per source mailbox** using the previously approved `RTRM012` mechanisms: move messages into the resolved Trash mailbox when required, and permanently delete messages already in Trash or when the preference is `false`.
