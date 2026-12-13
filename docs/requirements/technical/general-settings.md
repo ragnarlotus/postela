@@ -187,7 +187,7 @@ Backend date and time values exchanged with clients must use UTC. Clients are re
 
 The account-wide `mark_as_read` preference must be a boolean, with a Postela default of **`true`**. The administrator may change that default through TOML, and the user may override it for their account.
 
-When enabled, opening an unread message must cause its read state to be updated on the IMAP server and reflected in other account sessions. When disabled, opening the message must not by itself alter its read state.
+The frontend applies the effective `mark_as_read` preference and determines when to request a separate read-state update for an opened unread message. The backend retains and supplies the effective preference but neither `read_message` nor `read_thread` changes flags or schedules a read-state update. Only the explicit read-state operation under RTRM010 performs the requested IMAP flag change and synchronizes confirmed changes with other sessions. When the preference is disabled, the frontend does not initiate an automatic read-state update. Any future delay timer and cancellation are frontend responsibilities; no `mark_as_read_after` setting is introduced at this stage.
 
 The IMAP flag operations and message-reading flow are defined in `RTRM`, not here.
 
