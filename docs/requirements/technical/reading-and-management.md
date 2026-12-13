@@ -31,7 +31,7 @@ The backend must preserve each mailbox's full server-provided name, hierarchy se
 }
 ```
 
-**Folder-tree response contract:** Explicit `get_folder_tree` returns `type: "response"`, `operation: "get_folder_tree"`, and `result.type: "success"` with the complete hierarchy in `result.data`. Backend-initiated refreshes retain `type: "folder_tree"` and `data` with the same hierarchy schema. Retrieve the current inventory for each refresh; no folder-tree cache is maintained between retrievals in the initial implementation. Explicit failures use `result.type: "error"` under RTCA027–RTCA029.
+**Folder-tree response contract:** Explicit `get_folder_tree` returns `type: "response"`, `operation: "get_folder_tree"`, and `result.type: "success"` (or `"warning"` for partial STATUS failures) with the complete hierarchy in `result.data`. Backend-initiated refreshes retain `type: "folder_tree"` and `data` with the same hierarchy schema. Retrieve the current inventory for each refresh; no folder-tree cache is maintained between retrievals in the initial implementation. Explicit failures use `result.type: "error"` under RTCA027–RTCA029.
 
 **Nested hierarchy representation:** `data.folders` must be an array of root-level folder objects. Each folder object has a `path` containing its **full server-provided mailbox name**, a `name` containing its **individual mailbox component** (derived using the server-provided hierarchy separator, or the full name for a root mailbox), a required boolean `selectable` indicating whether the mailbox is marked `\\Noselect`, a required `subscribed` field of type `boolean | null`, and a `children` array containing its **direct subfolder objects recursively**; folders with no children have `children: []`. Do **not** include a redundant `parent` path field: parent-child relationships are expressed by nesting. Preserve the server's actual hierarchy and separator rather than deriving paths by joining names with an assumed `/` separator. Each folder retains the applicable status, subscription, selectability, and special-folder metadata specified here. The backend must use the actual IMAP hierarchy separator internally, but the initial `folder_tree` payload does not expose a separate `separator` property; the client already receives `path`, `name`, and `children`.
 
@@ -112,7 +112,7 @@ The example's `/` is illustrative, not a required IMAP hierarchy separator.
 - Apply the already agreed connection-recovery policy: **up to three retries for temporary connection failures** affecting a status query. A definitive IMAP `NO` or `BAD` response must be reported without retrying it as a connection failure.
 - If the status cannot be recovered, still return the complete hierarchy obtained by `LIST` and retain status information successfully obtained for other mailboxes.
 - The affected unavailable counters or status values must be returned as `null`, accompanied by error information identifying the affected mailbox and failed query. Values successfully received must not be overwritten with fabricated zeroes.
-- A status failure must not turn an otherwise successfully retrieved hierarchy into a failed folder-list operation.
+- A status failure must not turn an otherwise successfully retrieved hierarchy into a failed folder-list operation. For an explicit query, return `result.type: "warning"` with the available hierarchy and affected-mailbox/query error context in `result.data`, using the operation-specific stable code under RTCA029. For an automatic refresh, retain the established state update and independent notification semantics. The exact folder-tree warning code and context fields remain to be defined in the folder-tree error contract.
 
 **`LIST` failures:**
 
@@ -151,7 +151,7 @@ Postela must expose only two storage-quota values to clients: **used space** (`u
 }
 ```
 
-A successful retrieval with unavailable values still uses the `quota` message. Actual retrieval failures use only the applicable error contract defined below.
+A successful retrieval with unavailable values still uses `result.type: "success"` and quota values in `result.data` for an explicit request, or the `quota` state-update message for an automatic refresh. Actual retrieval failures use only the applicable error contract below.
 
 **Retrieval and interpretation:**
 
@@ -174,7 +174,7 @@ A successful retrieval with unavailable values still uses the `quota` message. A
 - For temporary connection failures during `GETQUOTAROOT INBOX`, apply the previously agreed policy of **up to three retries**.
 - Definitive IMAP `NO` and `BAD` responses must be reported without retrying them as transient connection failures.
 - If quota retrieval fails after the applicable retries, send only the specific error for the failed operation: the standard request-bound response with `result.type: "error"` for an explicit query, or the standalone `type: "error"` notification for an automatic refresh, using the same concrete error code under `RTCA027`, `RTCA029`, and `RTSN008`. Do not send a `quota` message or replacement values for a failed retrieval. A query failure must not be presented as a confirmed absence of quotas.
-- If quota retrieval is unsupported or the required values are not provided, send the `quota` message with `null` for each unavailable value, retaining any reliably established value. Distinguish such unavailability from a failed query and from a genuine zero.
+- If quota retrieval is unsupported or the required values are not provided, return successful quota data in the applicable response or state-update envelope, with `null` for each unavailable value, retaining any reliably established value. Distinguish such unavailability from a failed query and from a genuine zero.
 
 **Related requirements:** RFRM003–RFRM004, RFRM063; RTCA023–RTCA025; RTSN003–RTSN006.
 
@@ -239,7 +239,7 @@ The backend must validate that a specified parent exists in the current IMAP fol
 }
 ```
 
-**Folder creation errors:** Use the standard error contract under RTCA029 without `details`, with the following codes:
+**Folder creation errors:** Use the standard error contract under RTCA029 without `data`, with the following codes:
 
 | Code | Condition |
 | --- | --- |
@@ -330,9 +330,9 @@ The backend must use the full IMAP folder names and hierarchy separators obtaine
 - Obtain a reliable refreshed `LIST` inventory covering the source, target, and affected descendants. Check full mailbox names and hierarchy relationships to distinguish a completed move/rename from no change or a partial/uncertain result.
 - If the entire expected rename or move is confirmed, treat the IMAP change as completed and proceed with the special-folder mapping updates described below.
 - If the inventory reliably confirms that **no change occurred**, Postela may retry `RENAME`, subject to the same validation and failure-handling safeguards.
-- If the observed result is **partial or uncertain**, return the applicable uncertain-result error without `details` and do not attempt additional modifications or automatic rollback. Keep the verification state internal to the backend. Definitive IMAP `NO` or `BAD` responses must be reported as failures, not automatically retried as connection errors.
+- If the observed result is **partial or uncertain**, return the applicable uncertain-result error without `data` and do not attempt additional modifications or automatic rollback. Keep the verification state internal to the backend. Definitive IMAP `NO` or `BAD` responses must be reported as failures, not automatically retried as connection errors.
 
-**Folder renaming and movement errors:** Use the standard error contract under RTCA029 without `details`, with the following codes as applicable to each operation:
+**Folder renaming and movement errors:** Use the standard error contract under RTCA029 without `data`, with the following codes as applicable to each operation:
 
 | Code | Condition |
 | --- | --- |
@@ -646,7 +646,7 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 
 **Unavailable message metadata:** Preserve the same JSON entry structure in individual-message listings, grouped-conversation representatives, and advanced-search results. Use `null` for absent or uninterpretable subject, sender name, sender email, or date values, retaining the `from` object and its `name` and `email` properties. Do not replace missing values with empty strings, alternative dates, or localized display placeholders. Presentation of missing metadata is the frontend's responsibility.
 
-**Folder listing errors:** Both individual-message and grouped-conversation retrieval use the following error codes without `details`: `folder-not-found` when the requested folder does not exist; `folder-not-selectable` when the folder does not permit selecting messages; and `folder-list-failed` when the listing cannot be retrieved. Use the standard request-bound error response for explicit requests and the same codes in standalone error notifications for automatic refresh under RTSN008–RTSN009. Unavailable sorting or conversation-grouping capabilities are not errors; apply the established fallback rules. Partial counter failures use the warning result for explicit requests and an independent warning for automatic refresh under RTRM007.
+**Folder listing errors:** Both individual-message and grouped-conversation retrieval use the following error codes without `data`: `folder-not-found` when the requested folder does not exist; `folder-not-selectable` when the folder does not permit selecting messages; and `folder-list-failed` when the listing cannot be retrieved. Use the standard request-bound error response for explicit requests and the same codes in standalone error notifications for automatic refresh under RTSN008–RTSN009. Unavailable sorting or conversation-grouping capabilities are not errors; apply the established fallback rules. Partial counter failures use the warning result for explicit requests and an independent warning for automatic refresh under RTRM007.
 
 **Metadata retrieval and response identity:**
 
@@ -707,7 +707,7 @@ When the effective account preference is `thread_view = true`, Postela must use 
 5. Fetch only the listing metadata needed for the representative messages of the requested conversation page, without fetching full bodies or attachments. Preserve the computed conversation order in the response.
 6. **Do not use `CONTEXT=SORT` `PARTIAL` directly to page conversations:** its range refers to message positions, which do not correspond to conversation positions. Even when partial results are supported, the grouping and deduplication of representative UIDs must precede pagination.
 
-**Grouped-conversation entry structure:** Reuse the complete individual-message entry structure defined in RTRM006 for each conversation's representative, adding only the `thread` object containing `count`, `unread`, and `flagged`. Both `thread_list` and `message_list` carry their entries in `data.messages`; do not introduce a separate `data.threads` property. The response `type` distinguishes the listing modes. All other metadata and `flags` describe the representative message only, whereas `thread` contains aggregate conversation counters according to the effective `thread_multifolder` preference. Do not introduce an additional conversation identifier or a nested duplicate of the representative message. The representative's identity is established by its `uid` and the listing-level `path` and `uidvalidity`.
+**Grouped-conversation entry structure:** Reuse the complete individual-message entry structure defined in RTRM006 for each conversation's representative, adding only the `thread` object containing `count`, `unread`, and `flagged`. Both `thread_list` and `message_list` carry their entries in `data.messages`; do not introduce a separate `data.threads` property. For explicit retrieval, `result.data.mode` distinguishes the listing modes; for automatic state updates, the outer message `type` distinguishes them. All other metadata and `flags` describe the representative message only, whereas `thread` contains aggregate conversation counters according to the effective `thread_multifolder` preference. Do not introduce an additional conversation identifier or a nested duplicate of the representative message. The representative's identity is established by its `uid` and the listing-level `path` and `uidvalidity`.
 
 ```json
 {
@@ -810,7 +810,7 @@ The `read_message` operation must retrieve **only the message explicitly request
 }
 ```
 
-**Message reading errors:** A failed `read_message` returns the standard request-bound error response under RTCA027 and RTCA029, using the following codes without `details`:
+**Message reading errors:** A failed `read_message` returns the standard request-bound error response under RTCA027 and RTCA029, using the following codes without `data`:
 
 | Code | Meaning |
 | --- | --- |
@@ -1019,7 +1019,7 @@ The first four codes are reusable by other operations identifying a physical mes
 }
 ```
 
-**Header reading errors:** A failed `read_headers` returns the standard request-bound error response without `details`, reusing the message-identity error codes `folder-not-found`, `folder-not-selectable`, `uidvalidity-mismatch`, and `message-not-found` defined above. Use `headers-read-failed` when the original headers cannot be retrieved. Do not fetch headers after detecting a UIDVALIDITY mismatch.
+**Header reading errors:** A failed `read_headers` returns the standard request-bound error response without `data`, reusing the message-identity error codes `folder-not-found`, `folder-not-selectable`, `uidvalidity-mismatch`, and `message-not-found` defined above. Use `headers-read-failed` when the original headers cannot be retrieved. Do not fetch headers after detecting a UIDVALIDITY mismatch.
 
 **Download transport:** Use authenticated HTTPS rather than WebSocket for both original-message (`.eml`) downloads and individual attachment downloads. Reuse the existing session credential transport under RTCA014 (session cookie for browser clients or `Authorization: Bearer` for native and other non-browser clients). Do not introduce download-specific tokens. Transfer the original message or decoded attachment bytes directly as binary HTTP response content, without Base64 encoding, supporting incremental transfer where possible and avoiding interference with WebSocket operations and notifications. Preserve the existing message-identity validation, authorization, read-state independence and non-persistence requirements. This decision does not change the transport of other operations.
 
@@ -1143,7 +1143,7 @@ The distinct `read_thread` operation must open a complete discoverable conversat
 6. Sanitize the HTML and apply embedded-CID and externally hosted resource restrictions **separately for each message**. A conversation can contain multiple senders; an authorization applicable to one sender must not implicitly authorize remote content in another sender's message.
 7. Body retrieval must not implicitly alter `\Seen`: use the `BODY.PEEK` behavior agreed in `RTRM008`. Any automatic read-state update is requested separately by the frontend and must affect only the explicitly selected entry-point message.
 
-**Conversation reading errors:** A failed `read_thread` returns the standard request-bound error response under RTCA027 and RTCA029, without `details`, using the following codes:
+**Conversation reading errors:** A failed `read_thread` returns the standard request-bound error response under RTCA027 and RTCA029, without `data`, using the following codes:
 
 | Code | Meaning |
 | --- | --- |
@@ -1255,7 +1255,7 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 | `message-flags-update-failed` | The flag update is confirmed to have failed. |
 | `message-flags-update-uncertain` | The outcome of the flag update cannot be established reliably. |
 
-When an update outcome is uncertain, attempt to verify the current flag state before returning an error. If the requested state is confirmed for at least one but not all target messages, use the approved partial-result response and warning instead. If all requested states are confirmed, use the successful response. Never present an unconfirmed update as successful.
+When an update outcome is uncertain, attempt to verify the current flag state before returning an error. If the requested state is confirmed for at least one but not all target messages, use the approved `result.type: "warning"` partial-result response instead. If all requested states are confirmed, use the successful response. Never present an unconfirmed update as successful.
 
 **Mark one or multiple messages as read or unread (`\Seen`):**
 
@@ -1296,6 +1296,19 @@ When an update outcome is uncertain, attempt to verify the current flag state be
   "operation": "mark_folder_as_read",
   "result": {
     "type": "success"
+  }
+}
+```
+
+**Partial mark-folder-as-read response:** If the requested state is confirmed for some but not all targeted unread messages, return `result.type: "warning"` and `result.code: "message-flags-update-incomplete"` in the same response. Do not return individual UIDs or counters; synchronize the actual state through the existing mechanisms. When no requested change can be confirmed, return the applicable error under RTCA029. The detailed operation-specific error mapping remains to be defined.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_folder_as_read",
+  "result": {
+    "type": "warning",
+    "code": "message-flags-update-incomplete"
   }
 }
 ```
