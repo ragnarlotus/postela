@@ -253,6 +253,8 @@ If the client does **not** receive a reliably identifiable definitive close code
 
 The standard WebSocket close code `1009` (Message Too Big) under RTCD029 is not a definitive application disconnection. Inform the user of the oversized message and follow the existing reconnection policy without invalidating the authenticated session solely for this reason or automatically resending the rejected request.
 
+The standard WebSocket close code `1011` (Internal Error), used for outbound queue saturation under RTCA034, does not indicate definitive session termination. Follow the existing reconnection policy without automatically resending pending requests; recover only pending state updates under RTSN017.
+
 These three codes identify **definitive** intentional disconnections. Unknown or absent definitive codes do not, on their own, justify suppressing the unexpected-disconnection retry policy. Do not introduce additional application close codes without a concrete reason.
 
 **Related functional requirements:** RFSN014, RFSN016.
