@@ -66,7 +66,7 @@ The user must be able to control whether opening an unread message automatically
 
 This behavior must be **enabled by default**, subject to an administrator default override and the user's account-specific preference.
 
-When enabled, opening an unread message must update its read state on the mail server and make that change visible to other sessions. When disabled, merely opening a message must not change its read state.
+When enabled, the frontend determines when to request an independent read-state update for the opened unread message; the backend applies that explicit operation on the mail server and makes the confirmed change visible to other sessions. When disabled, merely opening a message must not trigger such an update. Message retrieval itself never changes read state. Any future delay or timer and its cancellation belong to the frontend; a delay setting is not defined in the current scope.
 
 ### Special folders
 
