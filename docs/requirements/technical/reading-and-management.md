@@ -1005,6 +1005,18 @@ The first four codes are reusable by other operations identifying a physical mes
 5. Do not download the message body or attachments. `read_headers` must never alter `\\Seen`, regardless of the account's `mark_as_read` preference.
 6. The client may display or copy the returned headers **as text**, never interpreting them as active HTML.
 
+**Header reading response:** A successful `read_headers` returns the standard `type: "response"` envelope with `operation: "read_headers"` and a single `result.headers` string containing the complete original header text. Preserve original order, content, line endings, and folding; do not parse the headers into a JSON object or reconstruct them. The frontend displays the string as plain text. Do not repeat the message identity in the result.
+
+```json
+{
+  "type": "response",
+  "operation": "read_headers",
+  "result": {
+    "headers": "From: Pedro <pedro@example.com>\r\nSubject: Reunión\r\n..."
+  }
+}
+```
+
 **Download the unmodified original message (`.eml`):**
 
 1. Provide a separate original-message download operation that accepts the message's **folder, `UIDVALIDITY`, and UID**, and validates the selected mailbox's current `UIDVALIDITY` before accessing the UID, using the approved missing-message error behavior.
