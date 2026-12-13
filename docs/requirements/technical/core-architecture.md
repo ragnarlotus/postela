@@ -775,7 +775,20 @@ max_pending_responses = "auto"
 max_wait_seconds = 15
 ```
 
-`max_pending_operations` limits the pending side-effecting operations per session. `max_pending_responses` limits pending outbound WebSocket messages per session, including notifications. `max_wait_seconds` limits the time an operation may spend waiting in the queue before execution starts; it does not limit execution duration. The initial waiting-time default is 15 seconds, subject to performance testing. Reject an operation with an identifiable capacity/timeout error if it cannot be accepted or exceeds its permitted wait; do not silently drop an accepted operation in favor of a newer one. The previously approved WebSocket-disconnection handling in `RTCA035` remains in force.
+`max_pending_operations` limits the pending side-effecting operations per session. `max_pending_responses` limits pending outbound WebSocket messages per session, including notifications. `max_wait_seconds` limits the time an operation may spend waiting in the queue before execution starts; it does not limit execution duration. The initial waiting-time default is 15 seconds, subject to performance testing. Reject an operation with `result.type: "error"` and `result.code: "operation-queue-full"` if the per-session operation queue has reached its capacity and the operation cannot be accepted. If an accepted queued operation exceeds its maximum permitted waiting time before execution starts, return `result.type: "error"` and `result.code: "operation-queue-timeout"`. Both responses use the requested operation name and omit `result.data`. In either case execution has not started; do not execute the rejected or expired operation later. Do not silently drop an accepted operation in favor of a newer one. The previously approved WebSocket-disconnection handling in `RTCA035` remains in force.
+
+Example:
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "operation-queue-full"
+  }
+}
+```
 
 **Replaceable queries must not accumulate in this FIFO execution queue.** When resource limits prevent immediate execution, retain only the latest still-relevant query for the same `operation` within the session; remove superseded pending queries and cancel running ones where feasible under `RTCA030`–`RTCA031`, without interrupting an already started side effect. Queries of distinct independent operations remain subject to resource limits without superseding one another.
 
