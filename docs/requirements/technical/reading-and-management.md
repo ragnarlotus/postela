@@ -2411,6 +2411,30 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 }
 ```
 
+**Common partial search response envelope:** For both `search` and `search_page`, when an initial search or a regeneration detects a partial mailbox-search failure, return `result.type: "warning"` and `result.code: "search-incomplete"`. Use the same `result.data` fields and message-entry schema as for success, with the additional `failed_folders` array of objects identifying each failed mailbox by `folder`. Use the requested operation name. Count only actually obtained matching identities in `total_results`; preserve the approved global pagination and zero-match rules. Later page requests served successfully from the same cached incomplete result return success without repeating the warning or `failed_folders`; a subsequent regeneration that detects partial failures returns warning again. Preserve the existing RTCA029 warning and cache semantics.
+
+```json
+{
+  "type": "response",
+  "operation": "search",
+  "result": {
+    "type": "warning",
+    "code": "search-incomplete",
+    "data": {
+      "messages": [],
+      "total_results": 0,
+      "page": 1,
+      "total_pages": 0,
+      "failed_folders": [
+        {
+          "folder": "Archive"
+        }
+      ]
+    }
+  }
+}
+```
+
 **Advanced-search page size:**
 
 1. Reuse the account's effective `page_size` preference as defined in `RFGS002`/`RTGS004`, including the administrator-configured default, minimum, and maximum and the established user-override fallback behavior. Do **not** add a separate search-specific page-size setting.
