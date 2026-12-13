@@ -1965,6 +1965,31 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 }
 ```
 
+**Partial spam-classification response:** For both `mark_as_spam` and `mark_thread_as_spam`, when a confirmed move or intermediate copy to Junk exists but the operation is incomplete, return `result.type: "warning"`, `result.code: "message-move-incomplete"`, and `result.data.sources`. Use the requested operation name. Group known outcomes by original source mailbox, identifying each group by `folder` and `uidvalidity`. Include `moved_uids` (confirmed complete moves), `copied_uids` (confirmed copies to Junk without confirmed removal from the source), `failed_uids` (confirmed failures), and `uncertain_uids` (outcomes that cannot be reliably established). Include all four arrays in each returned group. The same schema applies to both operations, and explicit failures distinguish unsuccessful moves from intentional exclusions. Messages omitted because they are physically in the effective Sent or Junk mailbox must not appear in any of these arrays. Do not invent identities for undiscovered messages. Preserve the existing prohibition on automatically repeating completed or uncertain destructive operations, and synchronize actual source and destination state through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_as_spam",
+  "result": {
+    "type": "warning",
+    "code": "message-move-incomplete",
+    "data": {
+      "sources": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "moved_uids": [12583],
+          "copied_uids": [12584],
+          "failed_uids": [12585],
+          "uncertain_uids": [12586]
+        }
+      ]
+    }
+  }
+}
+```
+
 **Mark as spam by moving selected physical messages to Junk:**
 
 1. Provide `mark_as_spam` and `mark_thread_as_spam`. Resolve and validate both effective special `sent` and `junk` mailboxes through `RTGS` (user override, administrator mapping, then IMAP `SPECIAL-USE`) before modifying any messages. Reject either operation if either required mailbox is unavailable or ineligible for its role.
