@@ -191,7 +191,25 @@ A successful retrieval with unavailable values still uses `result.type: "success
 
 - For temporary connection failures during `GETQUOTAROOT INBOX`, apply the previously agreed policy of **up to three retries**.
 - Definitive IMAP `NO` and `BAD` responses must be reported without retrying them as transient connection failures.
-- If quota retrieval fails after the applicable retries, send only the specific error for the failed operation: the standard request-bound response with `result.type: "error"` for an explicit query, or the standalone `type: "error"` notification for an automatic refresh, using the same concrete error code under `RTCA027`, `RTCA029`, and `RTSN008`. Do not send a `quota` message or replacement values for a failed retrieval. A query failure must not be presented as a confirmed absence of quotas.
+- If quota retrieval fails after the applicable retries, use the stable code `quota-retrieval-failed`. For explicit `get_quota`, return the standard response with `result.type: "error"` and `result.code: "quota-retrieval-failed"`, omitting `result.data`. For automatic refresh, send only the independent notification with root `type: "error"` and `code: "quota-retrieval-failed"`, omitting `data`, under RTCA027, RTCA029, and RTSN008. Do not send a `quota` message or replacement values for a failed retrieval. A query failure must not be presented as a confirmed absence of quotas.
+
+```json
+{
+  "type": "response",
+  "operation": "get_quota",
+  "result": {
+    "type": "error",
+    "code": "quota-retrieval-failed"
+  }
+}
+```
+
+```json
+{
+  "type": "error",
+  "code": "quota-retrieval-failed"
+}
+```
 - If quota retrieval is unsupported or the required values are not provided, return successful quota data in the applicable response or state-update envelope, with `null` for each unavailable value, retaining any reliably established value. Distinguish such unavailability from a failed query and from a genuine zero.
 
 **Related requirements:** RFRM003–RFRM004, RFRM063; RTCA023–RTCA025; RTSN003–RTSN006.
