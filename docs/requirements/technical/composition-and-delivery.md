@@ -139,7 +139,45 @@ Do not introduce separate upload operations, transfer identifiers, or inter-requ
 
 Validate all attachments and embedded resources before starting SMTP submission or storing the draft in IMAP. Validate Base64 encoding for `client` sources; availability and safe message and MIME-section identity for `imap` sources; actual decoded binary size against applicable limits; MIME-type identification under `RTCD005` (including its defined fallback); and uniqueness of `cid` identifiers among embedded resources.
 
-If any validation fails, reject the complete operation with a specific error identifying the affected file under `RTCA029`. Do not send or store a message with files omitted as a consequence of a validation or retrieval failure.
+Validate all supplied files and collect all detected file failures instead of stopping at the first one. When any file fails validation or retrieval, reject the complete `send_message` or `save_draft` operation with `result.type: "error"`, `result.code: "file-validation-failed"`, and `result.data.files` containing the affected files, with each entry containing its original `name` and specific `code`. Do not send or store a message with files omitted as a consequence of a validation or retrieval failure.
+
+The following file-specific codes apply equally to attachments and inline resources:
+
+| Code | Meaning |
+| --- | --- |
+| `invalid-file-source` | Invalid file source. |
+| `invalid-file-content` | Invalid Base64 content. |
+| `attachment-not-found` | The requested MIME section does not exist. |
+| `attachment-retrieval-failed` | The file could not be retrieved from IMAP. |
+| `attachment-too-large` | The file exceeds the applicable per-file limit. |
+| `duplicate-cid` | The embedded resource's CID is duplicated. |
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "file-validation-failed",
+    "data": {
+      "files": [
+        {
+          "name": "documento.pdf",
+          "code": "attachment-too-large"
+        },
+        {
+          "name": "imagen.png",
+          "code": "invalid-file-content"
+        },
+        {
+          "name": "factura.pdf",
+          "code": "attachment-not-found"
+        }
+      ]
+    }
+  }
+}
+```
 
 #### RTCD009 — MIME structure construction
 
