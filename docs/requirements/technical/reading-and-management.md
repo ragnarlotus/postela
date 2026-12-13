@@ -117,7 +117,25 @@ The example's `/` is illustrative, not a required IMAP hierarchy separator.
 **`LIST` failures:**
 
 - Apply up to **three retries** for temporary connection failures while retrieving the hierarchy; do not retry definitive IMAP `NO` or `BAD` responses as connection failures.
-- If a complete folder inventory cannot be obtained after the applicable retries, return an identifiable **operation failure**. Postela must not present a partial hierarchy as if it were complete.
+- If a complete folder inventory cannot be obtained after the applicable retries, use the stable code `folder-tree-retrieval-failed`. For explicit `get_folder_tree`, return the standard response with `result.type: "error"` and `result.code: "folder-tree-retrieval-failed"`, omitting `result.data`. For automatic refresh, send only the independent notification with root `type: "error"` and `code: "folder-tree-retrieval-failed"`, omitting `data`, under RTSN005–RTSN008. Do not send a replacement tree or present an incomplete hierarchy as complete. This differs from a complete hierarchy with partial STATUS failures.
+
+```json
+{
+  "type": "response",
+  "operation": "get_folder_tree",
+  "result": {
+    "type": "error",
+    "code": "folder-tree-retrieval-failed"
+  }
+}
+```
+
+```json
+{
+  "type": "error",
+  "code": "folder-tree-retrieval-failed"
+}
+```
 - A client that already holds a previously retrieved hierarchy may keep it visible, but must identify it as **not refreshed**; this does not make the failed response a successful refresh.
 
 Folder inventory changes and refreshes must follow the existing account-wide monitoring and special-folder resolution rules in `RTSN` and `RTGS`. This requirement does not introduce separate polling or per-client persistent IMAP monitoring connections.
