@@ -1620,10 +1620,10 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 **Archive and unarchive through the generic message-move operation:**
 
 1. **Do not introduce separate backend archive or unarchive operations.** A client may expose dedicated UI actions, but both must invoke the same `move_messages` operation used for moving messages between existing folders.
-2. For **archive**, resolve the effective `archive` special-folder mapping according to `RTGS`: user override first, administrator domain mapping second, and IMAP `SPECIAL-USE` discovery third. Use the resolved full IMAP mailbox name as the move destination, rather than assuming a literal folder name.
+2. For **archive**, the client uses the effective `archive` special-folder assignment already supplied by the backend under RTGS014–RTGS017 and passes its full IMAP mailbox name as `params.destination`. Do not assume a literal folder name.
 3. For **unarchive**, use the same move operation to move the selected messages from the archive mailbox to `INBOX` or another existing destination chosen by the user.
 4. Apply the already-approved `RTRM011` identity validation, destination validation, `UID MOVE` primary mechanism, and `UIDPLUS` fallback equally to archive and unarchive operations.
-5. If the archive role cannot be resolved to an **available, eligible mailbox**, reject the archive request with an identifiable error; **do not** create a mailbox, silently select a different destination, or assume a folder named `Archive` exists.
+5. If no valid effective `archive` assignment is available, the client must disable its archive action. The backend treats `move_messages` identically regardless of the client's intended action and validates the supplied destination under the generic move contract. Do not introduce an archive-specific parameter, destination validation, or error code; do not create or substitute a destination mailbox.
 
 **Move results, partial failures, and uncertain outcomes:**
 
