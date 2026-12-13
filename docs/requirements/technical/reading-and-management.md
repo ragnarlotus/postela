@@ -800,7 +800,7 @@ The `read_message` operation must retrieve **only the message explicitly request
 6. If the specified UID no longer exists in the mailbox, return a specific message-unavailable error.
 7. Do **not** discover related messages or perform conversation-thread searches as part of `read_message`. Conversation reading belongs to the separate `read_thread` operation.
 
-**Message reading request:** `read_message` requires `params.folder` (full IMAP folder path), `params.uidvalidity` (the mailbox UIDVALIDITY), and `params.uid` (the message UID). All three parameters are mandatory and identify the physical message unambiguously within the authenticated account. No additional operation parameters are required; apply the effective account preferences, including `mark_as_read`, according to the existing rules. The identity property names match the approved advanced-search and composition contracts.
+**Message reading request:** `read_message` requires `params.folder` (full IMAP folder path), `params.uidvalidity` (the mailbox UIDVALIDITY), and `params.uid` (the message UID). All three parameters are mandatory and identify the physical message unambiguously within the authenticated account. No additional operation parameters are required. Apply relevant retrieval and display preferences according to the existing rules, but do not apply `mark_as_read` in the backend reading operation. The identity property names match the approved advanced-search and composition contracts.
 
 ```json
 {
@@ -879,7 +879,7 @@ The `read_message` operation must retrieve **only the message explicitly request
 2. Retrieve **only the required message-body sections** through targeted `UID FETCH BODY.PEEK[section]` requests. Do not fetch full downloadable attachments merely to render the message body.
 3. Decode each retrieved part's `Content-Transfer-Encoding` and convert text into UTF-8 when its source character set is known.
 4. Return the available HTML and/or plain-text representation to the client. Respect the effective account preference `RFGS010` (HTML by default) for the preferred display format; if that representation is absent, use the available safe alternative under `RFGS011`.
-5. Use `BODY.PEEK` rather than a non-PEEK body fetch so that retrieving message content **does not implicitly set `\\Seen`**. Any automatic change to read state must occur through the separate, preference-controlled `mark_as_read` behavior.
+5. Use `BODY.PEEK` rather than a non-PEEK body fetch so that retrieving message content **does not implicitly set `\\Seen`**. Any automatic read-state change must be initiated separately by the frontend through the existing explicit read-state operation under RTRM010.
 6. Sanitization of HTML before returning it to the client is defined below. Authorization/delivery of remote or CID-embedded resources is specified separately; choosing HTML does not grant permission to load unsafe active or remote content.
 
 **Message body response fields:** Include both `html` and `text` directly in the `read_message` result, using the same property names as `send_message` and `save_draft`. Both properties are required. Return `null` when the corresponding representation does not exist and an empty string when it exists but is empty. Return HTML sanitized under the requirements below. Do not generate either representation artificially from the other. The frontend selects the available representation according to the effective user preference.
@@ -891,14 +891,12 @@ The `read_message` operation must retrieve **only the message explicitly request
 }
 ```
 
-**Automatic marking as read (`mark_as_read`):**
+**Read-state independence and frontend-controlled automatic marking:**
 
-1. Retrieve the requested message content using `BODY.PEEK`, preventing message-body retrieval from implicitly changing the IMAP `\\Seen` flag.
-2. Check the effective account-wide `mark_as_read` preference (enabled by default under `RFGS007`) and the message's current `\\Seen` state obtained from `FLAGS`.
-3. If `mark_as_read = true` and the selected message is unread, explicitly set only its read flag using `UID STORE +FLAGS.SILENT (\\Seen)`, targeting the same UID after the required identity check. Preserve every other message flag.
-4. If `mark_as_read = false` or the selected message is already read, do not perform a flag change.
-5. Reflect a successfully updated read state in the operation result and propagate the change through the existing account-authorized session notifications and IMAP synchronization mechanism.
-6. If the flag update fails, **return the message content already retrieved**, report the flag-update error separately, and do not claim the message was marked as read. Do not treat retrieving the content and changing its read flag as an inseparable operation.
+1. Retrieve message content using `BODY.PEEK` and never modify the message's read flag during `read_message`.
+2. Return the actual retrieved IMAP flag state. The backend reading operation must not execute a read-state update, schedule one, or apply `mark_as_read`.
+3. The frontend interprets the effective `mark_as_read` preference and determines when to request an independent read-state change through the explicit operation defined in RTRM010. Any future timer or its cancellation belongs to the frontend, not the backend. The existing preference remains unchanged; no delay setting is introduced here.
+4. The explicit flag operation is responsible for identity checks, confirmed updates, synchronization, and error reporting. Reading success is independent of that operation's outcome.
 
 **HTML sanitization and client-side resource authorization:**
 
@@ -1063,16 +1061,14 @@ The distinct `read_thread` operation must open a complete discoverable conversat
 4. Include each physical message's own folder, `UIDVALIDITY`, UID, current IMAP flags, and MIME metadata in the returned result, preserving distinct copies even when `Message-ID` values match.
 5. Return the discovered messages **in the approved chronological order, oldest first**, independently of their source folders or the selected entry-point message.
 6. Sanitize the HTML and apply embedded-CID and externally hosted resource restrictions **separately for each message**. A conversation can contain multiple senders; an authorization applicable to one sender must not implicitly authorize remote content in another sender's message.
-7. Body retrieval must not implicitly alter `\Seen`: use the `BODY.PEEK` behavior agreed in `RTRM008`. Automatic read-state changes are handled separately and must affect only the explicitly selected entry-point message under the next approved decision.
+7. Body retrieval must not implicitly alter `\Seen`: use the `BODY.PEEK` behavior agreed in `RTRM008`. Any automatic read-state update is requested separately by the frontend and must affect only the explicitly selected entry-point message.
 
-**Automatic read state when opening a conversation:**
+**Read-state independence when opening a conversation:**
 
-1. Retrieve all discovered conversation message bodies using `BODY.PEEK`, as already approved for `RTRM008`; do not implicitly alter their IMAP read flags.
-2. Identify the **explicitly selected entry-point message** using its folder, `UIDVALIDITY`, and UID; this is the only message eligible for automatic read-state modification.
-3. Check the effective `mark_as_read` preference and that message's current `\Seen` flag. If enabled and the selected message is unread, issue `UID STORE +FLAGS.SILENT (\Seen)` **only for its UID** in its original mailbox, preserving every other flag and reusing the safe identity checks already defined in `RTRM008`.
-4. If `mark_as_read` is disabled or the selected message is already read, do not change flags. **Never mark other related messages as read** just because `read_thread` returned their contents.
-5. Reflect a successful flag change in the result and distribute it through the approved account-session synchronization mechanism.
-6. If updating `\Seen` fails, still return the conversation contents already retrieved and report the flag-update failure separately, without claiming a successful read-state change.
+1. Retrieve all discovered conversation message bodies using `BODY.PEEK` without modifying any message flags. Return their actual IMAP flag states.
+2. The backend `read_thread` operation must not apply `mark_as_read`, modify read state, or schedule a flag update.
+3. The frontend applies the effective preference and, when appropriate, requests the independent read-state operation under RTRM010 for **only the explicitly selected entry-point message**, identified by folder, UIDVALIDITY, and UID. Do not mark other related messages as read solely because their contents were retrieved.
+4. The independent flag operation handles confirmed changes, synchronization and errors. The conversation-reading result does not depend on that operation's outcome.
 
 This completes the initially approved technical behavior for `RTRM009`; any additional implementation decisions remain subject to separate validation.
 
