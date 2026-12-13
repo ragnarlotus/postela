@@ -982,6 +982,20 @@ The first four codes are reusable by other operations identifying a physical mes
 7. When automatic authorization cannot be established, allow the user to explicitly authorize remote content **for the currently displayed message only**, without adding or changing any trusted-sender entry.
 8. Whether loading is automatic or manually authorized, only restore remote URLs otherwise permitted by the approved sanitization and resource-blocking rules. Never allow scripts, active content, or unsafe URL schemes.
 
+**Header reading request:** Reuse the `read_message` identity parameters exactly: `params.folder`, `params.uidvalidity`, and `params.uid` are all mandatory. Retrieve only the original headers using `BODY.PEEK[HEADER]`, without retrieving the message body or modifying flags.
+
+```json
+{
+  "type": "request",
+  "operation": "read_headers",
+  "params": {
+    "folder": "INBOX",
+    "uidvalidity": 1742638800,
+    "uid": 12583
+  }
+}
+```
+
 **Complete original headers (`read_headers`):**
 
 1. Provide a distinct `read_headers` operation accepting the message's **folder, `UIDVALIDITY`, and UID**.
