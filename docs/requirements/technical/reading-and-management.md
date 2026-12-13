@@ -648,6 +648,8 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 }
 ```
 
+**Unavailable message metadata:** Preserve the same JSON entry structure in individual-message listings, grouped-conversation representatives, and advanced-search results. Use `null` for absent or uninterpretable subject, sender name, sender email, or date values, retaining the `from` object and its `name` and `email` properties. Do not replace missing values with empty strings, alternative dates, or localized display placeholders. Presentation of missing metadata is the frontend's responsibility.
+
 **Metadata retrieval and response identity:**
 
 Use `date_sent` for the date declared in the message's `Date` header and `date_received` for the IMAP `INTERNALDATE` value in individual-message listings and grouped-conversation representative metadata. Reuse these names in advanced-search results. `date_received` describes the server's internal message date, which need not equal actual SMTP delivery time for copied or imported messages.
