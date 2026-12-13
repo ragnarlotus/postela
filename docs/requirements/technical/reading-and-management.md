@@ -650,6 +650,8 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 
 **Unavailable message metadata:** Preserve the same JSON entry structure in individual-message listings, grouped-conversation representatives, and advanced-search results. Use `null` for absent or uninterpretable subject, sender name, sender email, or date values, retaining the `from` object and its `name` and `email` properties. Do not replace missing values with empty strings, alternative dates, or localized display placeholders. Presentation of missing metadata is the frontend's responsibility.
 
+**Folder listing errors:** Both individual-message and grouped-conversation retrieval use the following error codes without `details`: `folder-not-found` when the requested folder does not exist; `folder-not-selectable` when the folder does not permit selecting messages; and `folder-list-failed` when the listing cannot be retrieved. Use the standard request-bound error response for explicit requests and the same codes in standalone error notifications for automatic refresh under RTSN008–RTSN009. Unavailable sorting or conversation-grouping capabilities are not errors; apply the established fallback rules. Partial failures retrieving conversation counters are handled by a separate warning notification.
+
 **Metadata retrieval and response identity:**
 
 Use `date_sent` for the date declared in the message's `Date` header and `date_received` for the IMAP `INTERNALDATE` value in individual-message listings and grouped-conversation representative metadata. Reuse these names in advanced-search results. `date_received` describes the server's internal message date, which need not equal actual SMTP delivery time for copied or imported messages.
