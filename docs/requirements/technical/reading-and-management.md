@@ -1789,6 +1789,31 @@ Do not return individual UIDs because the initial UID set is determined by the b
 }
 ```
 
+**Partial grouped-list conversation deletion response:** When at least one requested deletion or intermediate copy to Trash is confirmed, but deletion or discovery of related messages is incomplete, return `result.type: "warning"`, `result.code: "message-deletion-incomplete"`, and `result.data.sources`. Group known individual outcomes by source mailbox, identifying each group by `folder` and `uidvalidity`. Each group contains `deleted_uids` (confirmed deletions under the effective policy), `copied_uids` (confirmed copies to Trash without confirmed removal from the source), `failed_uids` (confirmed failures), and `uncertain_uids` (outcomes that cannot be established reliably). Include only outcomes that can be identified with sufficient evidence; do not invent identities for undiscovered messages. Preserve the existing prohibition on automatically retrying uncertain destructive operations and synchronize actual server state through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_thread",
+  "result": {
+    "type": "warning",
+    "code": "message-deletion-incomplete",
+    "data": {
+      "sources": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "deleted_uids": [12583],
+          "copied_uids": [],
+          "failed_uids": [12584],
+          "uncertain_uids": [12585]
+        }
+      ]
+    }
+  }
+}
+```
+
 **Delete a conversation from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Provide `delete_thread` accepting the grouped-list representative's **source folder, `UIDVALIDITY`, and UID**, and validate that identity against the selected IMAP mailbox.
