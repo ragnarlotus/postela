@@ -814,6 +814,18 @@ The `read_message` operation must retrieve **only the message explicitly request
 }
 ```
 
+**Message reading errors:** A failed `read_message` returns the standard request-bound error response under RTCA027 and RTCA029, using the following codes without `details`:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The requested folder does not exist. |
+| `folder-not-selectable` | The requested folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the folder's current UIDVALIDITY. |
+| `message-not-found` | The requested UID does not exist in the folder. |
+| `message-read-failed` | The requested message could not be retrieved. |
+
+The first four codes are reusable by other operations identifying a physical message by folder, UIDVALIDITY, and UID. Do not fetch a UID after detecting a UIDVALIDITY mismatch.
+
 **Base message reading response:** A successful `read_message` returns the standard `type: "response"` envelope with `operation: "read_message"` and the message's full physical identity (`folder`, `uidvalidity`, `uid`) and shared listing metadata from RTRM006 directly in `result`. Include `size` from `RFC822.SIZE`. Preserve the existing flag, attachment-presence, and unavailable-metadata semantics. Additional recipient, body, attachment, and embedded-resource fields are specified separately.
 
 ```json
