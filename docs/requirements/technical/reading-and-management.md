@@ -1723,6 +1723,19 @@ Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_
 }
 ```
 
+**Partial folder emptying response:** When at least one requested deletion or intermediate copy to Trash is confirmed but the operation is not completely successful, return `result.type: "warning"` and `result.code: "message-deletion-incomplete"`, without `result.data`. The frontend does not know the initial UID set determined by the backend, so do not return individual UIDs. Synchronize actual affected folder listings and counters through the established mechanisms. Preserve the existing prohibition on automatically retrying uncertain destructive operations.
+
+```json
+{
+  "type": "response",
+  "operation": "empty_folder",
+  "result": {
+    "type": "warning",
+    "code": "message-deletion-incomplete"
+  }
+}
+```
+
 **Empty a selected folder without explicit message selection:**
 
 1. Provide a separate `empty_folder` operation accepting **only the target mailbox**; do not require client-supplied message UIDs or use the selected items from a paginated client listing.
