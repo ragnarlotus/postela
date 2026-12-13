@@ -444,11 +444,31 @@ If all recipients are rejected, return `result.type: "error"` and `result.code: 
 
 If submission through DATA fails or its acceptance is uncertain, use the applicable error contract under RTCD023 and RTCD034; do not report confirmed partial success or include `rejected_recipients`. SMTP acceptance is not a guarantee of eventual delivery. Preserve the existing post-submission and no-automatic-retry rules.
 
-#### RTCD028 — Uncertain draft storage and unavailable draft identity
+#### RTCD028 — Draft storage errors and unavailable draft identity
 
-If `APPEND` may have stored the draft but its success cannot be confirmed, return `result.type: "error"` and `result.code: "draft-save-uncertain"`. If storage is confirmed but the new draft's safe IMAP identity cannot be recovered unambiguously under `RTCD016`, return `result.type: "error"` and `result.code: "draft-identity-unavailable"`.
+Use the standard `save_draft` response envelope with `result.type: "error"` and the applicable code:
 
-In either case, preserve the previous draft when replacing an existing one and do not automatically repeat `APPEND`, avoiding duplicate drafts. Neither outcome provides the identity required for a successful `save_draft` result. The client decides how to handle the reported circumstance.
+| Code | Meaning |
+| --- | --- |
+| `drafts-unavailable` | No valid effective special drafts mailbox is available under RTCD003. |
+| `draft-save-failed` | Draft storage has failed. |
+| `draft-save-uncertain` | APPEND may have stored the draft but its success cannot be confirmed. |
+| `draft-identity-unavailable` | Storage is confirmed but the new draft's safe IMAP identity cannot be recovered unambiguously under RTCD016. |
+
+Omit `result.data` for all four codes.
+
+```json
+{
+  "type": "response",
+  "operation": "save_draft",
+  "result": {
+    "type": "error",
+    "code": "draft-save-uncertain"
+  }
+}
+```
+
+In all four cases, preserve the previous draft when replacing an existing one and do not automatically repeat storage. In particular, never repeat an uncertain APPEND or one whose stored draft identity could not be established, avoiding duplicate drafts. None of these outcomes provides the identity required for a successful `save_draft` result. The client decides how to handle the reported circumstance.
 
 #### RTCD029 — Protection against oversized WebSocket requests
 
