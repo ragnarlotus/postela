@@ -1435,6 +1435,20 @@ If a partial update is confirmed, use the already approved `result.type: "warnin
 }
 ```
 
+**Grouped-list conversation flag update errors:** When no requested message state can be confirmed, return `result.type: "error"` and the applicable `result.code`, without `result.data`. Reuse the following codes:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The requested folder does not exist. |
+| `folder-not-selectable` | The requested folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the folder's current UIDVALIDITY. |
+| `message-not-found` | The representative message does not exist in its folder. |
+| `thread-not-supported` | The IMAP server does not support THREAD=REFS. |
+| `message-flags-update-failed` | The related messages could not be determined or their flags could not be updated. |
+| `message-flags-update-uncertain` | The flag update outcome cannot be established reliably. |
+
+If some but not all requested states are confirmed, including incomplete membership discovery, use the approved warning response with code `message-flags-update-incomplete` instead. Reuse the existing flag-state verification rules for uncertain outcomes.
+
 **Explicit conversation read/unread actions from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Accept the folder, `UIDVALIDITY`, and UID of the conversation's representative message supplied by the grouped folder listing.
