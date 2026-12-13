@@ -1053,6 +1053,8 @@ The first four codes are reusable by other operations identifying a physical mes
 }
 ```
 
+**Attachment download request:** Use the authenticated HTTPS endpoint `GET /download/attachment` with the four required query parameters `folder` (full IMAP path), `uidvalidity`, `uid`, and `section` (the MIME section identifier). Example: `GET /download/attachment?folder=INBOX&uidvalidity=1742638800&uid=12583&section=2.1`. Reuse the same session authentication and message identity validation as the original-message download endpoint. Before retrieving the attachment content, validate against the current MIME structure that the specified section identifies a downloadable attachment of the requested message.
+
 **Download one selected attachment on demand:**
 
 1. During `read_message`, use the retrieved `BODYSTRUCTURE` to identify downloadable attachment parts and provide the client with their MIME section identifiers and available attachment metadata.
