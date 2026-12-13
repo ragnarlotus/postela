@@ -276,9 +276,9 @@ Authenticate using the session credentials held exclusively in backend memory un
 
 #### RTCD022 — SMTP submission transaction
 
-Follow RFC 5321 and the all-recipient acceptance policy defined in `RFCD013`. Use `MAIL FROM` to establish the envelope sender from the authenticated account, and `RCPT TO` for every recipient in `to`, `cc`, and `bcc`. Check all recipients while the connection remains operational so that detected rejections can be reported together.
+Follow RFC 5321 and the partial-recipient acceptance policy defined in `RFCD013`. Use `MAIL FROM` to establish the envelope sender from the authenticated account, and `RCPT TO` for every recipient in `to`, `cc`, and `bcc`. Check all recipients while the connection remains operational so that detected rejections can be reported together.
 
-Transmit the MIME message through `DATA` only if all recipients have been accepted. If any recipient is rejected, cancel the transaction with `RSET` when the connection remains usable, without transmitting the message content. Use `QUIT` to finish the connection when operational.
+After checking recipients, transmit the MIME message through `DATA` for the accepted envelope recipients if at least one recipient has been accepted and the transaction remains usable. If all recipients are rejected, cancel the transaction with `RSET` when the connection remains usable, without transmitting the message content. Use `QUIT` to finish the connection when operational.
 
 Consider submission successful only after receipt of the final `250` response completing `DATA`, not merely after individual recipient acceptance.
 
@@ -314,9 +314,9 @@ Expose the effective administrative values as `max_attachment_size` and `max_mes
 
 #### RTCD026 — SMTP submission result response
 
-Every `send_message` response uses RTCA027–RTCA029: `result.type: "success"` confirms SMTP acceptance and completion of applicable secondary steps; `result.type: "warning"` confirms SMTP acceptance with a recoverable secondary failure; `result.type: "error"` indicates request-processing failure, SMTP rejection/failure, or uncertain SMTP acceptance. Use the existing specific codes for each condition, including `smtp-delivery-uncertain` for uncertain acceptance. Return original numeric SMTP response codes and other structured error context in `result.data` when available. Do not expose raw server diagnostics or localized text. No root error object or redundant sent boolean is needed.
+Every `send_message` response uses RTCA027–RTCA029: `result.type: "success"` confirms SMTP acceptance for all recipients and completion of applicable secondary steps; `result.type: "warning"` confirms SMTP acceptance for at least one recipient with recipient rejections and/or recoverable secondary failures; `result.type: "error"` indicates request-processing failure, SMTP rejection/failure, or uncertain SMTP acceptance. Use the existing specific codes for each condition, including `smtp-delivery-uncertain` for uncertain acceptance. Return original numeric SMTP response codes and other structured error context in `result.data` when available. Do not expose raw server diagnostics or localized text. No root error object or redundant sent boolean is needed.
 
-A successful `send_message` response contains only `result.type: "success"` in its result object, omitting `result.code` and `result.data`. It confirms SMTP acceptance and completion of every applicable secondary operation. Do not return the identity of the sent copy; synchronize affected mailbox state using the existing mechanisms. When no valid Sent mapping exists, the copy is not an applicable secondary operation under RFCD008.
+A successful `send_message` response contains only `result.type: "success"` in its result object, omitting `result.code` and `result.data`. It confirms SMTP acceptance for all recipients and completion of every applicable secondary operation. Do not return the identity of the sent copy; synchronize affected mailbox state using the existing mechanisms. When no valid Sent mapping exists, the copy is not an applicable secondary operation under RFCD008.
 
 Examples (each is a complete response):
 
@@ -366,28 +366,24 @@ Examples (each is a complete response):
 }
 ```
 
-Confirmed SMTP acceptance is represented by success or warning; include applicable post-submission failure codes in the same response under RTCA029. Rejected or uncertain submission must not trigger the post-submission operations defined in RFCD014. The client must inspect `result.type` and, for errors, `result.code` to distinguish confirmed failure from uncertainty.
+Confirmed SMTP acceptance for at least one recipient is represented by success or warning; include applicable post-submission failure codes in the same response under RTCA029. Complete rejection, submission failure or uncertain submission must not trigger the post-submission operations defined in RFCD014. The client must inspect `result.type` and, for errors, `result.code` to distinguish confirmed failure from uncertainty.
 
 #### RTCD027 — Identifying rejected SMTP recipients
 
-When SMTP rejects one or more recipients, return `result.type: "error"`, `result.code: "smtp-recipients-rejected"`, and `result.data.rejected_recipients`, containing every detected rejection, each represented by `email` and original numeric `smtp_code`. Use the same structure for recipients in `to`, `cc`, and `bcc`.
+Continue checking recipients while the connection remains usable under RTCD022. If some recipients are rejected and submission to the accepted recipients is confirmed by the final successful DATA response, return `result.type: "warning"`, `result.code: "smtp-recipients-rejected"`, and `result.data.rejected_recipients`, containing each detected rejection as an object with `email` and the original numeric `smtp_code`. Use the same structure for recipients in `to`, `cc`, and `bcc`. Include any applicable secondary-operation warning codes in the same `result.code` array under RTCA029.
 
 ```json
 {
   "type": "response",
   "operation": "send_message",
   "result": {
-    "type": "error",
+    "type": "warning",
     "code": "smtp-recipients-rejected",
     "data": {
       "rejected_recipients": [
         {
-          "email": "usuario1@example.com",
-          "smtp_code": 550
-        },
-        {
           "email": "usuario2@example.com",
-          "smtp_code": 450
+          "smtp_code": 550
         }
       ]
     }
@@ -395,7 +391,20 @@ When SMTP rejects one or more recipients, return `result.type: "error"`, `result
 }
 ```
 
-Continue checking recipients while the connection remains usable under `RTCD022`. If any recipient is rejected, do not transmit the message to any recipient, as required by `RFCD013`.
+If all recipients are rejected, return `result.type: "error"` and `result.code: "smtp-recipients-rejected"`, omitting `result.data` and the rejected-recipient list.
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "smtp-recipients-rejected"
+  }
+}
+```
+
+If submission through DATA fails or its acceptance is uncertain, use the applicable error contract under RTCD023 and RTCD034; do not report confirmed partial success or include `rejected_recipients`. SMTP acceptance is not a guarantee of eventual delivery. Preserve the existing post-submission and no-automatic-retry rules.
 
 #### RTCD028 — Uncertain draft storage and unavailable draft identity
 
@@ -465,7 +474,7 @@ Use the following stable `result.code` values for SMTP submission outcomes under
 | `smtp-utf8-unsupported` | The server does not support SMTPUTF8 when required. |
 | `smtp-delivery-uncertain` | SMTP acceptance cannot be confirmed. |
 
-For `send_message`, use the standard response envelope with `result.type: "error"` and the applicable SMTP outcome code above, including `smtp-delivery-uncertain` when acceptance is uncertain. For all these codes except `smtp-recipients-rejected`, include the original numeric SMTP response code in `result.data.smtp_code` when available; omit `result.data` when no numeric response or other established contextual fields are available. Recipient rejections use the separate per-recipient structure in RTCD027 instead. Apply the outcome classification in RTCD023 before selecting the failure code. The complete response examples in RTCD026 illustrate this contract.
+For `send_message`, use the standard response envelope with `result.type: "error"` and the applicable SMTP outcome code above, including `smtp-delivery-uncertain` when acceptance is uncertain, except that `smtp-recipients-rejected` uses `result.type: "warning"` when SMTP submission to the accepted recipients is confirmed under RTCD027. For all these codes except `smtp-recipients-rejected`, include the original numeric SMTP response code in `result.data.smtp_code` when available; omit `result.data` when no numeric response or other established contextual fields are available. Recipient rejections follow RTCD027 instead: include the per-recipient structure only for confirmed partial submission; omit `result.data` when all recipients are rejected. Apply the outcome classification in RTCD023 before selecting the failure code. The complete response examples in RTCD026 illustrate this contract.
 
 #### RTCD035 — Composition and delivery warning codes
 
