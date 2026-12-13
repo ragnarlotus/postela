@@ -1635,6 +1635,24 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 }
 ```
 
+**Partial message deletion response:** When some requested deletions or intermediate copy stages are confirmed but the operation is not completely successful, return `result.type: "warning"`, `result.code: "message-deletion-incomplete"`, and `result.data` with `deleted_uids` (messages whose deletion is confirmed, whether by complete movement to Trash or permanent deletion), `copied_uids` (messages confirmed copied to Trash but whose removal from the source has not been confirmed), and `uncertain_uids` (messages whose outcome cannot be established reliably). All UIDs refer to the source mailbox. Include all three arrays; `copied_uids` is empty for permanent deletion. Preserve the existing prohibition on automatically repeating completed or uncertain destructive operations and synchronize actual server state through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_messages",
+  "result": {
+    "type": "warning",
+    "code": "message-deletion-incomplete",
+    "data": {
+      "deleted_uids": [12583],
+      "copied_uids": [12584],
+      "uncertain_uids": [12585]
+    }
+  }
+}
+```
+
 **Delete selected messages when `delete_to_trash = true`:**
 
 1. Provide the `delete_messages` operation accepting a **source mailbox, its `UIDVALIDITY`, and the client-selected UIDs**. Validate these message identities before acting.
