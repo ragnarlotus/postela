@@ -1607,6 +1607,22 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 
 #### RTRM012 — Delete messages under the account deletion policy
 
+**Message deletion request:** Use the `delete_messages` operation to delete one or more physical messages from a single source mailbox. Require `params.source`, an object containing `folder` (full source IMAP mailbox path), `uidvalidity` (source mailbox UIDVALIDITY), and `uids` (a nonempty array of selected message UIDs), reusing the source structure of `move_messages` under RTRM011. All these fields are required. Do not require a destination or deletion-mode parameter. The backend determines whether to move the messages to Trash or permanently delete them according to the effective `delete_to_trash` preference and whether the source is the resolved Trash mailbox, following the rules below.
+
+```json
+{
+  "type": "request",
+  "operation": "delete_messages",
+  "params": {
+    "source": {
+      "folder": "INBOX",
+      "uidvalidity": 1742638800,
+      "uids": [12583, 12584]
+    }
+  }
+}
+```
+
 **Delete selected messages when `delete_to_trash = true`:**
 
 1. Provide the `delete_messages` operation accepting a **source mailbox, its `UIDVALIDITY`, and the client-selected UIDs**. Validate these message identities before acting.
