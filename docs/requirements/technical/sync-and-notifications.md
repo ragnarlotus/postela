@@ -239,6 +239,8 @@ If the client does **not** receive a reliably identifiable definitive close code
 | `4002` | Definitive IMAP monitoring connectivity failure after the allowed retries (`RTSN013`) | Do not reconnect automatically; end the affected session and inform the user of the mail-server connectivity failure |
 | `4003` | Intentional backend shutdown (`RTCA040`) | Do not reconnect automatically; end the local session and inform the user that the service was intentionally interrupted |
 
+The standard WebSocket close code `1009` (Message Too Big) under RTCD029 is not a definitive application disconnection. Inform the user of the oversized message and follow the existing reconnection policy without invalidating the authenticated session solely for this reason or automatically resending the rejected request.
+
 These three codes identify **definitive** intentional disconnections. Unknown or absent definitive codes do not, on their own, justify suppressing the unexpected-disconnection retry policy. Do not introduce additional application close codes without a concrete reason.
 
 **Related functional requirements:** RFSN014, RFSN016.
