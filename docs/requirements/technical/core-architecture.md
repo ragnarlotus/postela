@@ -802,7 +802,7 @@ Each connected session must have its own **bounded outbound WebSocket queue**, w
 
 A slow or unresponsive client must not block IMAP notification processing or message delivery to other sessions.
 
-When its outbound queue reaches the defined limit, only the affected WebSocket must be closed. Its authenticated session must remain eligible for reconnection until the configured expiration time.
+When its outbound queue reaches the defined limit, close only the affected WebSocket using the standard WebSocket close code `1011` (Internal Error). Its authenticated session must remain eligible for reconnection until the configured expiration time. The frontend follows the existing reconnection policy under RTSN014–RTSN015 without automatically resending pending requests. Do not introduce an additional application-defined close code.
 
 After reconnection, the backend refreshes only enabled contexts with pending updates, as defined in `RTSN017`. Mark affected contexts as pending when delivery of their automatic state updates is uncertain. Do not persist or replay missed notifications or outbound payloads.
 
