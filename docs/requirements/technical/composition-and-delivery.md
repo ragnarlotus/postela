@@ -232,7 +232,23 @@ When `save_draft` includes a `draft` parameter, validate the original draft's fo
 
 Permanently remove the previous version using the existing targeted deletion mechanism (`UID STORE +FLAGS.SILENT (\Deleted)` followed by `UID EXPUNGE` for the same UID), independently of the `delete_to_trash` preference. Respect the existing UIDPLUS requirement and never substitute an unrestricted `EXPUNGE`.
 
-Return the new draft's identity. If storing the updated version fails, preserve the previous draft. If the updated draft is stored and identified successfully but removing the previous version fails, return the new draft's identity in `result.data` with `result.type: "warning"` and the specific code under RTCA029, as required by `RFCD007`.
+Return the new draft's identity. If storing the updated version fails, preserve the previous draft. If the updated draft is stored and identified successfully but removing the previous version fails, return `result.type: "warning"`, `result.code: "draft-delete-failed"`, and the newly stored draft's physical identity directly in `result.data` using exactly the same data structure as the successful response under RTCD016. The client must use that new identity for subsequent operations even though removal of the previous version failed.
+
+```json
+{
+  "type": "response",
+  "operation": "save_draft",
+  "result": {
+    "type": "warning",
+    "code": "draft-delete-failed",
+    "data": {
+      "folder": "Drafts",
+      "uidvalidity": 1742638800,
+      "uid": 12583
+    }
+  }
+}
+```
 
 #### RTCD018 — Storing the sent-message copy
 
