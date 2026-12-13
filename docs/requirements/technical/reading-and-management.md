@@ -1168,6 +1168,8 @@ The response has the following envelope (the empty array illustrates the field s
 }
 ```
 
+**Partial conversation retrieval:** If failures occur while discovering or retrieving related messages, return all successfully retrieved messages in `result.messages`, maintaining the agreed chronological order. Immediately follow that response with a single warning notification `{"type":"warning","code":"thread-read-incomplete"}` under RTCA029. Do not include `data`, since the identities of missing messages may not be known. If the originally selected message cannot be retrieved, return the applicable request-bound error instead of a partial result. Do not represent a conversation affected by retrieval failures as complete.
+
 **Read-state independence when opening a conversation:**
 
 1. Retrieve all discovered conversation message bodies using `BODY.PEEK` without modifying any message flags. Return their actual IMAP flag states.
