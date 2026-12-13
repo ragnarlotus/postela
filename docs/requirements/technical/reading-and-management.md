@@ -757,6 +757,18 @@ When the effective account preference is `thread_view = true`, Postela must use 
 5. If querying another folder fails, **preserve the folder-local listing and quick filters**. Apply the existing transient-connection retry policy. Return `null` for any affected aggregate counter that cannot be established reliably, together with identifiable error information; never present a partial value as an exact count. Counters that remain reliable may still be returned.
 6. Do not persist a local message or conversation index. Cross-folder discovery is performed only for the page's conversations, not for conversations on other pages.
 
+**Incomplete conversation counters warning:** When cross-folder counter retrieval under `thread_multifolder = true` encounters failures, return the available `thread_list` with the affected unreliable counters set to `null` as specified above. Immediately follow it with a single RTCA029 warning per execution, using code `thread-counters-incomplete` and `data.failed_folders` containing the full IMAP paths of the folders whose queries failed. Apply this to explicit retrieval and automatic refresh. Do not duplicate the affected conversation identities or counter names in the warning; the `null` values in the listing identify the affected counters. Follow RTCA029's warning adjacency and repetition rules.
+
+```json
+{
+  "type": "warning",
+  "code": "thread-counters-incomplete",
+  "data": {
+    "failed_folders": ["INBOX/Archivo", "Sent"]
+  }
+}
+```
+
 **Conversation-structure cache lifecycle:**
 
 1. **Create on demand:** when a session first requests a grouped listing for a folder, obtain its complete `UID THREAD REFS` structure and retain it for potential reuse, subject to the cache capacity defined in `RTGS025` (automatic sizing by default, with an explicit positive integer override through TOML).
