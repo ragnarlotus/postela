@@ -1630,8 +1630,6 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 }
 ```
 
-The existing uncertain-error response data schema still requires adaptation to multiple source mailboxes; its revised contract is pending approval.
-
 **Successful message deletion response:** When deletion of every requested message is confirmed, whether by moving the messages to Trash or by permanently deleting them according to the effective deletion policy, return `result.type: "success"` using the standard response envelope. Omit `result.data`. Synchronize affected folder listings and counters through the established mechanisms.
 
 ```json
@@ -1688,7 +1686,7 @@ The existing uncertain-error response data schema still requires adaptation to m
 | `message-deletion-failed` | Deletion failed without confirmed deletions or copies. |
 | `message-deletion-uncertain` | The deletion outcome cannot be established reliably. |
 
-Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_uids` with the source UIDs whose outcome cannot be confirmed. All other errors omit `result.data`. When at least one requested deletion or intermediate copy is confirmed but the operation is incomplete, use the approved `message-deletion-incomplete` warning response instead. Preserve the existing rules for verification and avoiding automatic retries of uncertain destructive operations.
+Only `message-deletion-uncertain` includes `result.data`, containing `sources`, an array of source mailbox groups with `folder`, `uidvalidity`, and `uncertain_uids` identifying the messages whose outcome cannot be confirmed. Include only source groups and UIDs with uncertain outcomes. All other errors omit `result.data`. When at least one requested deletion or intermediate copy is confirmed but the operation is incomplete, use the approved `message-deletion-incomplete` warning response instead. Preserve the existing rules for verification and avoiding automatic retries of uncertain destructive operations.
 
 ```json
 {
@@ -1698,7 +1696,18 @@ Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_
     "type": "error",
     "code": "message-deletion-uncertain",
     "data": {
-      "uncertain_uids": [12583, 12584]
+      "sources": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "uncertain_uids": [12583, 12584]
+        },
+        {
+          "folder": "Sent",
+          "uidvalidity": 1742638900,
+          "uncertain_uids": [321]
+        }
+      ]
     }
   }
 }
