@@ -881,6 +881,15 @@ The `read_message` operation must retrieve **only the message explicitly request
 5. Use `BODY.PEEK` rather than a non-PEEK body fetch so that retrieving message content **does not implicitly set `\\Seen`**. Any automatic change to read state must occur through the separate, preference-controlled `mark_as_read` behavior.
 6. Sanitization of HTML before returning it to the client is defined below. Authorization/delivery of remote or CID-embedded resources is specified separately; choosing HTML does not grant permission to load unsafe active or remote content.
 
+**Message body response fields:** Include both `html` and `text` directly in the `read_message` result, using the same property names as `send_message` and `save_draft`. Both properties are required. Return `null` when the corresponding representation does not exist and an empty string when it exists but is empty. Return HTML sanitized under the requirements below. Do not generate either representation artificially from the other. The frontend selects the available representation according to the effective user preference.
+
+```json
+{
+  "html": "<p>Contenido del mensaje</p>",
+  "text": "Contenido del mensaje"
+}
+```
+
 **Automatic marking as read (`mark_as_read`):**
 
 1. Retrieve the requested message content using `BODY.PEEK`, preventing message-body retrieval from implicitly changing the IMAP `\\Seen` flag.
