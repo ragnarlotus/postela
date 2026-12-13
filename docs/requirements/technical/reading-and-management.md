@@ -1185,6 +1185,26 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 
 #### RTRM010 — Explicitly set or clear message flags
 
+**Message flag update request:** Use a single `set_message_flags` operation for explicitly setting or clearing the read or flagged state of one or more physical messages. Require `params.messages` (a nonempty array of message identities, each containing `folder`, `uidvalidity`, and `uid`), `params.flag` (either `read` or `flagged`), and `params.value` (a boolean). Each request modifies only the indicated flag, mapping `read` to IMAP Seen and `flagged` to IMAP Flagged. Preserve all unrelated flags and keywords; do not allow direct modification of `answered` or `draft` through this operation. The frontend also uses this operation when applying its automatic `mark_as_read` preference under RTRM008–RTRM009.
+
+```json
+{
+  "type": "request",
+  "operation": "set_message_flags",
+  "params": {
+    "messages": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583
+      }
+    ],
+    "flag": "read",
+    "value": true
+  }
+}
+```
+
 **Mark one or multiple messages as read or unread (`\Seen`):**
 
 1. Accept one or multiple message identities, each including **folder, `UIDVALIDITY`, and UID**, and the explicitly requested target read state. This operation must be available independently of the account's automatic `mark_as_read` preference.
