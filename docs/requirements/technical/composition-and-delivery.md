@@ -300,6 +300,8 @@ Expose the effective administrative values as `max_attachment_size` and `max_mes
 
 Every `send_message` response uses RTCA027–RTCA029: `result.type: "success"` confirms SMTP acceptance and completion of applicable secondary steps; `result.type: "warning"` confirms SMTP acceptance with a recoverable secondary failure; `result.type: "error"` indicates request-processing failure, SMTP rejection/failure, or uncertain SMTP acceptance. Use the existing specific codes for each condition, including `smtp-delivery-uncertain` for uncertain acceptance. Return original numeric SMTP response codes and other structured error context in `result.data` when available. Do not expose raw server diagnostics or localized text. No root error object or redundant sent boolean is needed.
 
+A successful `send_message` response contains only `result.type: "success"` in its result object, omitting `result.code` and `result.data`. It confirms SMTP acceptance and completion of every applicable secondary operation. Do not return the identity of the sent copy; synchronize affected mailbox state using the existing mechanisms. When no valid Sent mapping exists, the copy is not an applicable secondary operation under RFCD008.
+
 Examples (each is a complete response):
 
 ```json
