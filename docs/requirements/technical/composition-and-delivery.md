@@ -345,7 +345,7 @@ Continue checking recipients while the connection remains usable under `RTCD022`
 
 #### RTCD028 — Uncertain draft storage and unavailable draft identity
 
-If `APPEND` may have stored the draft but its success cannot be confirmed, return the request-bound `error` code `draft-save-uncertain`. If storage is confirmed but the new draft's safe IMAP identity cannot be recovered unambiguously under `RTCD016`, return the request-bound `error` code `draft-identity-unavailable`.
+If `APPEND` may have stored the draft but its success cannot be confirmed, return `result.type: "error"` and `result.code: "draft-save-uncertain"`. If storage is confirmed but the new draft's safe IMAP identity cannot be recovered unambiguously under `RTCD016`, return `result.type: "error"` and `result.code: "draft-identity-unavailable"`.
 
 In either case, preserve the previous draft when replacing an existing one and do not automatically repeat `APPEND`, avoiding duplicate drafts. Neither outcome provides the identity required for a successful `save_draft` result. The client decides how to handle the reported circumstance.
 
