@@ -1759,6 +1759,24 @@ Do not return individual UIDs because the initial UID set is determined by the b
 6. Use UID sets and batches when appropriate; do not retrieve message bodies or attachments. Messages arriving after the `UID SEARCH ALL` result are **not automatically added** to this operation.
 7. Synchronize the affected mailbox listings, counters, and conversation-membership caches according to confirmed server changes. Report partial or uncertain results accurately, and do not automatically retry an uncertain destructive operation.
 
+**Grouped-list conversation deletion request:** Use the `delete_thread` operation to delete one or more conversations selected from a grouped folder listing. Require `params.messages`, a nonempty array of full physical identities (`folder`, `uidvalidity`, `uid`) of the selected conversation representatives, reusing the representative identity structure of `set_thread_flags` without `params.flags`. The backend resolves the affected physical messages according to the effective `thread_multifolder` preference and applies the effective `delete_to_trash` policy per source mailbox, following the rules below.
+
+```json
+{
+  "type": "request",
+  "operation": "delete_thread",
+  "params": {
+    "messages": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583
+      }
+    ]
+  }
+}
+```
+
 **Delete a conversation from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Provide `delete_thread` accepting the grouped-list representative's **source folder, `UIDVALIDITY`, and UID**, and validate that identity against the selected IMAP mailbox.
