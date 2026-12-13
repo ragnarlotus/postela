@@ -2327,7 +2327,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 1. Enforce the single positive-integer administrator TOML setting `[search].max_results` defined in `RTGS028`, initially **500**. Users and clients cannot override it; it is independent of folder-list `page_size` and search pagination.
 2. Apply this **same limit** to **both** the final number of matching physical messages across all in-scope folders and the number of candidates requiring `UID FETCH BODYSTRUCTURE` inspection for attachment-presence conditions. Do not introduce separate or independently configurable limits.
 3. Perform server-side `UID SEARCH` and collect the required UID candidates and counts before mass-fetching sort metadata. When attachment-presence conditions are involved, use only logically safe server-side prefilters that do not exclude possible matches to other branches of the nested Boolean expression; count all candidates that require MIME inspection.
-4. If **either** the final match count or the number of messages requiring MIME inspection **would exceed** `max_results`, reject the search with a distinct limit-exceeded response instructing the client to request narrower criteria. It is acceptable to stop processing once an over-limit count has been established; do not claim to know a complete match count if the search was terminated early.
+4. If **either** the final match count or the number of messages requiring MIME inspection **would exceed** `max_results`, reject the search with a distinct `search-limit-exceeded` response instructing the client to request narrower criteria. It is acceptable to stop processing once an over-limit count has been established; do not claim to know a complete match count if the search was terminated early.
 5. **Never** silently truncate or paginate a subset as if it were the complete matching result. Only after both applicable limits are satisfied may Postela sort all definitive matches in memory and apply global pagination, as approved above.
 
 **Session-scoped ordered search-result cache for pagination:**
@@ -2345,7 +2345,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 1. Retain the **active search's scope, criteria (including nested boolean groups), and effective sorting options** in its authenticated-session cache alongside the ordered physical message identities, so the backend can rerun the same search without requiring the client to reconstruct it for a subsequent page request.
 2. When a relevant mailbox change invalidates the ordered results, **do not rerun the search immediately**. On the **next page request for that same active search**, automatically rerun the original search across its scope, recompute the full combined result and global ordering, and replace the invalidated identities before selecting the requested page.
    **Before regenerating**, validate that **every mailbox in the original, unchanged search array still exists** in the current IMAP inventory. If **any** has been deleted or renamed, return **`folder-not-found`** without executing a partial search, without serving the invalidated cached results, and without creating a replacement result cache. Do not silently drop the missing folder, expand the scope, or treat it as an ordinary per-mailbox search failure; the client must explicitly start a new search with an updated folder array.
-3. Reapply the current administrator-controlled **`search.max_results` limit** to both final matches and any `BODYSTRUCTURE` inspection candidates during regeneration. If it is exceeded, return the previously defined identifiable limit-exceeded error rather than a truncated page.
+3. Reapply the current administrator-controlled **`search.max_results` limit** to both final matches and any `BODYSTRUCTURE` inspection candidates during regeneration. If it is exceeded, return the previously defined `search-limit-exceeded` error rather than a truncated page.
 4. After regenerating the search, recalculate its available pages using the updated `total_results` and effective `page_size`, and apply the **same bidirectional page-bound clamping** used when the cache is already valid: below page 1 goes to page 1, above the last available page goes to that last page, and an in-range request stays unchanged. Message additions, removals, moves, or metadata changes may shift entries between pages; never return stale cached positions.
 5. Preserve existing partial-failure and uncertain-result reporting if the regenerated search cannot cover every mailbox; **cache and paginate the available partial results** with their incomplete status. A new explicitly requested search still replaces the session's active search and cache.
 
@@ -2430,6 +2430,33 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
           "folder": "Archive"
         }
       ]
+    }
+  }
+}
+```
+
+**Search operation errors:** For `search` and `search_page`, return the standard response envelope with the requested operation name, `result.type: "error"`, and the applicable code below. Apply each code in the operation and execution phase where its condition occurs.
+
+| Code | Meaning | `result.data` |
+| --- | --- | --- |
+| `search-scope-required` | No mailbox scope was supplied or the supplied array is empty. | Omit. |
+| `folder-not-found` | One or more requested mailboxes do not exist, including when validating the retained scope before regeneration. | `folders`: array of missing mailbox names. |
+| `invalid-search-criteria` | The search criteria are invalid. | Omit. |
+| `search-limit-exceeded` | Either count subject to the configured search-processing limit would exceed that limit. | `max_results`: configured limit. |
+| `search-failed` | All attempted selectable mailbox searches failed. | `failed_folders`: array of objects containing `folder`, as in the partial search response. |
+| `search-not-available` | A pagination request has no active search definition in the session. | Omit. |
+
+Do not report a match count when the processing limit is exceeded: execution may have stopped before determining the full count. Preserve the existing scope validation, cache, regeneration and partial-result rules. Do not return or cache a successful empty result when all attempted mailbox searches fail.
+
+```json
+{
+  "type": "response",
+  "operation": "search",
+  "result": {
+    "type": "error",
+    "code": "search-limit-exceeded",
+    "data": {
+      "max_results": 500
     }
   }
 }
