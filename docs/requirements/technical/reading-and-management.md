@@ -1623,6 +1623,18 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 }
 ```
 
+**Successful message deletion response:** When deletion of every requested message is confirmed, whether by moving the messages to Trash or by permanently deleting them according to the effective deletion policy, return `result.type: "success"` using the standard response envelope. Omit `result.data`. Synchronize affected folder listings and counters through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_messages",
+  "result": {
+    "type": "success"
+  }
+}
+```
+
 **Delete selected messages when `delete_to_trash = true`:**
 
 1. Provide the `delete_messages` operation accepting a **source mailbox, its `UIDVALIDITY`, and the client-selected UIDs**. Validate these message identities before acting.
