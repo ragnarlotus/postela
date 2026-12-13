@@ -364,9 +364,9 @@ The operation's scope depends on how it is initiated:
 - **Open conversation, selected individual message(s):** act only on those explicitly selected messages.
 - **Open conversation, entire thread:** act on all discovered related physical messages regardless of `thread_multifolder`.
 
-**When classifying an entire conversation as spam**, always **exclude messages physically stored in the effective special `Sent` mailbox**, even if they fall within the conversation's otherwise applicable scope. Identify this mailbox through the existing special-folder resolution rules, **not** through the message's `From` header. This exclusion does not prevent an explicit individual-message spam action.
+**For every spam-classification action**, automatically **exclude messages physically stored in the effective special `Sent` or `Junk` mailboxes**, including explicitly selected messages. Identify these mailboxes through the existing special-folder resolution rules, **not** through the message's `From` header. Messages already in Junk must not be moved again.
 
-If the special `Sent` mailbox **cannot be resolved unambiguously and validated as available**, Postela must **reject only whole-conversation spam classification** with an identifiable error requesting a valid `Sent` mapping. Explicitly selected individual-message spam classification must remain available. Postela must not guess the Sent mailbox by name or by `From`.
+If the special `Sent` mailbox **cannot be resolved unambiguously and validated as available**, preserve the approved rejection of spam classification from a grouped conversation listing, with an identifiable error requesting a valid `Sent` mapping. The shared explicit-message and open-conversation operation no longer distinguishes these contexts; its behavior when the Sent mapping is unavailable remains pending approval. Postela must not guess the Sent mailbox by name or by `From`.
 
 If the `Junk` destination is unavailable, Postela must reject the operation without modifying those messages.
 
@@ -527,7 +527,7 @@ This preference replaces the previously considered `thread_actions_scope` settin
 
 `thread_multifolder` must **not** change which conversations appear in a particular folder listing, the scope of quick filters, or the account-wide scope of `read_thread`.
 
-**Exception for an open conversation:** explicit actions to **mark the entire open conversation as read or unread, delete it, or classify it as spam** must use the **entire discovered account-wide conversation**, independently of `thread_multifolder`. For spam classification only, messages physically stored in the resolved special `Sent` mailbox are excluded. This does not change the scope of actions initiated from the grouped folder listing or other conversation-wide operations not expressly covered by this exception.
+**Exception for an open conversation:** explicit actions to **mark the entire open conversation as read or unread, delete it, or classify it as spam** must use the **entire discovered account-wide conversation**, independently of `thread_multifolder`. For spam classification only, messages physically stored in the resolved special `Sent` or `Junk` mailboxes are excluded, as in every spam-classification action under RFRM040. This does not change the scope of actions initiated from the grouped folder listing or other conversation-wide operations not expressly covered by this exception.
 
 #### RFRM056 — Aggregated conversation counters and indicators
 
@@ -572,7 +572,7 @@ A grouped folder-list entry must expose its **representative** (folder/`UIDVALID
 
 The client must be able to request a supported thread-wide operation, including deletion, using this representative. Postela must resolve the relevant physical messages within the effective `thread_multifolder` scope before executing it.
 
-An open conversation may instead supply explicit physical-message identifiers already obtained through `read_thread`. This must avoid redundant conversation discovery, respect applicable account policies and message identity validation, and use the effective scope for the particular action: **explicit whole-conversation read/unread, deletion, and spam-classification actions from the open conversation use all discovered related physical messages, regardless of `thread_multifolder`**, with the **special `Sent` mailbox excluded for whole-conversation spam classification only**; other thread-wide actions retain their otherwise applicable scope.
+An open conversation may instead supply explicit physical-message identifiers already obtained through `read_thread`. This must avoid redundant conversation discovery, respect applicable account policies and message identity validation, and use the effective scope for the particular action: **explicit whole-conversation read/unread, deletion, and spam-classification actions from the open conversation use all discovered related physical messages, regardless of `thread_multifolder`**, with the **special `Sent` and `Junk` mailboxes excluded for all spam-classification actions**; other thread-wide actions retain their otherwise applicable scope.
 
 #### RFRM060 — Group-aware sorting and pagination
 
