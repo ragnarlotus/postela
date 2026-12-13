@@ -918,6 +918,26 @@ The `read_message` operation must retrieve **only the message explicitly request
 5. The client-side content-security policy for displaying mail must permit the necessary **image-only `data:` URLs** without permitting active embedded content or automatically authorizing externally hosted resources.
 6. Do not persist these extracted images or modify the original message stored on IMAP. The separate `.eml` download continues to preserve the original content.
 
+**Inline resource metadata response fields:** Include the required `inline_resources` array directly in the `read_message` result, empty when there are no embedded resources returned. Each entry contains `name` (original filename, or `null` when unavailable), `cid` (the Content-ID identifying the resource within the HTML), and `source` using the IMAP reference structure in RTCD006. Reuse these references when replying, forwarding, or editing drafts according to RTCD030. Do not include `mime_type`, `size_encoded`, or duplicate binary content in this metadata; the validated image is already embedded in the returned HTML as a `data:` URL. This array provides composition reuse metadata, not a list of downloadable attachments.
+
+```json
+{
+  "inline_resources": [
+    {
+      "name": "logo.png",
+      "cid": "logo@example.com",
+      "source": {
+        "type": "imap",
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583,
+        "section": "2.2"
+      }
+    }
+  ]
+}
+```
+
 **Preventive blocking of remote resources:**
 
 1. During backend HTML sanitization, identify externally hosted resources whose references may trigger automatic browser requests, including image sources, CSS background resources, and `srcset` entries.
