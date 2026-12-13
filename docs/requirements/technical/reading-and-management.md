@@ -1205,6 +1205,18 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 }
 ```
 
+**Successful message flag update response:** When the requested flag state is confirmed for every target message, `set_message_flags` returns `result.updated: true` using the standard response envelope. Messages already in the requested state also count as successful. Do not repeat the message identities, flag name, or target value in this successful response. Partial and uncertain outcomes are defined separately.
+
+```json
+{
+  "type": "response",
+  "operation": "set_message_flags",
+  "result": {
+    "updated": true
+  }
+}
+```
+
 **Mark one or multiple messages as read or unread (`\Seen`):**
 
 1. Accept one or multiple message identities, each including **folder, `UIDVALIDITY`, and UID**, and the explicitly requested target read state. This operation must be available independently of the account's automatic `mark_as_read` preference.
