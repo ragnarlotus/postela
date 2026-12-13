@@ -1217,6 +1217,25 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 }
 ```
 
+**Partial message flag update response:** When the requested flag state is confirmed for some but not all target messages, return `result.updated: false` and `result.updated_messages`, an array containing only the full identities (`folder`, `uidvalidity`, `uid`) of messages confirmed to have the requested state. Immediately follow the response with a separate RTCA029 warning `{"type":"warning","code":"message-flags-update-incomplete"}`, without `data`. Do not include failed or uncertain messages as updated or repeat the requested flag and value.
+
+```json
+{
+  "type": "response",
+  "operation": "set_message_flags",
+  "result": {
+    "updated": false,
+    "updated_messages": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583
+      }
+    ]
+  }
+}
+```
+
 **Mark one or multiple messages as read or unread (`\Seen`):**
 
 1. Accept one or multiple message identities, each including **folder, `UIDVALIDITY`, and UID**, and the explicitly requested target read state. This operation must be available independently of the account's automatic `mark_as_read` preference.
