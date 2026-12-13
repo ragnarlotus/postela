@@ -1354,6 +1354,32 @@ If a partial update is confirmed, use the already approved `result.type: "warnin
 6. Report failures, including partial failures across batches, without representing the entire operation as successful. After successful changes, synchronize the affected folder's unread count, individual message read flags, and any affected `thread.unread` conversation counters with other authorized account sessions.
 7. Changing read flags does **not** change conversation membership or invalidate the cached `THREAD=REFS` structure, although cached or displayed flag-derived counters must be refreshed.
 
+**Open-conversation read-state request:** Reuse the existing `set_message_flags` operation for explicitly marking an open conversation as read or unread. The frontend supplies the complete set of physical message identities returned by `read_thread` in `params.messages`, and `params.flags` containing only `read: true` or `read: false`, respectively. Reuse its existing success, partial-result and error contracts without defining a separate operation. Do not repeat conversation discovery. This scope remains independent of `thread_multifolder` and `mark_as_read`.
+
+```json
+{
+  "type": "request",
+  "operation": "set_message_flags",
+  "params": {
+    "messages": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583
+      },
+      {
+        "folder": "Sent",
+        "uidvalidity": 1742638900,
+        "uid": 321
+      }
+    ],
+    "flags": {
+      "read": true
+    }
+  }
+}
+```
+
 **Explicitly mark an open conversation as read or unread (independent of `thread_multifolder`):**
 
 1. When the user requests an explicit whole-conversation read/unread action from the conversation opened with `read_thread`, accept the **complete set of related physical-message identities** already returned by `read_thread` (folder, `UIDVALIDITY`, and UID for each message). The scope is **all those discovered messages across the account**, regardless of `thread_multifolder` and `mark_as_read`.
