@@ -1023,6 +1023,22 @@ The first four codes are reusable by other operations identifying a physical mes
 
 **Successful HTTPS download responses:** Both download endpoints return HTTP `200 OK` with the binary content directly in the response body, without a JSON envelope. Set `Content-Type` to `message/rfc822` for the original message or the verified MIME type for an attachment. Set `Content-Disposition: attachment` with `filename` and `filename*` according to RFC 6266, supporting Unicode filenames. Suggest `message.eml` for original-message downloads (the client may choose another name) and the sanitized original filename for attachments. Both endpoints must send `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. Include `Content-Length` only when the exact transferred byte count is known without buffering the complete content in memory. Preserve incremental transfer where possible.
 
+**HTTPS download errors:** Before starting binary transfer, both download endpoints use the HTTP error envelope under RTCA029 (`{"error":{"code":"..."}}`), without `details`, according to the following mapping:
+
+| HTTP status | Error code |
+| --- | --- |
+| 400 Bad Request | `invalid-download-request` |
+| 401 Unauthorized | `invalid-session` |
+| 404 Not Found | `folder-not-found` |
+| 404 Not Found | `message-not-found` |
+| 404 Not Found | `attachment-not-found` |
+| 409 Conflict | `folder-not-selectable` |
+| 409 Conflict | `uidvalidity-mismatch` |
+| 500 Internal Server Error | `message-download-failed` |
+| 500 Internal Server Error | `attachment-download-failed` |
+
+Use the attachment-specific codes only for the attachment endpoint and the message-download failure code for the original-message endpoint. If a failure occurs after binary transfer has started, interrupt the transfer; do not append JSON to binary content or attempt to replace the already committed HTTP response.
+
 **Original-message download request:** Use the authenticated HTTPS endpoint `GET /download/message` with the three required query parameters `folder` (full IMAP path), `uidvalidity`, and `uid`, using the established message identity contract. Example: `GET /download/message?folder=INBOX&uidvalidity=1742638800&uid=12583`. Use the session authentication defined under RTCA014 and the download transport above, rather than passing session credentials as query parameters. This retrieval does not modify message flags.
 
 **Download the unmodified original message (`.eml`):**
