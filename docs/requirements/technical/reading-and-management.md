@@ -2346,7 +2346,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 2. When a relevant mailbox change invalidates the ordered results, **do not rerun the search immediately**. On the **next page request for that same active search**, automatically rerun the original search across its scope, recompute the full combined result and global ordering, and replace the invalidated identities before selecting the requested page.
    **Before regenerating**, validate that **every mailbox in the original, unchanged search array still exists** in the current IMAP inventory. If **any** has been deleted or renamed, return **`folder-not-found`** without executing a partial search, without serving the invalidated cached results, and without creating a replacement result cache. Do not silently drop the missing folder, expand the scope, or treat it as an ordinary per-mailbox search failure; the client must explicitly start a new search with an updated folder array.
 3. Reapply the current administrator-controlled **`search.max_results` limit** to both final matches and any `BODYSTRUCTURE` inspection candidates during regeneration. If it is exceeded, return the previously defined identifiable limit-exceeded error rather than a truncated page.
-4. After regenerating the search, recalculate its available pages using the updated `total` and effective `page_size`, and apply the **same bidirectional page-bound clamping** used when the cache is already valid: below page 1 goes to page 1, above the last available page goes to that last page, and an in-range request stays unchanged. Message additions, removals, moves, or metadata changes may shift entries between pages; never return stale cached positions.
+4. After regenerating the search, recalculate its available pages using the updated `total_results` and effective `page_size`, and apply the **same bidirectional page-bound clamping** used when the cache is already valid: below page 1 goes to page 1, above the last available page goes to that last page, and an in-range request stays unchanged. Message additions, removals, moves, or metadata changes may shift entries between pages; never return stale cached positions.
 5. Preserve existing partial-failure and uncertain-result reporting if the regenerated search cannot cover every mailbox; **cache and paginate the available partial results** with their incomplete status. A new explicitly requested search still replaces the session's active search and cache.
 
 **Partial search failures and pagination of incomplete results:**
@@ -2355,7 +2355,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 2. Preserve an explicit **incomplete-results indicator** and details of the failed mailboxes in the session search state for the initial search and all subsequent pages from that cache. Report these details in the warning result of the execution that detects the failures under RTCA029, without repeating them on successful cached-page retrieval.
 3. **Do not treat the partial failure itself as cache invalidation.** Following page requests must reuse the same incomplete cached result without automatically retrying failed mailbox searches. To retry those mailboxes the client must initiate a **new explicit search** at the user's request, replacing the prior cache.
 4. Continue to invalidate the cache for **actual relevant mailbox changes** as previously approved; only that independent invalidation causes an automatic regeneration on a later page request. If regeneration fails partially, its new partial result is likewise cached and marked incomplete.
-5. Return **one `total` count** equal to the number of message identities actually obtained in the current ordered result cache, even when the search is incomplete. Use that same count for pagination across the available results. Report the incomplete-results condition through the request-bound warning code and failed mailboxes in its data; do not set `total` to `null` or introduce a separate hypothetical account-wide count. The incomplete status tells the client that additional matches may exist outside the successfully searched mailboxes.
+5. Return **one `total_results` count** equal to the number of message identities actually obtained in the current ordered result cache, even when the search is incomplete. Use that same count for pagination across the available results. Report the incomplete-results condition through the request-bound warning code and failed mailboxes in its data; do not set `total_results` to `null` or introduce a separate hypothetical account-wide count. The incomplete status tells the client that additional matches may exist outside the successfully searched mailboxes.
 
 **All searched mailboxes fail:**
 
@@ -2366,11 +2366,50 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 
 **Successful JSON search-result response and listing metadata:**
 
-1. Return a single result structure for one-folder and multi-folder searches: `messages` (ordered page entries), `total` (actual number of obtained matching messages), `page` (effective page), and `total_pages` (number of accessible pages at the account's effective page size, capped by `[pagination].max_number_pages` under `RTGS004`). Do not include redundant `page_size` or a `sort` object in this successful result payload. The frontend already knows the requested sorting; any fallback/capability reporting remains governed by the existing requirements and is not redesigned here.
+1. Return a single result structure for one-folder and multi-folder searches: `messages` (ordered page entries), `total_results` (actual number of obtained matching messages), `page` (effective page), and `total_pages` (number of accessible pages at the account's effective page size, capped by `[pagination].max_number_pages` under `RTGS004`). Do not include redundant `page_size` or a `sort` object in this successful result payload. The frontend already knows the requested sorting; any fallback/capability reporting remains governed by the existing requirements and is not redesigned here.
 2. For **every** entry in `messages`, return its `folder`, `uidvalidity`, and `uid`, even when searching only one mailbox. Unlike `RTRM006` single-folder listing responses, search results do not lift the mailbox identity to the response level.
 3. Reuse `RFRM013` and the individual listing metadata retrieval of `RTRM006`: provide `subject`, sender (`from` display name and email when present), message `date_sent` (message Date header), `date_received` (IMAP INTERNALDATE), `size`, `flags`, and `has_attachments`. Request the necessary `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, `FLAGS`, and `BODYSTRUCTURE` metadata only for the resulting page, **reusing any data already retrieved for global sorting** rather than fetching it twice. Do not download bodies or attachment contents. Do not require recipients, body previews, or conversation counters.
-4. Preserve the previously approved global result order, page clamping, and available-result `total`. With no matches, return `messages: []`, `total: 0`, and `page: 1` with an empty page count (`total_pages: 0`).
+4. Preserve the previously approved global result order, page clamping, and available-result `total_results`. With no matches, return `messages: []`, `total_results: 0`, and `page: 1` with an empty page count (`total_pages: 0`).
 5. Use `result.type: "success"` and `result.data` for the established search page fields. For a newly detected partial search failure, use `result.type: "warning"`, `result.code: "search-incomplete"`, and the same `result.data` fields plus `failed_folders` (per-mailbox failure details under RTCA029). For complete failure use `result.type: "error"` with the applicable code and contextual data. Do not include a redundant `incomplete` boolean. Preserve the cache and warning reuse rules under RTCA029.
+
+**Common successful search response envelope:** Both `search` and `search_page` use the following structure, with the corresponding requested operation name. Each message contains its full physical identity and the approved RTRM006 individual-message metadata. Use `total_results` for the total obtained matching messages across the active ordered result set, not just the current page; this name also applies to partial search responses. Do not return `sort`, `page_size`, or `search_id` in the successful response.
+
+```json
+{
+  "type": "response",
+  "operation": "search",
+  "result": {
+    "type": "success",
+    "data": {
+      "messages": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "uid": 12583,
+          "subject": "Factura",
+          "from": {
+            "name": "Administración",
+            "email": "admin@example.com"
+          },
+          "date_sent": "2026-12-12T10:30:00+01:00",
+          "date_received": "2026-12-12T10:30:05+01:00",
+          "size": 24576,
+          "flags": {
+            "read": false,
+            "answered": false,
+            "flagged": false,
+            "draft": false
+          },
+          "has_attachments": true
+        }
+      ],
+      "total_results": 1,
+      "page": 1,
+      "total_pages": 1
+    }
+  }
+}
+```
 
 **Advanced-search page size:**
 
@@ -2382,7 +2421,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 **Change of `page_size` during an active advanced search:**
 
 1. When the effective account `page_size` preference changes, **reuse the existing valid ordered search-result cache** for that authenticated session. The change alone must not invalidate cached message identities, rerun `UID SEARCH`, or repeat global sorting.
-2. Recalculate page boundaries using the new effective `page_size`, and paginate the same ordered result identities. This does not change search scope, matching criteria, ordering, `total`, or the administrator-controlled `[search].max_results` limit.
+2. Recalculate page boundaries using the new effective `page_size`, and paginate the same ordered result identities. This does not change search scope, matching criteria, ordering, `total_results`, or the administrator-controlled `[search].max_results` limit.
 3. Apply the previously approved bidirectional page-bound clamping: if the requested page now exceeds the last available page, return that last page; if it is below 1, return page 1; if there are no results, return an empty page 1. Include the effective page number in the response so the frontend can update its navigation without an additional request.
 4. If the cache was independently invalidated by a relevant mailbox change, follow the already approved on-demand regeneration rules; a `page_size` change by itself does not cause regeneration.
 
