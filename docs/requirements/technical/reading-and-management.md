@@ -1990,6 +1990,43 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 }
 ```
 
+**Spam-classification errors:** For both `mark_as_spam` and `mark_thread_as_spam`, when no complete move or intermediate copy to Junk is confirmed and the operation fails or its outcome is uncertain, return `result.type: "error"` and the applicable `result.code`, using the requested operation name.
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The source folder does not exist. |
+| `folder-not-selectable` | The source folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the source folder's current UIDVALIDITY. |
+| `message-not-found` | A requested message or conversation representative does not exist. |
+| `sent-unavailable` | The required effective Sent mailbox is unavailable or ineligible for its role. |
+| `junk-unavailable` | The required effective Junk mailbox is unavailable or ineligible for its role. |
+| `thread-not-supported` | The server does not support THREAD=REFS; applies only to `mark_thread_as_spam`. |
+| `message-move-not-supported` | Neither approved move mechanism is supported by the server. |
+| `message-move-failed` | The affected messages could not be determined or moved. |
+| `message-move-uncertain` | The move outcome cannot be established reliably. |
+
+Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertain_uids` by source `folder` and `uidvalidity`. Include only groups and UIDs whose move outcome is uncertain. All other errors omit `result.data`. When a confirmed move or intermediate copy exists but the operation is incomplete, use the approved `message-move-incomplete` warning contract. Preserve the existing verification and no-automatic-retry rules for uncertain destructive operations.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_as_spam",
+  "result": {
+    "type": "error",
+    "code": "message-move-uncertain",
+    "data": {
+      "sources": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "uncertain_uids": [12583, 12584]
+        }
+      ]
+    }
+  }
+}
+```
+
 **Mark as spam by moving selected physical messages to Junk:**
 
 1. Provide `mark_as_spam` and `mark_thread_as_spam`. Resolve and validate both effective special `sent` and `junk` mailboxes through `RTGS` (user override, administrator mapping, then IMAP `SPECIAL-USE`) before modifying any messages. Reject either operation if either required mailbox is unavailable or ineligible for its role.
