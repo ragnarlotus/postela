@@ -1100,6 +1100,20 @@ The distinct `read_thread` operation must open a complete discoverable conversat
 5. The scope of `read_thread` is **independent of `thread_multifolder`**. That preference controls grouped-list counters and group-wide actions, not the scope of conversation reading.
 6. The discoverable set of related physical messages must not depend on which existing member of that conversation was selected as the entry point. The detailed IMAP cross-folder discovery strategy is subject to a separate approved decision.
 
+**Conversation reading request:** Reuse the `read_message` request identity parameters exactly: `params.folder` (full IMAP path), `params.uidvalidity`, and `params.uid` are all mandatory. No additional operation parameters are needed. The selected message is the entry point, not a permanent conversation root. Discover related messages across all accessible account folders independently of `thread_multifolder`, without modifying any flags.
+
+```json
+{
+  "type": "request",
+  "operation": "read_thread",
+  "params": {
+    "folder": "INBOX",
+    "uidvalidity": 1742638800,
+    "uid": 12583
+  }
+}
+```
+
 **On-demand discovery of related messages across folders:**
 
 1. Starting from the validated entry-point message, use UID-targeted `FETCH` to obtain its `Message-ID`, `In-Reply-To`, `References`, and `Date` headers together with `INTERNALDATE`, without retrieving its body or attachments.
