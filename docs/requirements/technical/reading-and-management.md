@@ -1389,6 +1389,27 @@ If a partial update is confirmed, use the already approved `result.type: "warnin
 5. Batch IMAP operations by mailbox and use UID sets (splitting into batches if required). Do not download message bodies or attachments, and do not change flags other than `\Seen`.
 6. Propagate successful changes to individual message states, mailbox unread counters, and affected conversation `thread.unread` counters across authorized account sessions. Report partial failures accurately without indicating that an unsuccessful mailbox or message update completed.
 
+**Grouped-list conversation flag update request:** Use the `set_thread_flags` operation to mark one or more conversations selected from a grouped folder listing as read or unread. Require `params.messages`, a nonempty array of full physical identities (`folder`, `uidvalidity`, `uid`) of the selected conversation representatives, and `params.flags`, a nonempty object supporting only the boolean `read` property for the currently approved functional scope. The requested value applies to all selected conversations. The backend resolves the affected physical messages according to the effective `thread_multifolder` preference: only related messages in the selected folder when false, or related messages across all accessible account folders when true. The frontend does not supply the complete conversation membership for this operation. Preserve the existing discovery, validation, batching, and synchronization rules below.
+
+```json
+{
+  "type": "request",
+  "operation": "set_thread_flags",
+  "params": {
+    "messages": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583
+      }
+    ],
+    "flags": {
+      "read": true
+    }
+  }
+}
+```
+
 **Explicit conversation read/unread actions from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Accept the folder, `UIDVALIDITY`, and UID of the conversation's representative message supplied by the grouped folder listing.
