@@ -1141,6 +1141,19 @@ The distinct `read_thread` operation must open a complete discoverable conversat
 6. Sanitize the HTML and apply embedded-CID and externally hosted resource restrictions **separately for each message**. A conversation can contain multiple senders; an authorization applicable to one sender must not implicitly authorize remote content in another sender's message.
 7. Body retrieval must not implicitly alter `\Seen`: use the `BODY.PEEK` behavior agreed in `RTRM008`. Any automatic read-state update is requested separately by the frontend and must affect only the explicitly selected entry-point message.
 
+**Conversation reading errors:** A failed `read_thread` returns the standard request-bound error response under RTCA027 and RTCA029, without `details`, using the following codes:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The selected message's folder does not exist. |
+| `folder-not-selectable` | The selected message's folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the selected folder's current UIDVALIDITY. |
+| `message-not-found` | The selected message no longer exists in its folder. |
+| `thread-not-supported` | The IMAP server does not support THREAD=REFS. |
+| `thread-read-failed` | The conversation could not be retrieved. |
+
+These codes apply to failures preventing completion of the operation. Partial failures while retrieving related messages are governed by a separate contract.
+
 **Conversation reading response:** A successful `read_thread` uses the standard `type: "response"` envelope with `operation: "read_thread"` and `result.messages`, an array whose entries each use the complete `read_message` result structure defined in RTRM008, including the full physical message identity, recipients, flags, body content, attachments, and inline and remote resources. Return messages oldest first according to the agreed chronological ordering, preserving every distinct physical copy. Remote-resource authorization remains independent for each message. Do not introduce a separate conversation identifier or aggregate conversation counters in the result.
 
 The response has the following envelope (the empty array illustrates the field structure only):
