@@ -356,20 +356,23 @@ Use the existing `set_user_preferences` operation (RTDS038), with `special_folde
 
 The backend must apply the change atomically in SQLite, preserving properties not mentioned in the update and validating the resulting effective mappings before committing.
 
-For a successful `special_folders` update through `set_user_preferences`, return the complete effective object with all five roles under `result.saved.special_folders`, following RTGS014 and RTDS038. If any submitted role assignment is invalid, reject the entire `special_folders` update atomically, preserving the previous mappings. Other valid preferences in the same request may still be saved according to RTDS038.
+For a successful `special_folders` update through `set_user_preferences`, return the complete effective object with all five roles under `result.data.saved.special_folders`, following RTGS014 and RTDS038. If any submitted role assignment is invalid, reject the entire `special_folders` update atomically, preserving the previous mappings. Other valid preferences in the same request may still be saved according to RTDS038.
 
 ```json
 {
   "type": "response",
   "operation": "set_user_preferences",
   "result": {
-    "saved": {
-      "special_folders": {
-        "sent": "Sent",
-        "drafts": "Drafts",
-        "trash": "Trash",
-        "junk": "Junk",
-        "archive": null
+    "type": "success",
+    "data": {
+      "saved": {
+        "special_folders": {
+          "sent": "Sent",
+          "drafts": "Drafts",
+          "trash": "Trash",
+          "junk": "Junk",
+          "archive": null
+        }
       }
     }
   }
@@ -402,22 +405,25 @@ When the object has no remaining user-defined mappings, the backend must remove 
 
 The update or reset must be committed before notifying other sessions.
 
-**Reset response:** Use the standard response envelope under RTCA027. Return the successfully reset roles and their resolved default mailbox names in `result.reset`. If only some requested roles can be reset, return the successful assignments and immediately send a separate warning identifying the rejected roles, following RTCA029. If no requested role can be reset because no valid default assignment is available or the reset fails, return the standard operation-error response. Do not report an unresolved role as successfully reset or remove its existing override.
+**Reset response:** Use the standard response envelope under RTCA027. Return the successfully reset roles and their resolved default mailbox names in `result.data.reset`. For complete success use `result.type: "success"`. If only some requested roles can be reset, use `result.type: "warning"` with the successful assignments and rejected roles in the same response. If no requested role can be reset because no valid default assignment is available or the reset fails, use `result.type: "error"`. Do not report an unresolved role as successfully reset or remove its existing override.
 
 ```json
 {
   "type": "response",
   "operation": "reset_special_folders",
   "result": {
-    "reset": {
-      "sent": "Sent",
-      "trash": "Trash"
+    "type": "success",
+    "data": {
+      "reset": {
+        "sent": "Sent",
+        "trash": "Trash"
+      }
     }
   }
 }
 ```
 
-Use `special-folders-partially-reset` as the warning code when only some requested roles are successfully reset, and `special-folders-not-reset` as the operation error code when none can be reset. Use `special-folder-default-unavailable` as the individual role error code when a valid default assignment cannot be resolved. For partial success, the warning must contain `data.failed`, an object keyed by rejected role identifiers, with an individual error object for each role. For complete failure, return only the general `error.code: "special-folders-not-reset"`, without `details` or a list of failed roles.
+Use `special-folders-partially-reset` as the warning code when only some requested roles are successfully reset, and `special-folders-not-reset` as the error code when none can be reset. Use `special-folder-default-unavailable` as the individual role error code when a valid default assignment cannot be resolved. For partial success, `result.data.failed` is an object keyed by rejected role identifiers, with an individual error object for each role. For complete failure, return only the general `result.code: "special-folders-not-reset"` with `result.type: "error"`, without `data` or a list of failed roles.
 
 ```json
 {
@@ -437,7 +443,8 @@ Use `special-folders-partially-reset` as the warning code when only some request
 {
   "type": "response",
   "operation": "reset_special_folders",
-  "error": {
+  "result": {
+    "type": "error",
     "code": "special-folders-not-reset"
   }
 }
