@@ -139,7 +139,7 @@ Do not introduce separate upload operations, transfer identifiers, or inter-requ
 
 Validate all attachments and embedded resources before starting SMTP submission or storing the draft in IMAP. Validate Base64 encoding for `client` sources; availability and safe message and MIME-section identity for `imap` sources; actual decoded binary size against applicable limits; MIME-type identification under `RTCD005` (including its defined fallback); and uniqueness of `cid` identifiers among embedded resources.
 
-Validate all supplied files and collect all detected file failures instead of stopping at the first one. When any file fails validation or retrieval, reject the complete `send_message` or `save_draft` operation with `result.type: "error"`, `result.code: "file-validation-failed"`, and `result.data.files` containing the affected files, with each entry containing its original `name` and specific `code`. Do not send or store a message with files omitted as a consequence of a validation or retrieval failure.
+Validate all supplied files and collect all detected file failures instead of stopping at the first one. When any file fails validation or retrieval, reject the complete `send_message` or `save_draft` operation with `result.type: "error"`, `result.code: "file-validation-failed"`, and `result.data.files` containing the affected files, with each entry containing `type` (`attachment` for an item in `params.attachments`, or `inline_resource` for an item in `params.inline_resources`), `index` (the zero-based position in the corresponding original request array), and its specific `code`. Do not return the filename or require a separate client-provided identifier; the pair `type` and `index` identifies the affected file even when filenames are duplicated. Do not send or store a message with files omitted as a consequence of a validation or retrieval failure.
 
 The following file-specific codes apply equally to attachments and inline resources:
 
@@ -162,15 +162,18 @@ The following file-specific codes apply equally to attachments and inline resour
     "data": {
       "files": [
         {
-          "name": "documento.pdf",
+          "type": "attachment",
+          "index": 0,
           "code": "attachment-too-large"
         },
         {
-          "name": "imagen.png",
+          "type": "inline_resource",
+          "index": 2,
           "code": "invalid-file-content"
         },
         {
-          "name": "factura.pdf",
+          "type": "attachment",
+          "index": 1,
           "code": "attachment-not-found"
         }
       ]
