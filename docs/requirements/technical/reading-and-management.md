@@ -1141,6 +1141,20 @@ The distinct `read_thread` operation must open a complete discoverable conversat
 6. Sanitize the HTML and apply embedded-CID and externally hosted resource restrictions **separately for each message**. A conversation can contain multiple senders; an authorization applicable to one sender must not implicitly authorize remote content in another sender's message.
 7. Body retrieval must not implicitly alter `\Seen`: use the `BODY.PEEK` behavior agreed in `RTRM008`. Any automatic read-state update is requested separately by the frontend and must affect only the explicitly selected entry-point message.
 
+**Conversation reading response:** A successful `read_thread` uses the standard `type: "response"` envelope with `operation: "read_thread"` and `result.messages`, an array whose entries each use the complete `read_message` result structure defined in RTRM008, including the full physical message identity, recipients, flags, body content, attachments, and inline and remote resources. Return messages oldest first according to the agreed chronological ordering, preserving every distinct physical copy. Remote-resource authorization remains independent for each message. Do not introduce a separate conversation identifier or aggregate conversation counters in the result.
+
+The response has the following envelope (the empty array illustrates the field structure only):
+
+```json
+{
+  "type": "response",
+  "operation": "read_thread",
+  "result": {
+    "messages": []
+  }
+}
+```
+
 **Read-state independence when opening a conversation:**
 
 1. Retrieve all discovered conversation message bodies using `BODY.PEEK` without modifying any message flags. Return their actual IMAP flag states.
