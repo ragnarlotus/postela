@@ -1099,7 +1099,16 @@ Complete entry-validation failure:
 }
 ```
 
-The same structures apply to `set_client_preferences`, with its corresponding operation name and application-specific keys. Whole-request failures retain the standard operation-error envelope; their specific codes are defined separately.
+The same structures apply to `set_client_preferences`, with its corresponding operation name and application-specific keys.
+
+**Preference persistence errors:** Return the standard operation response with `result.type: "error"` and the applicable code for whole-request SQLite failures:
+
+| Code | Operations | Meaning |
+| --- | --- | --- |
+| `preferences-read-failed` | `get_user_preferences`, `get_client_preferences` | The requested preferences could not be retrieved. |
+| `preferences-write-failed` | `set_user_preferences`, `set_client_preferences`, `reset_user_preferences` | The requested changes could not be persisted. |
+
+Omit `result.data` for both codes. A failed write transaction must not report any uncommitted changes as successful or emit preference-change events for them to other sessions. Preserve the separate per-entry validation contracts and the post-commit event rules under RTDS018 and RTDS039.
 
 For `set_client_preferences`, use the same `[client_preferences].max_preferences_per_client` limit for the number of submitted keys and the number of stored keys per account and application. A request exceeding that limit in submitted keys must be rejected in full with `result.code: "preferences-limit-reached"`. When the stored-key quota has been reached, writes to existing keys may continue within the request limit, while additional keys exceeding the storage limit must be rejected individually with the same code, `preferences-limit-reached`, in the corresponding per-key error object. No separately configurable request-entry limit applies.
 
