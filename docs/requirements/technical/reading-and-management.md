@@ -1236,6 +1236,19 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 }
 ```
 
+**Message flag update errors:** When the requested flag state cannot be confirmed for any target message, use the standard request-bound error response under RTCA027 and RTCA029 with the following codes:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The requested folder does not exist. |
+| `folder-not-selectable` | The requested folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the folder's current UIDVALIDITY. |
+| `message-not-found` | The requested message does not exist in the folder. |
+| `message-flags-update-failed` | The flag update is confirmed to have failed. |
+| `message-flags-update-uncertain` | The outcome of the flag update cannot be established reliably. |
+
+When an update outcome is uncertain, attempt to verify the current flag state before returning an error. If the requested state is confirmed for at least one but not all target messages, use the approved partial-result response and warning instead. If all requested states are confirmed, use the successful response. Never present an unconfirmed update as successful.
+
 **Mark one or multiple messages as read or unread (`\Seen`):**
 
 1. Accept one or multiple message identities, each including **folder, `UIDVALIDITY`, and UID**, and the explicitly requested target read state. This operation must be available independently of the account's automatic `mark_as_read` preference.
