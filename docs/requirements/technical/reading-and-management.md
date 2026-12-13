@@ -2042,7 +2042,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 1. Both `mark_as_spam` and `mark_thread_as_spam` require valid effective `sent` and `junk` mappings. If either mapping cannot be resolved or validated as available and eligible for its role, reject the operation without moving any messages.
 2. Return an identifiable error for the unavailable required special folder. Never guess a Sent mailbox from its name or a message's `From` header. The same validation applies regardless of selection context.
 
-**Explicit not-spam classification request:** Use `mark_as_not_spam` with `params.sources`, a nonempty array of source mailbox groups, each requiring `folder`, `uidvalidity`, and a nonempty array `uids`, reusing the multi-source request structure of `mark_as_spam`. Use the same request for explicitly selected physical messages and for all physical identities already returned by `read_thread` when classifying an entire open conversation. Resolve and validate the effective `junk` mailbox and `INBOX` on the backend, move only messages physically located in Junk to INBOX, and automatically omit messages in every other mailbox. Do not require additional parameters, repeat conversation discovery, or apply `thread_multifolder` to explicit source groups. The grouped-list conversation request remains to be defined separately.
+**Explicit not-spam classification request:** Use `mark_as_not_spam` with `params.sources`, a nonempty array of source mailbox groups, each requiring `folder`, `uidvalidity`, and a nonempty array `uids`, reusing the multi-source request structure of `mark_as_spam`. Use the same request for explicitly selected physical messages and for all physical identities already returned by `read_thread` when classifying an entire open conversation. Resolve and validate the effective `junk` mailbox and `INBOX` on the backend, move only messages physically located in Junk to INBOX, and automatically omit messages in every other mailbox. Do not require additional parameters, repeat conversation discovery, or apply `thread_multifolder` to explicit source groups. The grouped-list conversation request is defined separately below.
 
 ```json
 {
@@ -2060,10 +2060,28 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 }
 ```
 
+**Grouped-list conversation not-spam classification request:** Use `mark_thread_as_not_spam` with `params.messages`, a nonempty array of full physical identities (`folder`, `uidvalidity`, `uid`) of the selected conversation representatives, reusing the request structure of `mark_thread_as_spam`. Support one or more conversations selected from the grouped listing in the effective Junk mailbox. Determine the related physical messages exclusively within Junk, regardless of `thread_multifolder`, and move them into INBOX. Do not modify messages in any other mailbox. Resolve and validate the effective `junk` mailbox and INBOX according to the existing rules below.
+
+```json
+{
+  "type": "request",
+  "operation": "mark_thread_as_not_spam",
+  "params": {
+    "messages": [
+      {
+        "folder": "Junk",
+        "uidvalidity": 1742638800,
+        "uid": 12583
+      }
+    ]
+  }
+}
+```
+
 **Mark messages as not spam by moving them from Junk to INBOX:**
 
 1. Provide `mark_as_not_spam`. Resolve the effective special `junk` source mailbox using `RTGS` and use the existing `INBOX` mailbox as destination. Validate that the source and destination are available and permit the operation; if the necessary destination is unavailable, do not move messages.
-2. **Individual-message listing in Junk:** accept and move only the explicitly selected physical messages. **Grouped conversation listing in Junk:** resolve the conversation's related physical members **in Junk only**; do not expand the move to other folders even when `thread_multifolder = true`.
+2. **Individual-message listing in Junk:** accept and move only the explicitly selected physical messages. **Grouped conversation listing in Junk:** use `mark_thread_as_not_spam` with the selected representative identities and resolve the conversations' related physical members **in Junk only**; do not expand the move to other folders even when `thread_multifolder = true`.
 3. **Open `read_thread` view, individual message:** move only the selected message if physically located in Junk. **Whole open conversation:** use the physical message identities already discovered by `read_thread`, selecting **only those located in Junk**, independently of `thread_multifolder` and without repeating conversation discovery.
 4. Leave messages in `INBOX`, `Sent`, and every other non-Junk mailbox **unchanged**. This operation does not use `thread_multifolder` to widen the affected set beyond Junk.
 5. Validate each selected message's source-folder `UIDVALIDITY` and UID, and reuse the generic `move_messages` implementation from `RTRM011` (primary `UID MOVE`, approved `UIDPLUS` fallback). Use UID sets and batching where appropriate; do not retrieve bodies or attachments.
