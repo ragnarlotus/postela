@@ -1021,6 +1021,8 @@ The first four codes are reusable by other operations identifying a physical mes
 
 **Download transport:** Use authenticated HTTPS rather than WebSocket for both original-message (`.eml`) downloads and individual attachment downloads. Reuse the existing session credential transport under RTCA014 (session cookie for browser clients or `Authorization: Bearer` for native and other non-browser clients). Do not introduce download-specific tokens. Transfer the original message or decoded attachment bytes directly as binary HTTP response content, without Base64 encoding, supporting incremental transfer where possible and avoiding interference with WebSocket operations and notifications. Preserve the existing message-identity validation, authorization, read-state independence and non-persistence requirements. This decision does not change the transport of other operations.
 
+**Original-message download request:** Use the authenticated HTTPS endpoint `GET /download/message` with the three required query parameters `folder` (full IMAP path), `uidvalidity`, and `uid`, using the established message identity contract. Example: `GET /download/message?folder=INBOX&uidvalidity=1742638800&uid=12583`. Use the session authentication defined under RTCA014 and the download transport above, rather than passing session credentials as query parameters. This retrieval does not modify message flags.
+
 **Download the unmodified original message (`.eml`):**
 
 1. Provide a separate original-message download operation that accepts the message's **folder, `UIDVALIDITY`, and UID**, and validates the selected mailbox's current `UIDVALIDITY` before accessing the UID, using the approved missing-message error behavior.
