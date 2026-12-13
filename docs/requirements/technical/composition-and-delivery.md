@@ -334,6 +334,19 @@ For SMTP submission, inspect the `SIZE` extension advertised in the EHLO respons
 
 For draft storage, apply Postela's administrative per-file and complete-message limits without consulting SMTP.
 
+**Complete-message size errors:** For both `send_message` and `save_draft`, return `result.type: "error"` and `result.code: "message-too-large"` when the complete generated MIME message exceeds Postela's effective administrative `max_message_size`. Omit `result.data`: the client already receives the effective administrative limit in the login `server_config` under RTCD025. For `send_message`, use `smtp-message-too-large` when the SMTP server's own size limit is exceeded, whether detected through its advertised SIZE maximum or through its rejection of the message. Include `result.data.smtp_code` only when the numeric SMTP response code is available, under RTCD034. Keep these complete-message errors distinct from per-file `attachment-too-large` under RTCD008.
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "message-too-large"
+  }
+}
+```
+
 #### RTCD025 — Administrative composition limits
 
 Define the following administrator-controlled TOML configuration keys, expressed in bytes:
