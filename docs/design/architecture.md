@@ -57,6 +57,37 @@ internal/
 | `mail` | IMAP and SMTP operations, monitoring, MIME processing and composition. |
 | `logging` | Structured logging, levels and log rotation. |
 
-The internal distribution of mail responsibilities is a subsequent design decision. Avoid generic directories such as `utils/`, `helpers/`, `services/`, `interfaces/` or `models/` by default. Keep functions and data structures with the functional responsibility they serve. These are responsibility boundaries, not instructions to create empty packages or unnecessary abstraction layers.
+Avoid generic directories such as `utils/`, `helpers/`, `services/`, `interfaces/` or `models/` by default. Keep functions and data structures with the functional responsibility they serve. These are responsibility boundaries, not instructions to create empty packages or unnecessary abstraction layers.
 
 Related requirements: RTCA003–RTCA005, RTCA009–RTCA043, RTDS, RTRM, RTCD, RTSN.
+
+## Mail package boundaries
+
+Organize mail responsibilities as follows:
+
+```text
+mail/
+├── imap/
+├── smtp/
+├── mime/
+├── folders/
+├── messages/
+├── search/
+├── composition/
+└── monitoring/
+```
+
+| Package | Responsibility |
+| --- | --- |
+| `imap` | IMAP connections, authentication, capabilities and command execution. |
+| `smtp` | SMTP connections, authentication and submission transactions. |
+| `mime` | MIME parsing and construction, encoding, attachments and embedded resources. |
+| `folders` | Mailbox hierarchy, counters, quotas, special folders and folder operations. |
+| `messages` | Listings, conversations, reading, flags, moves, deletion and spam classification. |
+| `search` | Advanced search, criteria, global sorting, result caching and pagination. |
+| `composition` | Message validation, draft lifecycle and coordination of sending. |
+| `monitoring` | Persistent per-account IMAP monitoring connections, events, reconnection and synchronization. |
+
+Separate mail-server communication from Postela-specific functional behavior. Do not subdivide these packages further by default; organize related responsibilities into files within the same package where sufficient. No additional layers are required solely to enforce this layout.
+
+Related requirements: RTCA009–RTCA012, RTCA023–RTCA025, RTCA043, RTGS011–RTGS028, RTRM, RTCD, RTSN.
