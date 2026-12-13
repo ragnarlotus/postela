@@ -1410,6 +1410,18 @@ If a partial update is confirmed, use the already approved `result.type: "warnin
 }
 ```
 
+**Successful grouped-list conversation flag update response:** When complete conversation membership has been determined within the effective scope for every selected conversation and every affected physical message is confirmed to have the requested read state, return `result.type: "success"` using the standard response envelope. Messages already in the requested state also count as successful. Do not return affected message identities or conversation counters; deliver updated state through the existing synchronization mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "set_thread_flags",
+  "result": {
+    "type": "success"
+  }
+}
+```
+
 **Explicit conversation read/unread actions from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Accept the folder, `UIDVALIDITY`, and UID of the conversation's representative message supplied by the grouped folder listing.
