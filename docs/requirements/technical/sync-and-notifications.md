@@ -148,7 +148,19 @@ On an IMAP change, the backend must determine which authorized sessions' views a
 
 **If the backend cannot retrieve data needed for an automatic frontend state update, it must send only an asynchronous error notification to the affected session, using the same specific stable error code as the equivalent explicit operation failure.** Use the root `type: "error"`, root `code`, and optional structured `data` envelope under `RTCA027`; reuse the relevant error context from the operation's `result.data` where applicable. Do not substitute a generic refresh-failure code for the actual failure. Define specific codes in the corresponding operation requirements and maintain a shared error-code catalog under `RTCA029`. The notification has no `message` field: the frontend supplies localized text for the documented code, while the backend logs technical diagnostics. Do not assert that a new message arrived, a message was removed, or another specific change occurred unless independently confirmed. Do not send an incomplete, empty, or fabricated state update. This is a backend-initiated notification, not an error response to a frontend request. The frontend retains its previously displayed data, without treating the failed refresh as a successful update.
 
-A separate **user-facing informational notification** (`type: "info"`, with a specific root `code`, such as `new-mail`) may accompany successfully updated data **only if that specific event is reliably established**; an ambiguous IMAP `STATUS` response is not enough to claim new mail. This notification is distinct from the state update and does not trigger a mandatory client-side refetch. The contextual `data` fields for each code may be specified in the corresponding protocol contracts.
+A separate **user-facing informational notification** (`type: "info"`, with a specific root `code`, such as `new-mail`) may accompany successfully updated data **only if that specific event is reliably established**; an ambiguous IMAP `STATUS` response is not enough to claim new mail. This notification is distinct from the state update and does not trigger a mandatory client-side refetch. The `new-mail` notification uses the following contract:
+
+```json
+{
+  "type": "info",
+  "code": "new-mail",
+  "data": {
+    "folder": "INBOX"
+  }
+}
+```
+
+The required `data.folder` is the full IMAP path in which new mail has been reliably confirmed. Do not include sender, subject, UID, or a new-message count, and do not issue additional IMAP queries solely to generate this notification. Preserve the existing reliable-event detection and independent notification rules.
 
 **Related functional requirements:** RFSN006–RFSN010.
 
