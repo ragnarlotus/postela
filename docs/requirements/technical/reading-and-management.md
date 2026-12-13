@@ -1487,6 +1487,23 @@ If some but not all requested states are confirmed, including incomplete members
 
 #### RTRM011 — Move messages between existing folders
 
+**Message move request:** Use the `move_messages` operation to move one or more physical messages from a single source mailbox to an existing destination mailbox. Require `params.source`, an object containing `folder` (full source IMAP mailbox path), `uidvalidity` (source mailbox UIDVALIDITY), and `uids` (a nonempty array of selected message UIDs), and `params.destination`, the full path of a different existing destination mailbox. All these fields are required. Apply the same request contract to archive and unarchive actions without defining separate operations.
+
+```json
+{
+  "type": "request",
+  "operation": "move_messages",
+  "params": {
+    "source": {
+      "folder": "INBOX",
+      "uidvalidity": 1742638800,
+      "uids": [12583, 12584]
+    },
+    "destination": "INBOX/Archivo"
+  }
+}
+```
+
 **Primary mechanism: `UID MOVE` (RFC 6851):**
 
 1. Accept the **source folder, its `UIDVALIDITY`, and the selected message UIDs** from the client, together with the destination folder. The destination must be a different, existing mailbox capable of storing messages.
