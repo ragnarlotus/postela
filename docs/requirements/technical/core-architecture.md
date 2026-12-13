@@ -581,15 +581,12 @@ Warning (a special-folder assignment became unavailable independently of an expl
 {"type":"warning","code":"special-folder-unavailable","data":{"roles":["archive"]}}
 ```
 
-Error (a change was detected but the refreshed state could not be retrieved):
+Error (an automatic folder-list refresh fails because the folder no longer exists, under RTRM006):
 
 ```json
 {
   "type": "error",
-  "code": "folder-not-found",
-  "data": {
-    "folders": ["Archive/2025"]
-  }
+  "code": "folder-not-found"
 }
 ```
 
