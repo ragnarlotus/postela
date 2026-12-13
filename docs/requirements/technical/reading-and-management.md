@@ -2078,6 +2078,18 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 }
 ```
 
+**Successful not-spam classification response:** For both `mark_as_not_spam` and `mark_thread_as_not_spam`, return `result.type: "success"` in the standard response envelope, using the requested operation name and omitting `result.data`, when all eligible messages are confirmed moved to INBOX, or when no eligible messages need to be moved because all selected messages are outside the effective Junk mailbox. For grouped-list requests, the applicable conversation membership within Junk must have been determined completely. Intentional exclusions of messages outside Junk are neither failures nor partial results. The required Junk and INBOX validations remain applicable. Synchronize affected listings and counters through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_as_not_spam",
+  "result": {
+    "type": "success"
+  }
+}
+```
+
 **Mark messages as not spam by moving them from Junk to INBOX:**
 
 1. Provide `mark_as_not_spam`. Resolve the effective special `junk` source mailbox using `RTGS` and use the existing `INBOX` mailbox as destination. Validate that the source and destination are available and permit the operation; if the necessary destination is unavailable, do not move messages.
