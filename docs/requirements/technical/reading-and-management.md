@@ -2218,6 +2218,35 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 4. Do not impose an arbitrary nesting-depth limit as a functional restriction; apply reasonable technical safety limits to prevent excessive resource usage.
 5. Example: `{ "operator": "AND", "conditions": [{ "operator": "OR", "conditions": [{ "field": "from", "value": "pepe" }, { "field": "from", "value": "juan" }] }, { "operator": "NOT", "conditions": [{ "field": "flagged", "value": true }] }] }`.
 
+**Initial advanced-search request envelope:** Use `operation: "search"` in the standard WebSocket request envelope under RTCA027. Supply required `params.folders` and `params.criteria`, and optional `params.sort` (`by`, `direction`), as defined below. Do not include `page`, `page_size`, or `search_id`. The request replaces the session's active search and returns its first results page under the established search lifecycle and pagination rules.
+
+```json
+{
+  "type": "request",
+  "operation": "search",
+  "params": {
+    "folders": ["INBOX", "Archive"],
+    "criteria": {
+      "operator": "AND",
+      "conditions": [
+        {
+          "field": "subject",
+          "value": "factura"
+        },
+        {
+          "field": "read",
+          "value": false
+        }
+      ]
+    },
+    "sort": {
+      "by": "date",
+      "direction": "desc"
+    }
+  }
+}
+```
+
 **Client-to-backend JSON request for an advanced search:**
 
 1. Accept a JSON object with `folders` (required array of concrete IMAP mailbox names), `criteria` (required tree of supported simple conditions and nested logical groups), and optional `sort` (`by` criterion and `direction`). No separate all-folders flag or implicit mailbox scope is permitted.
@@ -2365,7 +2394,7 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 
 **Search request, page request, and lifecycle under frontend/backend communications:**
 
-1. The initial advanced search request supplies the previously defined JSON `folders`, `criteria`, and optional `sort` and **returns the first page** after completing the search. It replaces the current session's prior active advanced search and its result cache.
+1. The initial `search` request supplies the previously defined `params.folders`, `params.criteria`, and optional `params.sort` and **returns the first page** after completing the search. It replaces the current session's prior active advanced search and its result cache.
 2. For a subsequent search page, accept **only** `{ "page": <integer> }` as the page-request payload, with no repeated folders, criteria, sorting, or explicit search identifier. Resolve the active search solely from the authenticated session, reuse the ordered cache when valid, and apply the existing on-demand regeneration and page-clamping behavior otherwise.
 3. **Any frontend-initiated request to Postela other than an initial advanced search or a search-pagination request terminates that session's active advanced search.** On receipt of such a request, clear both the ordered search-result identity cache and the retained active search definition (scope, criteria, sorting), whether it requests a folder listing, message reading, a preference operation, or another auxiliary frontend operation. This rule does not clear independent folder-listing or conversation caches.
 4. **Backend-originated communications, notifications, and other server-initiated activity do not by themselves terminate the active search or clear its definition.** Distinguish this lifecycle rule from relevant IMAP state changes: those may independently **invalidate the cached result identities while retaining the active search definition**, according to the previously approved on-demand regeneration rules; they are not equivalent to a frontend-initiated non-search request.
