@@ -462,7 +462,22 @@ Use the following stable warning codes for secondary operations whose failure do
 | `original-answered-update-failed` | The original message could not be marked as answered. |
 | `original-forwarded-update-failed` | The original message could not be marked as forwarded. |
 
-Follow RTCA029: return `result.type: "warning"` with the specific code and available data in the operation response. When several secondary operations fail, preserve every code and its context using the multiple-warning representation in RTCA029, in the documented order of secondary steps. Do not send standalone notifications for these operation outcomes. Apply these codes to RTCD017–RTCD020.
+Follow RTCA029: return `result.type: "warning"` with the specific code as a string when a single secondary operation fails, or an array of all applicable codes in `result.code` when several fail. No warning code is primary. Reserve `result.data` for the established operation results and applicable documented context, not additional warning codes. Do not send standalone notifications for these operation outcomes. Apply these codes to RTCD017–RTCD020. For `send_message`, a warning confirms SMTP acceptance; do not retry SMTP submission because of secondary failures.
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "warning",
+    "code": [
+      "sent-copy-save-failed",
+      "draft-delete-failed",
+      "original-answered-update-failed"
+    ]
+  }
+}
+```
 
 #### RTCD036 — Implementation-stage decisions and requirements completion
 
