@@ -178,9 +178,12 @@ Use IMAP `APPEND` with the `\Draft` flag to store a draft in its specified desti
   "type": "response",
   "operation": "save_draft",
   "result": {
-    "folder": "Drafts",
-    "uidvalidity": 123456,
-    "uid": 790
+    "type": "success",
+    "data": {
+      "folder": "Drafts",
+      "uidvalidity": 123456,
+      "uid": 790
+    }
   }
 }
 ```
@@ -193,25 +196,25 @@ When `save_draft` includes a `draft` parameter, validate the original draft's fo
 
 Permanently remove the previous version using the existing targeted deletion mechanism (`UID STORE +FLAGS.SILENT (\Deleted)` followed by `UID EXPUNGE` for the same UID), independently of the `delete_to_trash` preference. Respect the existing UIDPLUS requirement and never substitute an unrestricted `EXPUNGE`.
 
-Return the new draft's identity. If storing the updated version fails, preserve the previous draft. If the updated draft is stored and identified successfully but removing the previous version fails, return the new draft's identity and issue a separate specific warning under `RTCA029`, as required by `RFCD007`.
+Return the new draft's identity. If storing the updated version fails, preserve the previous draft. If the updated draft is stored and identified successfully but removing the previous version fails, return the new draft's identity in `result.data` with `result.type: "warning"` and the specific code under RTCA029, as required by `RFCD007`.
 
 #### RTCD018 — Storing the sent-message copy
 
 After confirmed SMTP acceptance, resolve the account's effective `sent` folder and, when a valid mapping exists, store the sent-message copy through IMAP `APPEND` with the `\Seen` flag. Preserve the MIME content, `Message-ID`, and `Date` of the transmitted message. Include the `Bcc` header when applicable, according to `RFCD016`, and exclude the internal `Postela-Draft-Context` header.
 
-Retrieving or returning the UID of the sent copy is not required. Affected folder state is synchronized through the existing notification mechanism. If no valid `sent` mapping exists, follow `RFCD008`. If storage fails after confirmed SMTP acceptance, return successful sending followed by a separate specific warning under `RTCA029`, without repeating SMTP submission.
+Retrieving or returning the UID of the sent copy is not required. Affected folder state is synchronized through the existing notification mechanism. If no valid `sent` mapping exists, follow `RFCD008`. If storage fails after confirmed SMTP acceptance, return `result.type: "warning"` with the specific code under RTCA029, preserving confirmed SMTP acceptance, without repeating SMTP submission.
 
 #### RTCD019 — Removing the draft after successful sending
 
 When `send_message` identifies an existing draft, remove it only after confirmed SMTP acceptance, according to `RFCD009`. Validate its safe IMAP identity and confirm that it carries the `\Draft` flag before modifying it. Reuse the targeted permanent-deletion mechanism defined in `RTCD017`: `UID STORE +FLAGS.SILENT (\Deleted)` and `UID EXPUNGE` for the same UID, independently of the `delete_to_trash` preference.
 
-Draft removal is independent of the outcome of storing the sent copy under `RTCD018`. If removal fails, preserve the successful sending result and issue a separate specific warning under `RTCA029`. Reuse the existing permanent-deletion logic rather than duplicating it.
+Draft removal is independent of the outcome of storing the sent copy under `RTCD018`. If removal fails, preserve confirmed SMTP acceptance and return the specific warning in the operation result under RTCA029. Reuse the existing permanent-deletion logic rather than duplicating it.
 
 #### RTCD020 — Updating original-message flags
 
 After confirmed SMTP acceptance, validate the original message's safe IMAP identity and, for `reply`, execute `UID STORE +FLAGS.SILENT (\Answered)` targeting only that message's UID. For `forward`, execute `UID STORE +FLAGS.SILENT ($Forwarded)` only if the selected mailbox's `PERMANENTFLAGS` includes `$Forwarded` or permits new keywords through `\*`. If the keyword is unsupported, omit its update. The `new` mode requires no original-message flag update.
 
-Preserve every unrelated flag and keyword. Report any applicable flag-update failure through a separate specific warning under `RTCA029`, respecting `RFCD010`, `RFCD011`, `RFCD018`, and `RFCD020`. Original-message flag updates are independent of sent-copy storage and draft removal.
+Preserve every unrelated flag and keyword. Report any applicable flag-update failure through the specific warning in the operation result under RTCA029, respecting `RFCD010`, `RFCD011`, `RFCD018`, and `RFCD020`. Original-message flag updates are independent of sent-copy storage and draft removal.
 
 #### RTCD021 — SMTP connections
 
@@ -229,7 +232,7 @@ Consider submission successful only after receipt of the final `250` response co
 
 #### RTCD023 — Determining the SMTP submission outcome
 
-Distinguish confirmed acceptance, confirmed failure, and uncertain submission under `RFCD014`. A final `250` response completing `DATA` confirms acceptance. An explicit SMTP rejection (`4xx` or `5xx`) of the submission, or a connection loss before the message could have been completely transmitted, constitutes failure. If a disconnection or timeout occurs when the SMTP server might have received the terminating sequence of `DATA` but its final response has not been received, treat the submission outcome as uncertain and return `result.sent: null` with `result.code: "smtp-delivery-uncertain"`, following `RTCD026`.
+Distinguish confirmed acceptance, confirmed failure, and uncertain submission under `RFCD014`. A final `250` response completing `DATA` confirms acceptance. An explicit SMTP rejection (`4xx` or `5xx`) of the submission, or a connection loss before the message could have been completely transmitted, constitutes failure. If a disconnection or timeout occurs when the SMTP server might have received the terminating sequence of `DATA` but its final response has not been received, treat the submission outcome as uncertain and return `result.type: "error"` with `result.code: "smtp-delivery-uncertain"`, following `RTCD026`.
 
 A failure after confirmed acceptance, including failure of `QUIT`, must not change the successful submission outcome. Never automatically retry SMTP submission. Apply post-submission operations only after confirmed acceptance, as specified by `RFCD014` and `RTCD018`–`RTCD020`.
 
@@ -259,43 +262,79 @@ Expose the effective administrative values as `max_attachment_size` and `max_mes
 
 #### RTCD026 — SMTP submission result response
 
-Once a valid `send_message` request can be processed and its SMTP submission outcome can be determined or classified as uncertain, return the outcome in `result`, including connection failures and SMTP rejections. Use `sent: true` for confirmed acceptance, `sent: false` for confirmed failure, and `sent: null` for an uncertain outcome. For `false` or `null`, include a stable Postela `code` and, when available, structured `details` including the original numeric `smtp_code` for an SMTP rejection. Do not expose raw server diagnostics or localized text. Reserve the root `error` object for failures preventing correct processing of the request, such as invalid parameters or unavailable requested attachments. Never return both `result` and `error`.
+Every `send_message` response uses RTCA027–RTCA029: `result.type: "success"` confirms SMTP acceptance and completion of applicable secondary steps; `result.type: "warning"` confirms SMTP acceptance with a recoverable secondary failure; `result.type: "error"` indicates request-processing failure, SMTP rejection/failure, or uncertain SMTP acceptance. Use the existing specific codes for each condition, including `smtp-delivery-uncertain` for uncertain acceptance. Return original numeric SMTP response codes and other structured error context in `result.data` when available. Do not expose raw server diagnostics or localized text. No root error object or redundant sent boolean is needed.
 
 Examples (each is a complete response):
-
-```json
-{"type":"response","operation":"send_message","result":{"sent":true}}
-```
-
-```json
-{"type":"response","operation":"send_message","result":{"sent":false,"code":"smtp-message-too-large","details":{"smtp_code":552}}}
-```
-
-```json
-{"type":"response","operation":"send_message","result":{"sent":false,"code":"smtp-connection-failed"}}
-```
-
-```json
-{"type":"response","operation":"send_message","result":{"sent":null,"code":"smtp-delivery-uncertain"}}
-```
-
-When `sent` is `true`, report applicable post-submission failures as separate warning notifications under `RTCA029`, following the response. A rejected or uncertain SMTP submission must not trigger the post-submission operations defined in `RFCD014`. The presence of `result` alone does not establish SMTP acceptance: the client must inspect `result.sent`.
-
-#### RTCD027 — Identifying rejected SMTP recipients
-
-When SMTP rejects one or more recipients, return `result.sent: false` with `result.code: "smtp-recipients-rejected"` and `result.details.rejected_recipients`, an array containing every detected rejection, each represented by its `email` and original numeric `smtp_code`. Use the same structure for recipients in `to`, `cc`, and `bcc`.
 
 ```json
 {
   "type": "response",
   "operation": "send_message",
   "result": {
-    "sent": false,
+    "type": "success"
+  }
+}
+```
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "smtp-message-too-large",
+    "data": {
+      "smtp_code": 552
+    }
+  }
+}
+```
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "smtp-connection-failed"
+  }
+}
+```
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "smtp-delivery-uncertain"
+  }
+}
+```
+
+Confirmed SMTP acceptance is represented by success or warning; include applicable post-submission failure codes in the same response under RTCA029. Rejected or uncertain submission must not trigger the post-submission operations defined in RFCD014. The client must inspect `result.type` and, for errors, `result.code` to distinguish confirmed failure from uncertainty.
+
+#### RTCD027 — Identifying rejected SMTP recipients
+
+When SMTP rejects one or more recipients, return `result.type: "error"`, `result.code: "smtp-recipients-rejected"`, and `result.data.rejected_recipients`, containing every detected rejection, each represented by `email` and original numeric `smtp_code`. Use the same structure for recipients in `to`, `cc`, and `bcc`.
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
     "code": "smtp-recipients-rejected",
-    "details": {
+    "data": {
       "rejected_recipients": [
-        {"email": "usuario1@example.com", "smtp_code": 550},
-        {"email": "usuario2@example.com", "smtp_code": 450}
+        {
+          "email": "usuario1@example.com",
+          "smtp_code": 550
+        },
+        {
+          "email": "usuario2@example.com",
+          "smtp_code": 450
+        }
       ]
     }
   }
@@ -326,7 +365,7 @@ Do not duplicate the image bytes in the resource metadata because they are alrea
 
 #### RTCD031 — Recovering draft composition context
 
-When `read_message` retrieves a message carrying the `\Draft` flag, include a `composition` object in its result containing the recovered composition context from `Postela-Draft-Context` under `RTCD015`:
+When `read_message` retrieves a message carrying the `\Draft` flag, include a `composition` object in its `result.data` containing the recovered composition context from `Postela-Draft-Context` under `RTCD015`:
 
 ```json
 {
@@ -354,7 +393,7 @@ The client need not supply these headers. Original-message flag updates after co
 
 For both `send_message` and `save_draft`, treat omitted `to`, `cc`, and `bcc` as empty arrays, and omitted `subject`, `text`, and `html` as empty strings. When `identity_id` is supplied, validate that the identity belongs to the authenticated account. When `draft` is supplied, validate its safe IMAP identity and `\\Draft` flag before initiating SMTP submission or draft storage. Validate all supplied email addresses, including when saving a draft.
 
-Require at least one recipient across `to`, `cc`, and `bcc` only for `send_message`. Report parameter-validation failures through the request-bound `error` object, not `result.sent`, because SMTP submission has not been attempted.
+Require at least one recipient across `to`, `cc`, and `bcc` only for `send_message`. Report parameter-validation failures with `result.type: "error"` and their specific code; SMTP submission has not been attempted.
 
 #### RTCD034 — SMTP submission outcome codes
 
@@ -372,7 +411,7 @@ Use the following stable `result.code` values for SMTP submission outcomes under
 | `smtp-utf8-unsupported` | The server does not support SMTPUTF8 when required. |
 | `smtp-delivery-uncertain` | SMTP acceptance cannot be confirmed. |
 
-Use `sent: false` for all these outcomes except `smtp-delivery-uncertain`, which uses `sent: null`. Include the original numeric SMTP response code in `details.smtp_code` when available, following the per-recipient detail structure in `RTCD027` for recipient rejections. Apply the outcome classification in `RTCD023` before selecting the failure code.
+Use `result.type: "error"` for these outcomes, including `smtp-delivery-uncertain` when acceptance is uncertain. Include the original numeric SMTP response code in `result.data.smtp_code` when available, following the per-recipient data structure in RTCD027 for recipient rejections. Apply the outcome classification in RTCD023 before selecting the failure code.
 
 #### RTCD035 — Composition and delivery warning codes
 
@@ -385,7 +424,7 @@ Use the following stable warning codes for secondary operations whose failure do
 | `original-answered-update-failed` | The original message could not be marked as answered. |
 | `original-forwarded-update-failed` | The original message could not be marked as forwarded. |
 
-Follow `RTCA029`: send the successful response first, followed by one independent `warning` notification for each detected secondary-operation failure, without unrelated outgoing messages interleaved. Apply these codes to `RTCD017`–`RTCD020` as appropriate.
+Follow RTCA029: return `result.type: "warning"` with the specific code and available data in the operation response. When several secondary operations fail, preserve every code and its context using the multiple-warning representation in RTCA029, in the documented order of secondary steps. Do not send standalone notifications for these operation outcomes. Apply these codes to RTCD017–RTCD020.
 
 #### RTCD036 — Implementation-stage decisions and requirements completion
 
