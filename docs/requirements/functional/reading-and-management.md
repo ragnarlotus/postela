@@ -176,7 +176,7 @@ A `read_message` operation must return **only the selected message**, identified
 
 It must provide the relevant message headers (`From`, `To`, `Cc`, `Bcc` when present in the stored message, `Reply-To`, `Subject`, dates), available HTML and/or plain-text content, MIME/attachment metadata, embedded-resource references, and IMAP flags. This includes blind-copy recipients preserved in drafts and sent copies under `RFCD016`.
 
-Opening a single message must respect the account's `mark_as_read` preference.
+Retrieving a single message through `read_message` must not change its read state. The frontend applies the account's `mark_as_read` preference when the user opens a message, requesting an independent read-state update when appropriate.
 
 #### RFRM018 — Read an entire conversation separately
 
@@ -206,9 +206,7 @@ The client may choose to present duplicate copies together visually.
 
 #### RFRM021 — Mark-as-read behavior when opening a thread
 
-When the account's `mark_as_read` preference is enabled, `read_thread` must automatically mark as read **only the explicitly selected message** that initiated the request.
-
-The read flags of all other conversation messages must be preserved. When the preference is disabled, opening either a single message or a thread must not itself change read flags.
+`read_thread` must not modify the read flags of any message. When the account's `mark_as_read` preference is enabled, the frontend determines when to request a separate read-state update for **only the explicitly selected message** that initiated the conversation view. The read flags of all other conversation messages must be preserved. When the preference is disabled, opening either a single message or a thread must not trigger an automatic read-state update.
 
 #### RFRM022 — Raw original message download
 
@@ -564,7 +562,7 @@ From a grouped folder listing, the user must be able to mark a conversation as r
 
 **When initiated explicitly for an open conversation displayed through `read_thread`**, marking the whole conversation as read or unread must apply to **all discovered related physical messages across the account**, regardless of `thread_multifolder`. The same read/unread flag semantics apply.
 
-These **explicit group-wide actions** are separate from automatically marking the selected message as read on `read_thread`; merely opening a conversation must continue to affect only the message the user opened when `mark_as_read` is enabled.
+These **explicit group-wide actions** are separate from the frontend's automatic read-state action for the selected message. Retrieving a conversation through `read_thread` never changes flags; when `mark_as_read` is enabled, the frontend may independently request marking only the selected message as read.
 
 Affected per-folder state and grouped counters must be synchronized with active sessions.
 
