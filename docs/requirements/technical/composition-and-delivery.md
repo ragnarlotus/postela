@@ -489,6 +489,8 @@ Derive the maximum incoming WebSocket message size in bytes from the effective a
 
 Enforce the incoming WebSocket message-size limit before JSON deserialization. The 25% margin accommodates JSON structure, metadata, and escaping; Base64 attachment overhead is already accounted for by the MIME-message size limit. This margin is a pragmatic transport bound, not a guarantee that every possible JSON representation of an otherwise valid MIME message fits. Validate it during performance testing.
 
+If an incoming WebSocket message exceeds this transport limit, reject it without processing or deserializing its contents and close the connection with the standard WebSocket close code `1009` (Message Too Big). Do not send a JSON operation response, since the operation has not been identified. Do not invalidate the authenticated session solely because of this rejection. The frontend informs the user and follows the existing WebSocket reconnection policy under RTSN014–RTSN015, without automatically resending the rejected request. No additional application-defined close code is required.
+
 Check client-provided file sizes before admitting composition requests to the operation queue, and validate retrieved IMAP files and the complete generated MIME message under `RTCD008` and `RTCD024` before storage or submission. Release operation resources when processing ends, regardless of outcome.
 
 #### RTCD030 — Identifying embedded resources in message-reading responses
