@@ -1777,6 +1777,18 @@ Do not return individual UIDs because the initial UID set is determined by the b
 }
 ```
 
+**Successful grouped-list conversation deletion response:** When complete conversation membership has been determined within the effective `thread_multifolder` scope for every selected conversation and deletion of every affected physical message has been confirmed under the effective deletion policy, return `result.type: "success"` using the standard response envelope. Omit `result.data`. Synchronize affected folder listings and counters through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_thread",
+  "result": {
+    "type": "success"
+  }
+}
+```
+
 **Delete a conversation from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Provide `delete_thread` accepting the grouped-list representative's **source folder, `UIDVALIDITY`, and UID**, and validate that identity against the selected IMAP mailbox.
