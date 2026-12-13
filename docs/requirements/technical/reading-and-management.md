@@ -1422,6 +1422,19 @@ If a partial update is confirmed, use the already approved `result.type: "warnin
 }
 ```
 
+**Partial grouped-list conversation flag update response:** When at least one requested message state is confirmed but the operation cannot confirm the requested state for every affected message, including cases where the complete membership of a selected conversation cannot be determined, return `result.type: "warning"` and `result.code: "message-flags-update-incomplete"`. Do not include `result.data`, individual message identities, or conversation counters. Deliver the actual updated listing and counters through the established synchronization mechanisms. If no requested message state can be confirmed, return the applicable error instead.
+
+```json
+{
+  "type": "response",
+  "operation": "set_thread_flags",
+  "result": {
+    "type": "warning",
+    "code": "message-flags-update-incomplete"
+  }
+}
+```
+
 **Explicit conversation read/unread actions from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Accept the folder, `UIDVALIDITY`, and UID of the conversation's representative message supplied by the grouped folder listing.
