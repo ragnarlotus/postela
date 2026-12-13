@@ -91,3 +91,17 @@ mail/
 Separate mail-server communication from Postela-specific functional behavior. Do not subdivide these packages further by default; organize related responsibilities into files within the same package where sufficient. No additional layers are required solely to enforce this layout.
 
 Related requirements: RTCA009–RTCA012, RTCA023–RTCA025, RTCA043, RTGS011–RTGS028, RTRM, RTCD, RTSN.
+
+## Dependency direction
+
+- `cmd/postela/main.go` initializes components, connects their dependencies and starts the service.
+- `server` handles client communications and delegates operation execution.
+- `protocol` defines communication contracts without executing business logic.
+- `session` manages session state and lifecycle without depending on `server`.
+- Mail packages execute mail operations independently of the HTTPS and WebSocket transport.
+- `storage` manages persistence without depending on sessions or the server.
+- `config` and `logging` provide cross-cutting functionality.
+
+Use direct package dependencies when sufficient. Introduce interfaces only when they provide a concrete benefit; do not impose an interface layer between all packages. Keep dependencies acyclic and preserve the responsibility boundaries above.
+
+Related requirements: RTCA001–RTCA003, RTCA019–RTCA043, RTDS, RTRM, RTCD, RTSN.
