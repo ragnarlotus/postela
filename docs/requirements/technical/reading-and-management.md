@@ -814,9 +814,38 @@ The `read_message` operation must retrieve **only the message explicitly request
 }
 ```
 
+**Base message reading response:** A successful `read_message` returns the standard `type: "response"` envelope with `operation: "read_message"` and the message's full physical identity (`folder`, `uidvalidity`, `uid`) and shared listing metadata from RTRM006 directly in `result`. Include `size` from `RFC822.SIZE`. Preserve the existing flag, attachment-presence, and unavailable-metadata semantics. Additional recipient, body, attachment, and embedded-resource fields are specified separately.
+
+```json
+{
+  "type": "response",
+  "operation": "read_message",
+  "result": {
+    "folder": "INBOX",
+    "uidvalidity": 1742638800,
+    "uid": 12583,
+    "subject": "Reunión de proyecto",
+    "from": {
+      "name": "Pedro García",
+      "email": "pedro@example.com"
+    },
+    "date_sent": "2026-12-12T10:30:00+01:00",
+    "date_received": "2026-12-12T10:30:05+01:00",
+    "size": 24580,
+    "flags": {
+      "read": true,
+      "answered": false,
+      "flagged": true,
+      "draft": false
+    },
+    "has_attachments": true
+  }
+}
+```
+
 **Initial metadata and MIME-structure retrieval:**
 
-1. After validating the mailbox's `UIDVALIDITY`, use a `UID FETCH` request targeted to the selected message to obtain `ENVELOPE`, `FLAGS`, `INTERNALDATE`, and `BODYSTRUCTURE`.
+1. After validating the mailbox's `UIDVALIDITY`, use a `UID FETCH` request targeted to the selected message to obtain `ENVELOPE`, `FLAGS`, `INTERNALDATE`, `RFC822.SIZE`, and `BODYSTRUCTURE`.
 2. Use `ENVELOPE` for the available sender, recipient, subject, and message-date information; `FLAGS` for the current IMAP flags; and `INTERNALDATE` for the date recorded by the IMAP server.
    For messages carrying the `\Draft` flag, retrieve the `Postela-Draft-Context` header and expose the `composition` object according to `RTCD015` and `RTCD031`, including the compatibility behavior of `RFCD020`. Omit this object for non-draft messages.
 3. Use `BODYSTRUCTURE` to determine the message's MIME hierarchy, available content types, attachment filenames and sizes where provided, and embedded-part `Content-ID` values. Expose metadata only when the underlying message provides it; do not invent missing names or sizes.
