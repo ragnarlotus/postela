@@ -465,7 +465,7 @@ Use the following stable `result.code` values for SMTP submission outcomes under
 | `smtp-utf8-unsupported` | The server does not support SMTPUTF8 when required. |
 | `smtp-delivery-uncertain` | SMTP acceptance cannot be confirmed. |
 
-Use `result.type: "error"` for these outcomes, including `smtp-delivery-uncertain` when acceptance is uncertain. Include the original numeric SMTP response code in `result.data.smtp_code` when available, following the per-recipient data structure in RTCD027 for recipient rejections. Apply the outcome classification in RTCD023 before selecting the failure code.
+For `send_message`, use the standard response envelope with `result.type: "error"` and the applicable SMTP outcome code above, including `smtp-delivery-uncertain` when acceptance is uncertain. For all these codes except `smtp-recipients-rejected`, include the original numeric SMTP response code in `result.data.smtp_code` when available; omit `result.data` when no numeric response or other established contextual fields are available. Recipient rejections use the separate per-recipient structure in RTCD027 instead. Apply the outcome classification in RTCD023 before selecting the failure code. The complete response examples in RTCD026 illustrate this contract.
 
 #### RTCD035 — Composition and delivery warning codes
 
