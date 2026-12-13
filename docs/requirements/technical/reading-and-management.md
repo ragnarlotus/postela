@@ -800,6 +800,20 @@ The `read_message` operation must retrieve **only the message explicitly request
 6. If the specified UID no longer exists in the mailbox, return a specific message-unavailable error.
 7. Do **not** discover related messages or perform conversation-thread searches as part of `read_message`. Conversation reading belongs to the separate `read_thread` operation.
 
+**Message reading request:** `read_message` requires `params.folder` (full IMAP folder path), `params.uidvalidity` (the mailbox UIDVALIDITY), and `params.uid` (the message UID). All three parameters are mandatory and identify the physical message unambiguously within the authenticated account. No additional operation parameters are required; apply the effective account preferences, including `mark_as_read`, according to the existing rules. The identity property names match the approved advanced-search and composition contracts.
+
+```json
+{
+  "type": "request",
+  "operation": "read_message",
+  "params": {
+    "folder": "INBOX",
+    "uidvalidity": 1742638800,
+    "uid": 12583
+  }
+}
+```
+
 **Initial metadata and MIME-structure retrieval:**
 
 1. After validating the mailbox's `UIDVALIDITY`, use a `UID FETCH` request targeted to the selected message to obtain `ENVELOPE`, `FLAGS`, `INTERNALDATE`, and `BODYSTRUCTURE`.
