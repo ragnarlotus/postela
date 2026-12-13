@@ -1268,6 +1268,18 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 6. Respect IMAP server permissions and report failed or partial operations accurately. Notify other authorized sessions and refresh affected message flags and `thread.flagged` counters through the existing synchronization mechanism.
 7. A change to `\Flagged` must not invalidate or alter the cached conversation-membership structure, although affected flag-derived counters or views must be refreshed.
 
+**Mark-folder-as-read request:** Use the `mark_folder_as_read` operation with the single required parameter `params.path`, containing the full IMAP folder path. Affect only unread messages in the specified folder, without including subfolders. The backend determines the target UIDs using `UID SEARCH UNSEEN` and preserves all other flags; the frontend does not supply message UIDs.
+
+```json
+{
+  "type": "request",
+  "operation": "mark_folder_as_read",
+  "params": {
+    "path": "INBOX"
+  }
+}
+```
+
 **Mark all unread messages in one folder as read:**
 
 1. Provide an explicit operation for a **single selected mailbox**. Select that IMAP mailbox and verify that the current session has permission to modify the `\Seen` flag.
