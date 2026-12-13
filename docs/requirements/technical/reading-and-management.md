@@ -1699,6 +1699,18 @@ Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_
 4. Use `UID STORE +FLAGS.SILENT (\Deleted)` to mark **only the selected UIDs** for deletion, followed by `UID EXPUNGE` with **the same UID set** to permanently expunge only the selected messages.
 5. Synchronize the affected folder's message listing, counters, and conversation-membership cache after confirmed deletions. Report partial or uncertain outcomes accurately; do not automatically replay uncertain destructive commands.
 
+**Folder emptying request:** Use the `empty_folder` operation with `params.path` as its sole required parameter, containing the full path of the target IMAP mailbox. The backend determines the initial UID set and applies the effective deletion policy according to the rules below. Do not include subfolders or messages arriving after the initial UID set is obtained. Emptying Trash always requires permanent deletion, regardless of `delete_to_trash`.
+
+```json
+{
+  "type": "request",
+  "operation": "empty_folder",
+  "params": {
+    "path": "INBOX/Archivo"
+  }
+}
+```
+
 **Empty a selected folder without explicit message selection:**
 
 1. Provide a separate `empty_folder` operation accepting **only the target mailbox**; do not require client-supplied message UIDs or use the selected items from a paginated client listing.
