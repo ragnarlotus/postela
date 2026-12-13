@@ -1955,7 +1955,7 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 
 **Mark as spam by moving selected physical messages to Junk:**
 
-1. Provide `mark_as_spam` and `mark_thread_as_spam`. Resolve the effective special `junk` destination through `RTGS` (user override, administrator mapping, then IMAP `SPECIAL-USE`) and reject the action without modifying messages if no eligible destination is available.
+1. Provide `mark_as_spam` and `mark_thread_as_spam`. Resolve and validate both effective special `sent` and `junk` mailboxes through `RTGS` (user override, administrator mapping, then IMAP `SPECIAL-USE`) before modifying any messages. Reject either operation if either required mailbox is unavailable or ineligible for its role.
 2. **Individual-message listing:** take the explicitly selected message identities (folder, `UIDVALIDITY`, UID) and classify only those messages.
 3. **Grouped folder listing:** use `mark_thread_as_spam` with the selected representative message identities and resolve related physical messages within the effective `thread_multifolder` scope: folder-local when `false`, account-wide discovery using the approved `RTRM009` mechanism when `true`.
 4. **Open `read_thread` view:** reuse `mark_as_spam` with the explicitly selected physical identities or all previously discovered related physical-message identities, respectively, grouped in `params.sources`, irrespective of `thread_multifolder`, without repeating discovery.
@@ -1963,11 +1963,10 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 6. Group all eligible message identities by source mailbox; validate each folder's `UIDVALIDITY` and permissions, and reuse the approved `RTRM011` generic message-move mechanism to move them into `Junk` (`UID MOVE` or the approved `UIDPLUS` fallback), without downloading bodies or attachments.
 7. Apply the existing partial/uncertain-result rules and synchronize actual affected folder lists, counters, and cached conversation membership. Postela does not itself train or administer a spam-classification engine as a result of this operation; any server-side learning triggered by movement to Junk belongs to the mail server.
 
-**Unavailable `Sent` mapping during spam classification:**
+**Unavailable required special-folder mappings during spam classification:**
 
-1. Preserve the approved grouped-list rule: before `mark_thread_as_spam`, resolve and validate the effective special `sent` mailbox through `RTGS`. If the mapping is unavailable under RTGS, reject the grouped-list classification without moving any messages.
-2. Return an identifiable error stating that the account's special `Sent` folder must be configured or made available. Never guess a Sent mailbox from its name or a message's `From` header.
-3. The same `mark_as_spam` request now covers individual selection and whole open conversations without distinguishing them. The behavior of that operation when the effective Sent mapping cannot be resolved or validated remains pending approval; the previous context-dependent exception no longer fits the request contract.
+1. Both `mark_as_spam` and `mark_thread_as_spam` require valid effective `sent` and `junk` mappings. If either mapping cannot be resolved or validated as available and eligible for its role, reject the operation without moving any messages.
+2. Return an identifiable error for the unavailable required special folder. Never guess a Sent mailbox from its name or a message's `From` header. The same validation applies regardless of selection context.
 
 **Mark messages as not spam by moving them from Junk to INBOX:**
 
