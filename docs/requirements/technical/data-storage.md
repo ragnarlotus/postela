@@ -73,27 +73,28 @@ Deleting data in Postela must not issue deletion commands against the remote mai
 }
 ```
 
-**Account deletion response:** After successful deletion of the account and all its associated persistent Postela data, return the explicit confirmation `result.deleted: true`. Send the confirmation only after the deletion has committed successfully.
+**Account deletion response:** After successful deletion of the account and all its associated persistent Postela data, return the explicit confirmation `result.type: "success"`. Send the confirmation only after the deletion has committed successfully.
 
 ```json
 {
   "type": "response",
   "operation": "delete_account",
   "result": {
-    "deleted": true
+    "type": "success"
   }
 }
 ```
 
 **Account deletion and session invalidation:** After successful account deletion commits, invalidate every session and token belonging to the deleted account, including valid temporarily disconnected sessions. Send the successful `delete_account` response to the requesting session, then close the account's established WebSockets using the existing session-invalidation close code `4001` under RTSN015. Release the account's IMAP connections and associated resources. Do not affect sessions or resources belonging to other accounts.
 
-**Account deletion errors:** If the account deletion transaction fails, roll it back in full, preserving all persistent account data. Do not invalidate any session as a consequence of the failed deletion. Return `account-deletion-failed` in the standard operation-error envelope without `details`; retain technical diagnostics in backend logs.
+**Account deletion errors:** If the account deletion transaction fails, roll it back in full, preserving all persistent account data. Do not invalidate any session as a consequence of the failed deletion. Return `account-deletion-failed` in the standard operation-error envelope without `data`; retain technical diagnostics in backend logs.
 
 ```json
 {
   "type": "response",
   "operation": "delete_account",
-  "error": {
+  "result": {
+    "type": "error",
     "code": "account-deletion-failed"
   }
 }
@@ -157,34 +158,40 @@ Changing the default must atomically clear the previous default and set the new 
 
 Use `update_sender_identity` to select the default identity; do not introduce a separate operation for that purpose. Preserve the exactly-one-default invariant and the fixed authenticated `From` address defined in RTDS009–RTDS010.
 
-**Sender-identity retrieval:** `get_sender_identities` requires no parameters and returns the array of all identities belonging to the authenticated account directly in `result`. Each identity contains `id`, `display_name`, `reply_to`, `signature`, and `is_default`. Use `null` for absent optional `reply_to` and `signature` values. Do not include `account_id` or `email` in the identity objects, because the authenticated account is already known by the client.
+**Sender-identity retrieval:** `get_sender_identities` requires no parameters and returns the array of all identities belonging to the authenticated account directly in `result.data`. Each identity contains `id`, `display_name`, `reply_to`, `signature`, and `is_default`. Use `null` for absent optional `reply_to` and `signature` values. Do not include `account_id` or `email` in the identity objects, because the authenticated account is already known by the client.
 
 ```json
 {
   "type": "response",
   "operation": "get_sender_identities",
-  "result": [
-    {
-      "id": 1,
-      "display_name": "Oscar",
-      "reply_to": null,
-      "signature": null,
-      "is_default": true
-    }
-  ]
+  "result": {
+    "type": "success",
+    "data": [
+      {
+        "id": 1,
+        "display_name": "Oscar",
+        "reply_to": null,
+        "signature": null,
+        "is_default": true
+      }
+    ]
+  }
 }
 ```
 
 **Sender-identity creation:** `create_sender_identity` requires `params.display_name`. The optional `reply_to` and `signature` fields default to `null` when omitted. The optional boolean `is_default` defaults to `false`; when `true`, creation and replacement of the previous default must occur atomically, preserving the exactly-one-default invariant. The backend generates the identity's `id`.
 
-After successful creation, return only the generated identity identifier in `result.id`, rather than repeating the submitted identity attributes.
+After successful creation, return only the generated identity identifier in `result.data.id`, rather than repeating the submitted identity attributes.
 
 ```json
 {
   "type": "response",
   "operation": "create_sender_identity",
   "result": {
-    "id": 2
+    "type": "success",
+    "data": {
+      "id": 2
+    }
   }
 }
 ```
@@ -216,14 +223,14 @@ After successful creation, return only the generated identity identifier in `res
 }
 ```
 
-After a successful `update_sender_identity` operation, return the explicit confirmation `result.updated: true`, without repeating the submitted identity attributes.
+After a successful `update_sender_identity` operation, return the explicit confirmation `result.type: "success"`, without repeating the submitted identity attributes.
 
 ```json
 {
   "type": "response",
   "operation": "update_sender_identity",
   "result": {
-    "updated": true
+    "type": "success"
   }
 }
 ```
@@ -240,14 +247,14 @@ After a successful `update_sender_identity` operation, return the explicit confi
 }
 ```
 
-After successful deletion, return the explicit confirmation `result.deleted: true`.
+After successful deletion, return the explicit confirmation `result.type: "success"`.
 
 ```json
 {
   "type": "response",
   "operation": "delete_sender_identity",
   "result": {
-    "deleted": true
+    "type": "success"
   }
 }
 ```
@@ -260,7 +267,7 @@ After successful deletion, return the explicit confirmation `result.deleted: tru
 | `default-identity-required` | The request attempts to delete the current default identity or clear its default status. |
 | `invalid-sender-identity` | Invalid creation or update parameters. |
 
-For `invalid-sender-identity`, include the rejected fields and their individual reasons in `error.details`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible identity belongs to another account.
+For `invalid-sender-identity`, include the rejected fields and their individual reasons in `result.data`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible identity belongs to another account.
 
 **Sender-identity change events:** After a successful identity creation, update, or deletion commits, send a single `sender_identities_changed` event to the other connected sessions of the authenticated account, regardless of `client_id`. Its `data` contains the complete updated array of sender identities using the same identity-object schema as `get_sender_identities`, including the current default status of each identity. Do not define separate event types for creation, update, or deletion.
 
@@ -340,22 +347,30 @@ Skip an individual imported contact if it has no name or no valid email address.
 | `import_contacts` | Import contacts from a vCard file under RFDS013 and RTDS014. |
 | `export_contacts` | Export contacts to a vCard file under RFDS014. |
 
-**Contact retrieval:** `get_contacts` does not require parameters. When no search parameter is supplied, return all contacts belonging to the authenticated account directly as an array in `result`. The optional string parameter `params.search` filters contacts by case-insensitive substring matching against `name`, any entry in `emails`, any entry in `phones`, or `organization`. When `search` is omitted or empty, return all contacts. When no contacts match, return `result: []`. Use the same result structure for complete and filtered retrievals. Each contact contains `id`, `name`, `emails`, `phones`, `organization`, and `notes`. The `emails` and `phones` fields are arrays of strings. Return `phones: []` when no telephone numbers are defined, and `null` for absent `organization` and `notes`. Preserve the requirement of at least one email address per contact (RTDS012).
+**Contact retrieval:** `get_contacts` does not require parameters. When no search parameter is supplied, return all contacts belonging to the authenticated account directly as an array in `result.data`. The optional string parameter `params.search` filters contacts by case-insensitive substring matching against `name`, any entry in `emails`, any entry in `phones`, or `organization`. When `search` is omitted or empty, return all contacts. When no contacts match, return `result.data: []`. Use the same result structure for complete and filtered retrievals. Each contact contains `id`, `name`, `emails`, `phones`, `organization`, and `notes`. The `emails` and `phones` fields are arrays of strings. Return `phones: []` when no telephone numbers are defined, and `null` for absent `organization` and `notes`. Preserve the requirement of at least one email address per contact (RTDS012).
 
 ```json
 {
   "type": "response",
   "operation": "get_contacts",
-  "result": [
-    {
-      "id": 1,
-      "name": "Juan García",
-      "emails": ["juan@example.com", "juan@empresa.com"],
-      "phones": ["+34600123456"],
-      "organization": "Empresa",
-      "notes": null
-    }
-  ]
+  "result": {
+    "type": "success",
+    "data": [
+      {
+        "id": 1,
+        "name": "Juan García",
+        "emails": [
+          "juan@example.com",
+          "juan@empresa.com"
+        ],
+        "phones": [
+          "+34600123456"
+        ],
+        "organization": "Empresa",
+        "notes": null
+      }
+    ]
+  }
 }
 ```
 
@@ -382,14 +397,17 @@ Skip an individual imported contact if it has no name or no valid email address.
 }
 ```
 
-After successful contact creation, return only the generated contact identifier in `result.id`, without repeating the submitted contact attributes.
+After successful contact creation, return only the generated contact identifier in `result.data.id`, without repeating the submitted contact attributes.
 
 ```json
 {
   "type": "response",
   "operation": "create_contact",
   "result": {
-    "id": 2
+    "type": "success",
+    "data": {
+      "id": 2
+    }
   }
 }
 ```
@@ -408,14 +426,14 @@ After successful contact creation, return only the generated contact identifier 
 }
 ```
 
-After a successful `update_contact` operation, return the explicit confirmation `result.updated: true`, without repeating the submitted contact attributes.
+After a successful `update_contact` operation, return the explicit confirmation `result.type: "success"`, without repeating the submitted contact attributes.
 
 ```json
 {
   "type": "response",
   "operation": "update_contact",
   "result": {
-    "updated": true
+    "type": "success"
   }
 }
 ```
@@ -432,14 +450,14 @@ After a successful `update_contact` operation, return the explicit confirmation 
 }
 ```
 
-After successful contact deletion, return the explicit confirmation `result.deleted: true`.
+After successful contact deletion, return the explicit confirmation `result.type: "success"`.
 
 ```json
 {
   "type": "response",
   "operation": "delete_contact",
   "result": {
-    "deleted": true
+    "type": "success"
   }
 }
 ```
@@ -452,7 +470,7 @@ After successful contact deletion, return the explicit confirmation `result.dele
 | `invalid-contact` | Invalid creation or update parameters. |
 | `contact-name-already-exists` | Creation or update would assign a name already belonging to another contact in the same account, using case-insensitive comparison. |
 
-For `invalid-contact`, include the rejected fields and their individual reasons in `error.details`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible contact belongs to another account. Import and export errors are defined with their respective contracts.
+For `invalid-contact`, include the rejected fields and their individual reasons in `result.data`, reusing `invalid-type` and `invalid-value`. Do not disclose whether an inaccessible contact belongs to another account. Import and export errors are defined with their respective contracts.
 
 **Contact import request:** `import_contacts` receives the Base64-encoded contents of the vCard file in `params.content`, following the inline file-transfer approach used in RTCD007. The filename is not required; process the supplied content directly without storing the uploaded file.
 
@@ -466,43 +484,49 @@ For `invalid-contact`, include the rejected fields and their individual reasons 
 }
 ```
 
-**Contact import response:** Return the number of newly created contacts in `result.created`, an array in `result.merged` identifying each merged contact by `id` and `name`, and an array in `result.skipped` containing the original `name`, original `emails`, and the rejection `code` for each skipped contact. Use `null` for an absent name and an empty array when there are no email addresses. Use `missing-name` when the required name is absent and `missing-email` when the imported contact has no valid email address. The client can derive the merged and skipped counts from the lengths of their arrays and inform the user of the affected contacts. Include all three result fields, using empty arrays when appropriate.
+**Contact import response:** Return the number of newly created contacts in `result.data.created`, an array in `result.data.merged` identifying each merged contact by `id` and `name`, and an array in `result.data.skipped` containing the original `name`, original `emails`, and the rejection `code` for each skipped contact. Use `null` for an absent name and an empty array when there are no email addresses. Use `missing-name` when the required name is absent and `missing-email` when the imported contact has no valid email address. The client can derive the merged and skipped counts from the lengths of their arrays and inform the user of the affected contacts. Include all three result fields, using empty arrays when appropriate.
 
 ```json
 {
   "type": "response",
   "operation": "import_contacts",
   "result": {
-    "created": 25,
-    "merged": [
-      {
-        "id": 12,
-        "name": "Juan García"
-      }
-    ],
-    "skipped": [
-      {
-        "name": "Pedro López",
-        "emails": [],
-        "code": "missing-email"
-      },
-      {
-        "name": null,
-        "emails": ["ana@example.com"],
-        "code": "missing-name"
-      }
-    ]
+    "type": "success",
+    "data": {
+      "created": 25,
+      "merged": [
+        {
+          "id": 12,
+          "name": "Juan García"
+        }
+      ],
+      "skipped": [
+        {
+          "name": "Pedro López",
+          "emails": [],
+          "code": "missing-email"
+        },
+        {
+          "name": null,
+          "emails": [
+            "ana@example.com"
+          ],
+          "code": "missing-name"
+        }
+      ]
+    }
   }
 }
 ```
 
-**Contact import errors:** If the supplied content is not valid Base64, return `invalid-base64`. If the decoded content is not a processable vCard file, return `invalid-vcard`. Both errors use the standard operation-error envelope without `details`. Individual invalid contacts in a valid file are reported in `result.skipped` instead. When all contacts are skipped, return the successful processing result with `created: 0`, `merged: []`, and the corresponding skipped entries.
+**Contact import errors:** If the supplied content is not valid Base64, return `invalid-base64`. If the decoded content is not a processable vCard file, return `invalid-vcard`. Both errors use the standard operation-error envelope without `data`. Individual invalid contacts in a valid file are reported in `result.data.skipped` instead. When all contacts are skipped, return the successful processing result with `created: 0`, `merged: []`, and the corresponding skipped entries.
 
 ```json
 {
   "type": "response",
   "operation": "import_contacts",
-  "error": {
+  "result": {
+    "type": "error",
     "code": "invalid-vcard"
   }
 }
@@ -517,25 +541,29 @@ For `invalid-contact`, include the rejected fields and their individual reasons 
 }
 ```
 
-**Contact export response:** Return the Base64-encoded contents of the generated vCard file in `result.content`. The frontend decodes the content, assigns the `.vcf` filename, and manages the file download.
+**Contact export response:** Return the Base64-encoded contents of the generated vCard file in `result.data.content`. The frontend decodes the content, assigns the `.vcf` filename, and manages the file download.
 
 ```json
 {
   "type": "response",
   "operation": "export_contacts",
   "result": {
-    "content": "QkVHSU46VkNBUkQ..."
+    "type": "success",
+    "data": {
+      "content": "QkVHSU46VkNBUkQ..."
+    }
   }
 }
 ```
 
-**Contact export errors:** If the backend cannot generate the vCard file, return `contacts-export-failed` in the standard operation-error envelope without `details`. Retain technical diagnostics in backend logs.
+**Contact export errors:** If the backend cannot generate the vCard file, return `contacts-export-failed` in the standard operation-error envelope without `data`. Retain technical diagnostics in backend logs.
 
 ```json
 {
   "type": "response",
   "operation": "export_contacts",
-  "error": {
+  "result": {
+    "type": "error",
     "code": "contacts-export-failed"
   }
 }
@@ -565,24 +593,29 @@ A trusted-sender record must apply to an individual address, **not to a domain w
 
 Do not introduce a separate update operation, since the email address is the only editable data in each trusted-sender record.
 
-**Trusted-sender retrieval:** `get_trusted_senders` requires no parameters and returns the complete array of trusted-sender records belonging to the authenticated account directly in `result`. Each element contains the record's `id`, `email`, and `contact_names`. The `contact_names` array contains the names of all contacts in the authenticated account's address book whose email addresses match the trusted sender's email address. Resolve these names from the current contact data at retrieval time, without duplicating them in `trusted_senders`. Multiple contacts may share the same email address. Return `contact_names: []` when no contacts match, and an empty `result` array when no addresses are authorized.
+**Trusted-sender retrieval:** `get_trusted_senders` requires no parameters and returns the complete array of trusted-sender records belonging to the authenticated account directly in `result.data`. Each element contains the record's `id`, `email`, and `contact_names`. The `contact_names` array contains the names of all contacts in the authenticated account's address book whose email addresses match the trusted sender's email address. Resolve these names from the current contact data at retrieval time, without duplicating them in `trusted_senders`. Multiple contacts may share the same email address. Return `contact_names: []` when no contacts match, and an empty `result.data` array when no addresses are authorized.
 
 ```json
 {
   "type": "response",
   "operation": "get_trusted_senders",
-  "result": [
-    {
-      "id": 1,
-      "email": "info@example.com",
-      "contact_names": ["Juan García"]
-    },
-    {
-      "id": 2,
-      "email": "contacto@example.org",
-      "contact_names": []
-    }
-  ]
+  "result": {
+    "type": "success",
+    "data": [
+      {
+        "id": 1,
+        "email": "info@example.com",
+        "contact_names": [
+          "Juan García"
+        ]
+      },
+      {
+        "id": 2,
+        "email": "contacto@example.org",
+        "contact_names": []
+      }
+    ]
+  }
 }
 ```
 
@@ -598,15 +631,17 @@ Do not introduce a separate update operation, since the email address is the onl
 }
 ```
 
-**Trusted-sender addition response:** After successful addition, return the explicit confirmation `result.added: true` and the generated trusted-sender identifier in `result.id`.
+**Trusted-sender addition response:** After successful addition, return the explicit confirmation `result.type: "success"` and the generated trusted-sender identifier in `result.data.id`.
 
 ```json
 {
   "type": "response",
   "operation": "add_trusted_sender",
   "result": {
-    "added": true,
-    "id": 2
+    "type": "success",
+    "data": {
+      "id": 2
+    }
   }
 }
 ```
@@ -623,19 +658,19 @@ Do not introduce a separate update operation, since the email address is the onl
 }
 ```
 
-**Trusted-sender deletion response:** After successful deletion, return the explicit confirmation `result.deleted: true`.
+**Trusted-sender deletion response:** After successful deletion, return the explicit confirmation `result.type: "success"`.
 
 ```json
 {
   "type": "response",
   "operation": "delete_trusted_sender",
   "result": {
-    "deleted": true
+    "type": "success"
   }
 }
 ```
 
-**Trusted-sender error codes:** Use the standard operation-error envelope in RTCA027–RTCA029 without `details`, with the following codes:
+**Trusted-sender error codes:** Use the standard operation-error envelope in RTCA027–RTCA029 without `data`, with the following codes:
 
 | Code | Meaning |
 | --- | --- |
@@ -883,7 +918,7 @@ When the configured maximum number of registrations has been reached, the backen
 
 The eviction and insertion of the new application's preference row must be performed **atomically in one SQLite transaction**, with proper synchronization of concurrent saves and session changes so the maximum number of application rows cannot be exceeded. A save that persists no preference must not create a registration or evict another application.
 
-Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, reject the `set_client_preferences` operation requiring a new registration with the standard operation-error response and `error.code: "client-limit-reached"`. Do not modify any preferences or invalidate the session; account-wide features remain available. The login is independent of registration capacity.
+Applications with valid sessions, including temporarily disconnected sessions still eligible for reconnection, must not be evicted. If no registration is eligible for removal, reject the `set_client_preferences` operation requiring a new registration with the standard operation-error response and `result.code: "client-limit-reached"`. Do not modify any preferences or invalidate the session; account-wide features remain available. The login is independent of registration capacity.
 
 **Related functional requirements:** RFDS026, RFDS032.
 
@@ -910,15 +945,18 @@ The successful HTTPS login response must provide the existing preferences of the
 
 The user-preference operations are scoped to the authenticated account and do not require `client_id`. The client-preference operations use the identifier bound to the session under RTCA015.
 
-**Successful preference reads:** `get_user_preferences` and `get_client_preferences` require no request parameters and may omit `params` under RTCA027. Return the corresponding preference object directly in `result` of the standard response envelope, without a redundant enclosing preference-group field. For user preferences, return effective values; for client preferences, return stored values only, including an empty object when an identified application has no stored preferences.
+**Successful preference reads:** `get_user_preferences` and `get_client_preferences` require no request parameters and may omit `params` under RTCA027. Return the corresponding preference object directly in `result.data` of the standard response envelope, without a redundant enclosing preference-group field. For user preferences, return effective values; for client preferences, return stored values only, including an empty object when an identified application has no stored preferences.
 
 ```json
 {
   "type": "response",
   "operation": "get_user_preferences",
   "result": {
-    "page_size": 50,
-    "thread_view": true
+    "type": "success",
+    "data": {
+      "page_size": 50,
+      "thread_view": true
+    }
   }
 }
 ```
@@ -928,8 +966,11 @@ The user-preference operations are scoped to the authenticated account and do no
   "type": "response",
   "operation": "get_client_preferences",
   "result": {
-    "theme": "dark",
-    "language": "es"
+    "type": "success",
+    "data": {
+      "theme": "dark",
+      "language": "es"
+    }
   }
 }
 ```
@@ -948,16 +989,19 @@ The examples abbreviate the preference objects.
 }
 ```
 
-**User-preference reset responses:** Return the successfully reset keys and their resulting effective values in `result.reset`. For partial success, return the successfully reset preferences and immediately send a separate `type: "warning"` notification with code `preferences-partially-reset` and `data.failed` containing the failed keys and their individual error objects, following RTCA029. If no eligible preference can be reset due to failures, return `error.code: "preferences-not-reset"` with `error.details.failed` containing the failed keys and their individual error objects. Ignored preferences without defaults do not count as failures and must not appear in these payloads.
+**User-preference reset responses:** Return successfully reset keys and effective values in `result.data.reset`. Use `result.type: "success"` for complete success, or `result.type: "warning"` with code `preferences-partially-reset` and `result.data.failed` containing failed keys and their individual error objects for partial success. If no eligible preference can be reset due to failures, use `result.type: "error"`, code `preferences-not-reset`, and `result.data.failed`. Ignored preferences without defaults do not count as failures and must not appear in these payloads.
 
 ```json
 {
   "type": "response",
   "operation": "reset_user_preferences",
   "result": {
-    "reset": {
-      "page_size": 50,
-      "thread_view": true
+    "type": "success",
+    "data": {
+      "reset": {
+        "page_size": 50,
+        "thread_view": true
+      }
     }
   }
 }
@@ -989,7 +1033,7 @@ The examples abbreviate the preference objects.
 
 One write operation must support creating or updating multiple keys within the stored JSON object, preserving JSON value types. It must independently validate entries and provide per-key results for invalid entries while allowing valid changes to complete. Apply valid changes without replacing unrelated keys; preserve previously stored values for rejected entries, and synchronize read-modify-write transactions to prevent lost updates to unrelated keys.
 
-**Preference-write responses:** Both `set_user_preferences` and `set_client_preferences` follow RTCA027 and RTCA029. When all submitted preferences are saved, return a successful response with `result.saved` containing the successfully saved key-value pairs. When only some are saved, return the same response with only the saved pairs, immediately followed by a separate `type: "warning"` notification with code `preferences-partially-saved` and `data.failed` containing the rejected keys and their individual error objects. When none can be saved due to entry validation failures, return a response with `error.code: "preferences-not-saved"` and `error.details.failed` containing the rejected keys and their individual error objects. Each per-key error has a stable `code` following RTCA029. Use `unknown-preference` for an unrecognized account-wide preference, `invalid-type` for an incorrect value type, and `invalid-value` for a value that violates the preference's validation rules, including invalid special-folder assignments under RTGS018. For client-preference key and size validation, use the codes defined in RTDS035. Do not include a `message` field. The warning follows its response with no interleaved outgoing messages.
+**Preference-write responses:** Both `set_user_preferences` and `set_client_preferences` follow RTCA027 and RTCA029. When all submitted preferences are saved, return `result.type: "success"` with `result.data.saved` containing successfully saved key-value pairs. When only some are saved, return `result.type: "warning"`, code `preferences-partially-saved`, and `result.data` containing `saved` and `failed` (rejected keys and their individual error objects). When none can be saved due to entry validation failures, return `result.type: "error"`, code `preferences-not-saved`, and `result.data.failed`. Each per-key error has a stable `code` following RTCA029. Use `unknown-preference` for an unrecognized account-wide preference, `invalid-type` for an incorrect value type, and `invalid-value` for a value that violates the preference's validation rules, including invalid special-folder assignments under RTGS018. For client-preference key and size validation, use the codes defined in RTDS035. Do not include a `message` field.
 
 Complete success:
 
@@ -998,36 +1042,34 @@ Complete success:
   "type": "response",
   "operation": "set_user_preferences",
   "result": {
-    "saved": {
-      "page_size": 100,
-      "thread_view": false
+    "type": "success",
+    "data": {
+      "saved": {
+        "page_size": 100,
+        "thread_view": false
+      }
     }
   }
 }
 ```
 
-Partial success (two consecutive messages):
+Partial success:
 
 ```json
 {
   "type": "response",
   "operation": "set_user_preferences",
   "result": {
-    "saved": {
-      "thread_view": false
-    }
-  }
-}
-```
-
-```json
-{
-  "type": "warning",
-  "code": "preferences-partially-saved",
-  "data": {
-    "failed": {
-      "page_size": {
-        "code": "invalid-value"
+    "type": "warning",
+    "code": "preferences-partially-saved",
+    "data": {
+      "saved": {
+        "thread_view": false
+      },
+      "failed": {
+        "page_size": {
+          "code": "invalid-value"
+        }
       }
     }
   }
@@ -1040,9 +1082,10 @@ Complete entry-validation failure:
 {
   "type": "response",
   "operation": "set_user_preferences",
-  "error": {
+  "result": {
+    "type": "error",
     "code": "preferences-not-saved",
-    "details": {
+    "data": {
       "failed": {
         "page_size": {
           "code": "invalid-value"
@@ -1058,15 +1101,16 @@ Complete entry-validation failure:
 
 The same structures apply to `set_client_preferences`, with its corresponding operation name and application-specific keys. Whole-request failures retain the standard operation-error envelope; their specific codes are defined separately.
 
-For `set_client_preferences`, use the same `[client_preferences].max_preferences_per_client` limit for the number of submitted keys and the number of stored keys per account and application. A request exceeding that limit in submitted keys must be rejected in full with `error.code: "preferences-limit-reached"`. When the stored-key quota has been reached, writes to existing keys may continue within the request limit, while additional keys exceeding the storage limit must be rejected individually with the same code, `preferences-limit-reached`, in the corresponding per-key error object. No separately configurable request-entry limit applies.
+For `set_client_preferences`, use the same `[client_preferences].max_preferences_per_client` limit for the number of submitted keys and the number of stored keys per account and application. A request exceeding that limit in submitted keys must be rejected in full with `result.code: "preferences-limit-reached"`. When the stored-key quota has been reached, writes to existing keys may continue within the request limit, while additional keys exceeding the storage limit must be rejected individually with the same code, `preferences-limit-reached`, in the corresponding per-key error object. No separately configurable request-entry limit applies.
 
-All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. A request for either `get_client_preferences` or `set_client_preferences` from a session without a bound `client_id` must be rejected with the standard operation-error response and `error.code: "client-id-required"`, without accessing storage, ending the session, or affecting account-wide user-preference operations.
+All reads and writes must be scoped to the authenticated account and its **session-bound client identifier**. A session with `client_id = null` must not access application-specific preference storage. A request for either `get_client_preferences` or `set_client_preferences` from a session without a bound `client_id` must be rejected with the standard operation-error response and `result.code: "client-id-required"`, without accessing storage, ending the session, or affecting account-wide user-preference operations.
 
 ```json
 {
   "type": "response",
   "operation": "set_client_preferences",
-  "error": {
+  "result": {
+    "type": "error",
     "code": "client-id-required"
   }
 }
