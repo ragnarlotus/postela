@@ -1736,6 +1736,19 @@ Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_
 }
 ```
 
+**Folder emptying errors:** When no requested deletion or intermediate copy to Trash is confirmed and the operation fails or its outcome is uncertain, return `result.type: "error"` and the applicable `result.code`, without `result.data`:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The target folder does not exist. |
+| `folder-not-selectable` | The target folder does not permit selecting messages. |
+| `trash-unavailable` | The required Trash mailbox is unavailable or ineligible to store messages. |
+| `message-deletion-not-supported` | The server does not support the deletion mechanism required by the effective policy. |
+| `folder-emptying-failed` | The messages in the target folder could not be obtained or deleted. |
+| `folder-emptying-uncertain` | The folder emptying outcome cannot be established reliably. |
+
+Do not return individual UIDs because the initial UID set is determined by the backend. When at least one requested deletion or intermediate copy is confirmed but the operation is incomplete, use the approved `message-deletion-incomplete` warning response instead. Preserve the existing verification and no-automatic-retry rules for uncertain destructive operations.
+
 **Empty a selected folder without explicit message selection:**
 
 1. Provide a separate `empty_folder` operation accepting **only the target mailbox**; do not require client-supplied message UIDs or use the selected items from a paginated client listing.
