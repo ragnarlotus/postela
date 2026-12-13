@@ -86,13 +86,13 @@ No separate message-preparation operations are required for replies or forwards.
 
 #### RFCD013 — Recipient rejection during SMTP submission
 
-Postela must not proceed with partial sending when the SMTP server rejects one or more recipients before message transmission. If any recipient is rejected at this stage, cancel submission of the entire message without transmitting its content and return a specific error identifying the rejected recipients.
+Postela must support partial sending when the SMTP server rejects some recipients before message transmission. Continue checking recipients while the connection remains usable. If at least one recipient is accepted, submit the message to the accepted envelope recipients. If SMTP confirms submission and some recipients were rejected, report a partial result (`warning`) identifying the rejected recipients. If all recipients are rejected, cancel submission without transmitting message content and return `error` with the same rejection code, without a rejected-recipient list.
 
-Preserve any existing draft and do not save a sent-message copy for this failed submission. This policy concerns initial SMTP acceptance only; it does not guarantee successful subsequent delivery to every recipient.
+For confirmed partial submission, apply the existing post-send operations under RFCD014. For complete rejection, failed submission or uncertain acceptance, preserve any existing draft and do not perform post-send operations. This policy concerns initial SMTP acceptance only; it does not guarantee successful subsequent delivery to every recipient.
 
 #### RFCD014 — Sending outcomes and explicit draft management
 
-Postela must distinguish confirmed SMTP acceptance, confirmed submission failure, and an uncertain submission outcome. On confirmed acceptance, perform the applicable post-send operations defined in `RFCD008`–`RFCD011` and report successful sending, including any applicable warnings.
+Postela must distinguish confirmed SMTP acceptance, confirmed submission failure, and an uncertain submission outcome. On confirmed acceptance for at least one recipient, perform the applicable post-send operations defined in `RFCD008`–`RFCD011` and report successful sending, including any applicable warnings.
 
 Distinguish confirmed SMTP failure and uncertain SMTP acceptance from request-processing failures through the specific codes and available structured SMTP context in the common operation result. Preserve the distinction between requests that cannot be processed and requests whose SMTP outcome has been determined or classified as uncertain. The technical response contract is defined in `RTCD026`. In neither case may Postela automatically create, update, or remove a draft, save a sent-message copy, update original-message flags, or repeat the submission. An existing draft remains unchanged unless the client explicitly requests its modification or removal, or a subsequent successful submission triggers `RFCD009`.
 
