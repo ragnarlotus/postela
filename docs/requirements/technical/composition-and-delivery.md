@@ -32,7 +32,7 @@ Do not accept a client-supplied `from` field. Derive the sender from the authent
 
 #### RTCD003 — Draft identity and destination
 
-`save_draft` requires a `folder` parameter identifying the destination mailbox. `send_message` does not accept this parameter; the sent-copy destination follows `RFCD008`.
+Neither `save_draft` nor `send_message` accepts a destination `folder` parameter. For `save_draft`, Postela resolves the effective special `drafts` mailbox through RTGS and validates that it is available and permits storing messages before any draft modification. If no valid destination is available, reject the operation without storing a new draft or removing an existing one. The sent-copy destination for `send_message` follows `RFCD008`. The optional `draft.folder` remains part of the existing draft's physical identity, not a destination override.
 
 Both operations accept an optional `draft` object containing `folder`, `uidvalidity`, and `uid`, identifying an existing draft according to `RFRM062`.
 
@@ -120,6 +120,21 @@ Do not introduce separate upload operations, transfer identifiers, or inter-requ
 }
 ```
 
+**Complete `save_draft` request contract:** Use the standard WebSocket request envelope with `operation: "save_draft"` and the same composition parameters as `send_message`, except that no recipients are required. Do not accept a destination `folder` parameter; resolve the effective special `drafts` mailbox on the backend under RTCD003. The optional `draft` object identifies an existing draft to replace, including its physical `folder`, `uidvalidity`, and `uid`. Apply the established composition defaults and validation under RTCD033. Manual and automatic saving use this same operation.
+
+```json
+{
+  "type": "request",
+  "operation": "save_draft",
+  "params": {
+    "identity_id": 1,
+    "mode": "new",
+    "subject": "Asunto del borrador",
+    "text": "Contenido provisional"
+  }
+}
+```
+
 #### RTCD008 — File validation before saving or sending
 
 Validate all attachments and embedded resources before starting SMTP submission or storing the draft in IMAP. Validate Base64 encoding for `client` sources; availability and safe message and MIME-section identity for `imap` sources; actual decoded binary size against applicable limits; MIME-type identification under `RTCD005` (including its defined fallback); and uniqueness of `cid` identifiers among embedded resources.
@@ -192,7 +207,7 @@ Generate this header only when storing drafts. Retrieve and validate its data th
 
 #### RTCD016 — Draft storage and identification
 
-Use IMAP `APPEND` with the `\Draft` flag to store a draft in its specified destination. After confirmed storage, return the created draft's safe IMAP identity in the successful `save_draft` response:
+Use IMAP `APPEND` with the `\Draft` flag to store a draft in the effective special `drafts` mailbox resolved and validated under RTCD003. After confirmed storage, return the created draft's safe IMAP identity in the successful `save_draft` response:
 
 ```json
 {
