@@ -38,7 +38,7 @@ Postela must handle these files during message composition and delivery without 
 
 #### RFCD006 — Draft message storage and lifecycle
 
-Draft messages must be stored on the IMAP server in the destination folder explicitly specified by the client. Postela must verify that the destination exists and permits storing the message, and store the message as a draft without requiring that the folder be assigned the `drafts` role. Postela must allow clients to save, retrieve, update, and delete drafts. The client decides whether to offer draft saving based on the available special-folder mappings and handles any associated user warnings.
+Draft messages must be stored on the IMAP server in the account's effective special `drafts` mailbox, resolved by Postela according to the existing special-folder rules. The client does not specify the destination. Postela must verify that the effective mailbox exists and permits storing the message before saving; if no valid destination is available, reject the save without modifying any existing draft. Postela must allow clients to save, retrieve, update, and delete drafts. The client decides whether to offer draft saving based on the available special-folder mappings and handles any associated user warnings.
 
 Drafts must preserve recipients, subject, message content, selected sender identity, attachments, and embedded resources. Incomplete drafts may be saved without meeting the requirements for sending a message.
 
