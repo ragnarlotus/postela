@@ -1814,6 +1814,42 @@ Do not return individual UIDs because the initial UID set is determined by the b
 }
 ```
 
+**Grouped-list conversation deletion errors:** When no requested deletion or intermediate copy to Trash is confirmed, return `result.type: "error"` and the applicable `result.code`:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The source folder does not exist. |
+| `folder-not-selectable` | The folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the folder's current UIDVALIDITY. |
+| `message-not-found` | The representative message does not exist in its folder. |
+| `thread-not-supported` | The IMAP server does not support THREAD=REFS. |
+| `trash-unavailable` | The required Trash mailbox is unavailable or ineligible to store messages. |
+| `message-deletion-not-supported` | The server does not support the deletion mechanism required by the effective policy. |
+| `message-deletion-failed` | The related messages could not be determined or deleted. |
+| `message-deletion-uncertain` | The deletion outcome cannot be established reliably. |
+
+Only `message-deletion-uncertain` includes `result.data`, containing `sources`, an array of source mailbox groups with `folder`, `uidvalidity`, and `uncertain_uids` identifying the messages whose outcome cannot be confirmed. All other errors omit `result.data`. When at least one requested deletion or intermediate copy is confirmed but the operation is incomplete, use the approved `message-deletion-incomplete` warning response instead. Preserve the existing verification and no-automatic-retry rules for uncertain destructive operations.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_thread",
+  "result": {
+    "type": "error",
+    "code": "message-deletion-uncertain",
+    "data": {
+      "sources": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "uncertain_uids": [12583, 12584]
+        }
+      ]
+    }
+  }
+}
+```
+
 **Delete a conversation from a grouped folder listing when `thread_multifolder = false`:**
 
 1. Provide `delete_thread` accepting the grouped-list representative's **source folder, `UIDVALIDITY`, and UID**, and validate that identity against the selected IMAP mailbox.
