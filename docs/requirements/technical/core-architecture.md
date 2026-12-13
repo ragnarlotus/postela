@@ -460,7 +460,7 @@ The WebSocket protocol must support these message categories:
 - **Request:** a JSON object with `type: "request"` and an `operation` name. Include the `params` object when the operation requires parameters; for operations requiring no parameters, `params` is optional and may be omitted.
 - **Client context message:** a JSON object with `type: "context"` and required `data` containing an active context object or `null`. It communicates the session's current presentation context under `RTSN008`, independently of the request/response operation envelope. Newly authenticated sessions start with every context flag disabled; temporary IMAP or WebSocket reconnections preserve the flags and active listing parameters of existing valid sessions under `RTSN017`. `null` disables context-dependent automatic data updates, not authentication, account monitoring, or context-independent notifications. The initial active-context object contains the independent boolean flags `folder_tree`, `folder_list`, and `quota` defined in `RTSN008`; multiple flags can be enabled simultaneously. Each valid message replaces all previous context flags. Every supported flag is required in an object and must be a JSON boolean; `data: null` is equivalent to all flags being `false`. Successful context updates do not produce a response or acknowledgement. Enabling a context flag does not initiate a data query or initial snapshot; explicit retrieval remains a separate operation under `RTSN008`. Invalid context messages are rejected atomically without changing the previous context, with `{ "type": "error", "code": "invalid-context" }` under `RTSN008`. Malformed JSON retains the `invalid-json` contract.
 - **Response:** a JSON object with `type: "response"`, the corresponding `operation`, and a required `result` object containing `type` (`success`, `warning`, or `error`), `code` (a string or array of strings) when required, and optional `data`. All identifiable WebSocket requests use this response envelope; there are no successful retrieval exceptions or root `error` objects. No universal request identifier is required.
-- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the current state needed by the client, without requiring a preceding request. Preserve the existing `folder_tree`, `message_list`, `thread_list`, and `quota` push envelopes. Explicit retrieval uses the response envelope, reusing the underlying data schema.
+- **Backend-pushed state update:** an asynchronous JSON object whose `type` identifies the updated data category and whose `data` contains the current state needed by the client, without requiring a preceding request. Preserve the existing `folder_tree`, `message_list`, `thread_list`, and `quota` push envelopes. Session capability snapshots and changes use `session_capabilities` and `session_capabilities_changed` under RTCA043. Explicit retrieval uses the response envelope, reusing the underlying data schema.
 - **Supplemental folder change event:** an asynchronous JSON object whose specific `type` identifies a confirmed folder change and whose `data` contains the affected paths. Under `RTSN006`, `folder_created`, `folder_deleted`, and `folder_renamed` are sent **in addition to** the complete refreshed folder tree, to sessions authorized for the account whose current context requires the folder tree, regardless of which folder they are viewing. These events are not user-facing `info`/`warning`/`error` notifications and do not require a separate client fetch.
 - **Asynchronous notification:** an independent JSON object with required root fields `type` (severity: `"info"`, `"warning"`, or `"error"`) and `code` (stable event identifier), plus optional `data` for structured context. Notifications have **no `message` field**. The backend decides severity; the frontend chooses the localized display text by `code` and presentation by `type`. Notifications do not replace backend-pushed state updates or require a frontend refresh request.
 
@@ -939,6 +939,57 @@ key_file = ""
 ```
 
 When `enabled` is `true`, Postela serves HTTPS and WSS directly using the specified certificate and private-key files. When `enabled` is `false`, the reverse proxy is responsible for public TLS termination, subject to the existing restrictions on backend plaintext access. Automatic certificate management and renewal are outside Postela's scope.
+
+#### RTCA043 — Account capability cache and effective session capabilities
+
+Maintain a shared in-memory IMAP capability cache per authenticated account. Initialize it after authenticating the first connection, update it using authenticated capability information received on subsequent connections and reconnections, and release it when the last valid account session ends. Do not query CAPABILITY before every operation merely to populate the cache. If a server unequivocally rejects a command because an advertised capability is unavailable, remove that capability from the cache; a generic command failure does not establish that a capability is absent. Reject operations whose required capability is unavailable, unless their requirements define an approved alternative or fallback.
+
+Expose effective Postela features and options rather than raw IMAP capability names or a distinction between server and backend implementation. The backend sends `type: "session_capabilities"` with `data` upon establishing an authenticated WebSocket, including reconnections. Changes to effective capabilities are communicated to affected connected sessions using `type: "session_capabilities_changed"`, independently of the current presentation context. These are state messages, not request-bound results or severity notifications.
+
+Organize the capability data into the following functional groups. Illustrative initial snapshot for a server with the necessary capabilities and the illustrated administrator policies and effective defaults:
+
+```json
+{
+  "type": "session_capabilities",
+  "data": {
+    "messages_list": {
+      "threading": true,
+      "sort": {
+        "options": ["date", "sender_name", "sender_email", "subject"],
+        "default": {"by": "date", "direction": "desc"}
+      }
+    },
+    "messages_search": {
+      "sort": {
+        "options": ["date", "folder", "sender_name", "sender_email", "subject"],
+        "default": {"by": "date", "direction": "desc"}
+      }
+    },
+    "messages": {
+      "move": true,
+      "permanent_delete": true
+    },
+    "folders": {
+      "create": true,
+      "rename": true,
+      "move": true,
+      "delete": true,
+      "delete_nonempty": false,
+      "delete_recursive": false,
+      "delete_special": false
+    }
+  }
+}
+```
+
+- `messages_list.threading` is a boolean indicating availability of conversation grouping under RTRM007 and RTRM009, not the current value of the user's `thread_view` preference.
+- Both `sort` objects contain `options` (array of available criterion identifiers) and `default` (effective default `{by, direction}` or `null`). The listing default derives from the effective account preference and the established capability fallbacks under RTGS006 and RTRM006–RTRM007. The search default derives from the administrator's search configuration under RTGS026 and RTRM014. Search sorting does not depend on IMAP SORT support. If no sorting criteria are available, use `options: []` and `default: null`; retain the server-provided order for folder listings.
+- `messages.move` reflects availability of the approved move mechanisms under RTRM011, including the UIDPLUS fallback. `messages.permanent_delete` reflects availability of selective permanent deletion under RTRM012.
+- The folder booleans indicate availability of the corresponding operations and effective administrator deletion policies under RTRM003–RTRM005 and RTGS027. They do not guarantee authorization for a particular mailbox or override its actual IMAP permissions.
+
+Apply the same functional grouping and field semantics when reporting capability changes. Do not modify stored preferences merely because an effective capability or fallback changes. The actual ordering applied to a particular result remains governed by RTRM006 and RTRM014.
+
+**Related requirements:** RFRM064, RTRM006–RTRM007, RTRM009, RTRM011–RTRM012, RTRM014, RTGS006, RTGS023, RTGS026–RTGS027.
 
 ## Boundaries and deferred decisions
 
