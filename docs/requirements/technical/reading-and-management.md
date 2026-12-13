@@ -31,7 +31,7 @@ The backend must preserve each mailbox's full server-provided name, hierarchy se
 }
 ```
 
-**Folder-tree response contract:** A successful initial or explicit request for the folder hierarchy delivers `type: "folder_tree"` with `data` holding the complete hierarchy. This is the **same message type and data schema** used for backend-initiated counter and hierarchy refreshes under `RTSN005`–`RTSN006`; do not maintain a separate response-specific representation or a counter-only message. Retrieve the current inventory for each refresh; no folder-tree cache is maintained between retrievals in the initial implementation. This is the explicitly defined successful folder-inventory exception under `RTCA027`. If an explicit retrieval fails, return the standard request-bound `type: "response"` with `error` and the corresponding operation name.
+**Folder-tree response contract:** Explicit `get_folder_tree` returns `type: "response"`, `operation: "get_folder_tree"`, and `result.type: "success"` with the complete hierarchy in `result.data`. Backend-initiated refreshes retain `type: "folder_tree"` and `data` with the same hierarchy schema. Retrieve the current inventory for each refresh; no folder-tree cache is maintained between retrievals in the initial implementation. Explicit failures use `result.type: "error"` under RTCA027–RTCA029.
 
 **Nested hierarchy representation:** `data.folders` must be an array of root-level folder objects. Each folder object has a `path` containing its **full server-provided mailbox name**, a `name` containing its **individual mailbox component** (derived using the server-provided hierarchy separator, or the full name for a root mailbox), a required boolean `selectable` indicating whether the mailbox is marked `\\Noselect`, a required `subscribed` field of type `boolean | null`, and a `children` array containing its **direct subfolder objects recursively**; folders with no children have `children: []`. Do **not** include a redundant `parent` path field: parent-child relationships are expressed by nesting. Preserve the server's actual hierarchy and separator rather than deriving paths by joining names with an assumed `/` separator. Each folder retains the applicable status, subscription, selectability, and special-folder metadata specified here. The backend must use the actual IMAP hierarchy separator internally, but the initial `folder_tree` payload does not expose a separate `separator` property; the client already receives `path`, `name`, and `children`.
 
@@ -139,7 +139,7 @@ Postela must expose only two storage-quota values to clients: **used space** (`u
 }
 ```
 
-**Quota delivery contract:** Successful explicit quota retrieval and automatic quota refresh use the same WebSocket message, with `type: "quota"` and `data` containing the two required values `used` and `limit` in bytes (or `null` when unavailable). Automatic delivery is scoped to the enabled `quota` context under `RTSN008` and `RTSN017`; explicit retrieval remains independent of that flag.
+**Quota delivery contract:** Explicit `get_quota` returns the standard response with `result.type: "success"` and `result.data` containing `used` and `limit` in bytes (or `null` when unavailable). Automatic quota refresh retains `type: "quota"` and the same underlying `data` schema, scoped to the enabled quota context under RTSN008 and RTSN017. Explicit retrieval remains independent of that flag.
 
 ```json
 {
@@ -173,7 +173,7 @@ A successful retrieval with unavailable values still uses the `quota` message. A
 
 - For temporary connection failures during `GETQUOTAROOT INBOX`, apply the previously agreed policy of **up to three retries**.
 - Definitive IMAP `NO` and `BAD` responses must be reported without retrying them as transient connection failures.
-- If quota retrieval fails after the applicable retries, send only the specific error for the failed operation: the standard request-bound `response`/`error` envelope for an explicit query, or the standalone `type: "error"` notification for an automatic refresh, using the same concrete error code under `RTCA027`, `RTCA029`, and `RTSN008`. Do not send a `quota` message or replacement values for a failed retrieval. A query failure must not be presented as a confirmed absence of quotas.
+- If quota retrieval fails after the applicable retries, send only the specific error for the failed operation: the standard request-bound response with `result.type: "error"` for an explicit query, or the standalone `type: "error"` notification for an automatic refresh, using the same concrete error code under `RTCA027`, `RTCA029`, and `RTSN008`. Do not send a `quota` message or replacement values for a failed retrieval. A query failure must not be presented as a confirmed absence of quotas.
 - If quota retrieval is unsupported or the required values are not provided, send the `quota` message with `null` for each unavailable value, retaining any reliably established value. Distinguish such unavailability from a failed query and from a genuine zero.
 
 **Related requirements:** RFRM003–RFRM004, RFRM063; RTCA023–RTCA025; RTSN003–RTSN006.
@@ -227,14 +227,14 @@ The backend must validate that a specified parent exists in the current IMAP fol
 - If the outcome cannot be verified, return an identifiable **uncertain-result error**, not an invented success or a definitive creation failure.
 - Report definitive IMAP `NO` or `BAD` responses as failures rather than retrying them as connection errors.
 
-**Folder creation response:** When creation is confirmed, or the requested folder's existence is reliably verified following uncertain completion of `CREATE`, return `result.created: true`. Do not include the folder path in the response. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after successful creation.
+**Folder creation response:** When creation is confirmed, or the requested folder's existence is reliably verified following uncertain completion of `CREATE`, return `result.type: "success"`. Do not include the folder path in the response. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after successful creation.
 
 ```json
 {
   "type": "response",
   "operation": "create_folder",
   "result": {
-    "created": true
+    "type": "success"
   }
 }
 ```
@@ -278,14 +278,14 @@ The backend must use the full IMAP folder names and hierarchy separators obtaine
 }
 ```
 
-**Folder renaming response:** On confirmed successful renaming, or when the requested name already matches the existing name (success with no changes), return `result.renamed: true`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
+**Folder renaming response:** On confirmed successful renaming, or when the requested name already matches the existing name (success with no changes), return `result.type: "success"`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
 
 ```json
 {
   "type": "response",
   "operation": "rename_folder",
   "result": {
-    "renamed": true
+    "type": "success"
   }
 }
 ```
@@ -303,14 +303,14 @@ The backend must use the full IMAP folder names and hierarchy separators obtaine
 }
 ```
 
-**Folder movement response:** On confirmed successful movement, or when the folder is already in the requested location (success with no changes), return `result.moved: true`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
+**Folder movement response:** On confirmed successful movement, or when the folder is already in the requested location (success with no changes), return `result.type: "success"`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
 
 ```json
 {
   "type": "response",
   "operation": "move_folder",
   "result": {
-    "moved": true
+    "type": "success"
   }
 }
 ```
@@ -360,7 +360,7 @@ Following a confirmed IMAP rename or move, Postela must determine which explicit
 **If SQLite updating the mappings fails after successful IMAP `RENAME`:**
 
 1. **Do not automatically reverse or repeat the successful IMAP rename/move.**
-2. Report the **partial success** explicitly: the folder was renamed or moved, but special-folder mappings could not be updated. Include appropriate error information. Return the successful operation response (`result.renamed: true` or `result.moved: true`, respectively), immediately followed by a separate `warning` notification under RTCA029 with code `special-folders-update-failed` and `data.roles` containing only the roles whose assignments could not be updated.
+2. Report partial success in the operation response with `result.type: "warning"`, `result.code: "special-folders-update-failed"`, and `result.data.roles` containing only roles whose assignments could not be updated. The rename or move is confirmed; do not retry or reverse it solely because the SQLite update failed.
 3. Preserve enough source/destination and affected-mapping information to retry the **mapping update only**, without executing `RENAME` again. Do not silently mark the saved mappings as corrected when the SQLite transaction failed.
 4. Refresh the actual folder hierarchy and special-folder availability and notify other active sessions of the same account of the real observed state, distinguishing committed mappings from unavailable/stale ones.
 
@@ -392,14 +392,14 @@ Postela must support deleting a single existing IMAP folder, optionally includin
 }
 ```
 
-**Folder deletion success response:** When deletion of the requested folder and, where applicable, all its descendants is confirmed, return `result.deleted: true`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
+**Folder deletion success response:** When deletion of the requested folder and, where applicable, all its descendants is confirmed, return `result.type: "success"`. The requesting frontend will explicitly retrieve the current folder hierarchy using `get_folder_tree` after a successful response.
 
 ```json
 {
   "type": "response",
   "operation": "delete_folder",
   "result": {
-    "deleted": true
+    "type": "success"
   }
 }
 ```
@@ -431,27 +431,23 @@ These validations are not an isolation guarantee against concurrent changes by a
 - Report separately the mailboxes confirmed deleted, any confirmed message changes before failure, the step where the operation stopped, and the error. Never claim that a partially successful recursive deletion was atomic or complete.
 - Refresh the actual server folder inventory and special-folder availability, and notify affected sessions of the same account through the existing IMAP monitoring architecture.
 
-**Folder deletion partial-result response (basic contract):** When the requested deletion is incomplete but some folders have been confirmed deleted or some message changes have been confirmed, return `result.deleted: false` and `result.deleted_folders`, the array of confirmed deleted full IMAP folder paths (empty if none). Immediately follow this response with a separate RTCA029 warning with code `folder-deletion-incomplete`, `data.path` identifying the folder at which execution stopped, `data.step` identifying the failed phase (`empty` or `delete`), and `data.code` identifying the specific error that interrupted execution, using the approved folder deletion error codes below. Include `result.message_changes` only when message changes have been confirmed: an array of objects containing `path` (full IMAP folder path), `moved` (number of messages confirmed moved to Trash), and `deleted` (number of messages confirmed permanently deleted). Do not include message UIDs or count uncertain changes.
+**Folder deletion partial-result response (basic contract):** When deletion is incomplete but some folders or message changes have been confirmed, return `result.type: "warning"`, `result.code: "folder-deletion-incomplete"`, and `result.data` containing `deleted_folders` (confirmed deleted full paths, empty if none), `path` (folder at which execution stopped), `step` (`empty` or `delete`), and `code` (specific interruption code). Include `result.data.message_changes` only when message changes have been confirmed: an array of objects containing `path`, `moved` (number confirmed moved to Trash), and `deleted` (number confirmed permanently deleted). Do not include message UIDs or count uncertain changes.
 
 ```json
 {
   "type": "response",
   "operation": "delete_folder",
   "result": {
-    "deleted": false,
-    "deleted_folders": ["INBOX/Proyectos/2024"]
-  }
-}
-```
-
-```json
-{
-  "type": "warning",
-  "code": "folder-deletion-incomplete",
-  "data": {
-    "path": "INBOX/Proyectos/2025",
-    "step": "delete",
-    "code": "folder-deletion-uncertain"
+    "type": "warning",
+    "code": "folder-deletion-incomplete",
+    "data": {
+      "deleted_folders": [
+        "INBOX/Proyectos/2024"
+      ],
+      "path": "INBOX/Proyectos/2025",
+      "step": "delete",
+      "code": "folder-deletion-uncertain"
+    }
   }
 }
 ```
@@ -481,7 +477,7 @@ These validations are not an isolation guarantee against concurrent changes by a
 | `folder-deletion-failed` | Confirmed failure during deletion. |
 | `folder-deletion-uncertain` | The deletion outcome cannot be verified. |
 
-**Folder deletion error details:** Include `error.details` only for `special-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the blocking special folders), `nonempty-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the nonempty folders), and `folder-status-unavailable` (`path`: full IMAP path of the folder whose contents could not be verified). All nine other folder deletion error codes above omit `details`.
+**Folder deletion error details:** Include `result.data` only for `special-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the blocking special folders), `nonempty-folder-deletion-not-allowed` (`folders`: array of full IMAP paths of the nonempty folders), and `folder-status-unavailable` (`path`: full IMAP path of the folder whose contents could not be verified). All nine other folder deletion error codes above omit `data`.
 
 **Special-folder mappings after confirmed deletions:**
 
@@ -494,7 +490,7 @@ These validations are not an isolation guarantee against concurrent changes by a
 **SQLite failure after a successful IMAP deletion:**
 
 1. Do **not** attempt to restore or repeat a mailbox deletion that has already succeeded on the IMAP server.
-2. Record the SQLite failure as an `ERROR` under RTCA036–RTCA037, and report **partial success**: the mailbox was deleted, but its special-folder preferences could not be updated. Reuse the RTCA029 warning `special-folders-update-failed` defined in RTRM004, with `data.roles` containing only the affected roles whose assignments could not be updated. Send it after the operation response; if the deletion was also incomplete, send `folder-deletion-incomplete` first and then `special-folders-update-failed`.
+2. Record the SQLite failure as an `ERROR` under RTCA036–RTCA037. Return `result.type: "warning"` and code `special-folders-update-failed` with `result.data.roles` when deletion itself completed. If deletion is also incomplete, preserve `folder-deletion-incomplete` as the primary result code and include `special-folders-update-failed` and its roles as an additional entry in `result.data.warnings` under RTCA029.
 3. Preserve sufficient information about the confirmed deletions and affected roles to retry **only the SQLite preference update**, without executing IMAP `DELETE` again.
 4. Refresh the actual folder hierarchy and notify account sessions of the server changes, distinguishing the confirmed IMAP result from stale or uncommitted preference mappings.
 5. For recursive operations, update or retry mappings **only for mailboxes whose deletion has been confirmed**, regardless of whether other deletions failed or remain uncertain.
@@ -591,7 +587,7 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 - **Regenerate only on demand:** invalidation does not immediately launch another `UID SORT`. Rebuild the applicable cache the next time that session requests a listing.
 - Keep the cache across transient WebSocket reconnections while the backend session remains valid. Release it immediately on logout or any session invalidation, including reconnection-period expiration and backend restart. Follow the existing session lifecycle; no additional persistent IMAP connection is introduced.
 
-**Individual-message list delivery:** The common `get_folder_messages` operation requests a paginated folder listing; the backend selects individual-message or grouped-conversation delivery according to the effective `thread_view` preference and server capabilities. Successful explicit retrieval and automatic refresh of an individual-message folder page both deliver `type: "message_list"` with the same `data` schema under `RTSN009` and `RTCA027`. The payload includes the established listing metadata, pagination and effective view context. Failed explicit retrievals use the standard request-bound `type: "response"` with `error` and the corresponding operation name. This contract does not change grouped-conversation listings or advanced-search delivery.
+**Individual-message list delivery:** The common `get_folder_messages` operation requests a paginated folder listing; the backend selects individual-message or grouped-conversation delivery according to effective `thread_view` and capabilities. Explicit individual-message retrieval returns `result.type: "success"` and `result.data` with `mode: "message_list"` plus the established listing data. Automatic refresh retains `type: "message_list"` with its existing `data` schema, without the extra mode field. Explicit failures use `result.type: "error"` with the corresponding code.
 
 **Common folder-list pagination response:** Both `message_list` and `thread_list` include `data.pagination` with `page` (effective returned page), `page_size` (effective page size), `total_items` (actual total matching messages or conversations, according to listing mode), and `total_pages` (number of accessible pages subject to the administrator's page-count limit under RTGS004). Use this same structure for explicit retrieval and automatic refresh under RTSN009.
 
@@ -650,7 +646,7 @@ When the effective `thread_view` preference is `false`, or conversation grouping
 
 **Unavailable message metadata:** Preserve the same JSON entry structure in individual-message listings, grouped-conversation representatives, and advanced-search results. Use `null` for absent or uninterpretable subject, sender name, sender email, or date values, retaining the `from` object and its `name` and `email` properties. Do not replace missing values with empty strings, alternative dates, or localized display placeholders. Presentation of missing metadata is the frontend's responsibility.
 
-**Folder listing errors:** Both individual-message and grouped-conversation retrieval use the following error codes without `details`: `folder-not-found` when the requested folder does not exist; `folder-not-selectable` when the folder does not permit selecting messages; and `folder-list-failed` when the listing cannot be retrieved. Use the standard request-bound error response for explicit requests and the same codes in standalone error notifications for automatic refresh under RTSN008–RTSN009. Unavailable sorting or conversation-grouping capabilities are not errors; apply the established fallback rules. Partial failures retrieving conversation counters are handled by a separate warning notification.
+**Folder listing errors:** Both individual-message and grouped-conversation retrieval use the following error codes without `details`: `folder-not-found` when the requested folder does not exist; `folder-not-selectable` when the folder does not permit selecting messages; and `folder-list-failed` when the listing cannot be retrieved. Use the standard request-bound error response for explicit requests and the same codes in standalone error notifications for automatic refresh under RTSN008–RTSN009. Unavailable sorting or conversation-grouping capabilities are not errors; apply the established fallback rules. Partial counter failures use the warning result for explicit requests and an independent warning for automatic refresh under RTRM007.
 
 **Metadata retrieval and response identity:**
 
@@ -670,7 +666,7 @@ The grouped-conversation listing (`thread_view = true`) has separate threading, 
 
 #### RTRM007 — Grouped conversation structure and folder-local quick filters
 
-**Grouped-conversation list delivery:** Reuse the common `get_folder_messages` operation defined in RTRM006; no separate grouped-list request operation is needed. Successful explicit retrieval and automatic refresh of a grouped-conversation folder page both deliver `type: "thread_list"` with the same `data` schema under `RTSN009` and `RTCA027`. The payload includes the established representative-message metadata, aggregate conversation counters, pagination and effective view context. When grouping is unavailable and retrieval falls back to individual-message listing, use `type: "message_list"`. Failed explicit retrievals use the standard request-bound `type: "response"` with `error` and the corresponding operation name. This contract does not change advanced-search delivery.
+**Grouped-conversation list delivery:** Reuse `get_folder_messages` under RTRM006. Explicit grouped retrieval returns the common response with `result.type: "success"` (or warning for incomplete counters) and `result.data.mode: "thread_list"` plus the established representative metadata, counters and effective view context. Automatic grouped refresh retains `type: "thread_list"` with its existing `data` schema. When grouping is unavailable, use the individual-message mode. Explicit failures use `result.type: "error"`.
 
 When the effective account preference is `thread_view = true`, Postela must use **`UID THREAD REFS`** on the selected IMAP mailbox to obtain the server-provided conversation structure.
 
@@ -757,7 +753,7 @@ When the effective account preference is `thread_view = true`, Postela must use 
 5. If querying another folder fails, **preserve the folder-local listing and quick filters**. Apply the existing transient-connection retry policy. Return `null` for any affected aggregate counter that cannot be established reliably, together with identifiable error information; never present a partial value as an exact count. Counters that remain reliable may still be returned.
 6. Do not persist a local message or conversation index. Cross-folder discovery is performed only for the page's conversations, not for conversations on other pages.
 
-**Incomplete conversation counters warning:** When cross-folder counter retrieval under `thread_multifolder = true` encounters failures, return the available `thread_list` with the affected unreliable counters set to `null` as specified above. Immediately follow it with a single RTCA029 warning per execution, using code `thread-counters-incomplete` and `data.failed_folders` containing the full IMAP paths of the folders whose queries failed. Apply this to explicit retrieval and automatic refresh. Do not duplicate the affected conversation identities or counter names in the warning; the `null` values in the listing identify the affected counters. Follow RTCA029's warning adjacency and repetition rules.
+**Incomplete conversation counters warning:** When cross-folder counter retrieval under `thread_multifolder = true` encounters failures, preserve the available listing with affected unreliable counters set to `null`. For explicit `get_folder_messages`, return `result.type: "warning"`, `result.code: "thread-counters-incomplete"`, and `result.data` containing the listing, `mode: "thread_list"`, and `failed_folders` (full IMAP paths of failed folder queries). For automatic refresh, retain the available `thread_list` state update and its independent warning shown below, once per newly detected failure. Do not duplicate affected conversation identities or counter names; the null counters identify them.
 
 ```json
 {
@@ -826,36 +822,39 @@ The `read_message` operation must retrieve **only the message explicitly request
 
 The first four codes are reusable by other operations identifying a physical message by folder, UIDVALIDITY, and UID. Do not fetch a UID after detecting a UIDVALIDITY mismatch.
 
-**Base message reading response:** A successful `read_message` returns the standard `type: "response"` envelope with `operation: "read_message"` and the message's full physical identity (`folder`, `uidvalidity`, `uid`) and shared listing metadata from RTRM006 directly in `result`. Include `size` from `RFC822.SIZE`. Preserve the existing flag, attachment-presence, and unavailable-metadata semantics. Additional recipient, body, attachment, and embedded-resource fields are specified separately.
+**Base message reading response:** A successful `read_message` returns the standard `type: "response"` envelope with `operation: "read_message"` and the message's full physical identity (`folder`, `uidvalidity`, `uid`) and shared listing metadata from RTRM006 directly in `result.data`. Include `size` from `RFC822.SIZE`. Preserve the existing flag, attachment-presence, and unavailable-metadata semantics. Additional recipient, body, attachment, and embedded-resource fields are specified separately.
 
 ```json
 {
   "type": "response",
   "operation": "read_message",
   "result": {
-    "folder": "INBOX",
-    "uidvalidity": 1742638800,
-    "uid": 12583,
-    "subject": "Reunión de proyecto",
-    "from": {
-      "name": "Pedro García",
-      "email": "pedro@example.com"
-    },
-    "date_sent": "2026-12-12T10:30:00+01:00",
-    "date_received": "2026-12-12T10:30:05+01:00",
-    "size": 24580,
-    "flags": {
-      "read": true,
-      "answered": false,
-      "flagged": true,
-      "draft": false
-    },
-    "has_attachments": true
+    "type": "success",
+    "data": {
+      "folder": "INBOX",
+      "uidvalidity": 1742638800,
+      "uid": 12583,
+      "subject": "Reunión de proyecto",
+      "from": {
+        "name": "Pedro García",
+        "email": "pedro@example.com"
+      },
+      "date_sent": "2026-12-12T10:30:00+01:00",
+      "date_received": "2026-12-12T10:30:05+01:00",
+      "size": 24580,
+      "flags": {
+        "read": true,
+        "answered": false,
+        "flagged": true,
+        "draft": false
+      },
+      "has_attachments": true
+    }
   }
 }
 ```
 
-**Recipient and reply-address response fields:** Include `to`, `cc`, `bcc`, and `reply_to` directly in the `read_message` result. All four properties are required arrays of address objects with `name` and `email`, using `null` for an unavailable display name. Return an empty array when the corresponding header supplies no addresses. Expose only blind-copy addresses present in the stored message, and do not synthesize `reply_to` from `from` when the Reply-To header is absent. This uses the address structure already established for listing metadata and composition under RTCD002.
+**Recipient and reply-address response fields:** Include `to`, `cc`, `bcc`, and `reply_to` directly in `result.data` of `read_message`. All four properties are required arrays of address objects with `name` and `email`, using `null` for an unavailable display name. Return an empty array when the corresponding header supplies no addresses. Expose only blind-copy addresses present in the stored message, and do not synthesize `reply_to` from `from` when the Reply-To header is absent. This uses the address structure already established for listing metadata and composition under RTCD002.
 
 ```json
 {
@@ -894,7 +893,7 @@ The first four codes are reusable by other operations identifying a physical mes
 5. Use `BODY.PEEK` rather than a non-PEEK body fetch so that retrieving message content **does not implicitly set `\\Seen`**. Any automatic read-state change must be initiated separately by the frontend through the existing explicit read-state operation under RTRM010.
 6. Sanitization of HTML before returning it to the client is defined below. Authorization/delivery of remote or CID-embedded resources is specified separately; choosing HTML does not grant permission to load unsafe active or remote content.
 
-**Message body response fields:** Include both `html` and `text` directly in the `read_message` result, using the same property names as `send_message` and `save_draft`. Both properties are required. Return `null` when the corresponding representation does not exist and an empty string when it exists but is empty. Return HTML sanitized under the requirements below. Do not generate either representation artificially from the other. The frontend selects the available representation according to the effective user preference.
+**Message body response fields:** Include both `html` and `text` directly in `result.data` of `read_message`, using the same property names as `send_message` and `save_draft`. Both properties are required. Return `null` when the corresponding representation does not exist and an empty string when it exists but is empty. Return HTML sanitized under the requirements below. Do not generate either representation artificially from the other. The frontend selects the available representation according to the effective user preference.
 
 ```json
 {
@@ -928,7 +927,7 @@ The first four codes are reusable by other operations identifying a physical mes
 5. The client-side content-security policy for displaying mail must permit the necessary **image-only `data:` URLs** without permitting active embedded content or automatically authorizing externally hosted resources.
 6. Do not persist these extracted images or modify the original message stored on IMAP. The separate `.eml` download continues to preserve the original content.
 
-**Inline resource metadata response fields:** Include the required `inline_resources` array directly in the `read_message` result, empty when there are no embedded resources returned. Each entry contains `name` (original filename, or `null` when unavailable), `cid` (the Content-ID identifying the resource within the HTML), and `source` using the IMAP reference structure in RTCD006. Reuse these references when replying, forwarding, or editing drafts according to RTCD030. Do not include `mime_type`, `size_encoded`, or duplicate binary content in this metadata; the validated image is already embedded in the returned HTML as a `data:` URL. This array provides composition reuse metadata, not a list of downloadable attachments.
+**Inline resource metadata response fields:** Include the required `inline_resources` array directly in `result.data` of `read_message`, empty when there are no embedded resources returned. Each entry contains `name` (original filename, or `null` when unavailable), `cid` (the Content-ID identifying the resource within the HTML), and `source` using the IMAP reference structure in RTCD006. Reuse these references when replying, forwarding, or editing drafts according to RTCD030. Do not include `mime_type`, `size_encoded`, or duplicate binary content in this metadata; the validated image is already embedded in the returned HTML as a `data:` URL. This array provides composition reuse metadata, not a list of downloadable attachments.
 
 ```json
 {
@@ -957,7 +956,7 @@ The first four codes are reusable by other operations identifying a physical mes
 5. Inline CID images already embedded as validated `data:image/...;base64,...` URLs remain available immediately and are independent of the remote-sender trust decision.
 6. Ordinary clickable links such as `<a href="https://...">` may remain available after sanitization because merely displaying them does not trigger automatic loading. Active content and dangerous URL schemes remain prohibited regardless of sender trust.
 
-**Remote resource response fields:** Include the required `remote_resources` object directly in the `read_message` result. Its boolean `auto_load` expresses the backend's authorization for automatic loading under the trusted-sender and DMARC rules below. Its `items` array contains the identified remote resources, each with an `id` associating the resource with its inert HTML placeholder and a `url` containing the original remote URL. Return an empty `items` array when there are no external resources. When `auto_load` is false, the frontend must activate those resources only after explicit user authorization for that message. The returned HTML retains inert placeholders regardless of authorization, under the preventive-blocking rules above.
+**Remote resource response fields:** Include the required `remote_resources` object directly in `result.data` of `read_message`. Its boolean `auto_load` expresses the backend's authorization for automatic loading under the trusted-sender and DMARC rules below. Its `items` array contains the identified remote resources, each with an `id` associating the resource with its inert HTML placeholder and a `url` containing the original remote URL. Return an empty `items` array when there are no external resources. When `auto_load` is false, the frontend must activate those resources only after explicit user authorization for that message. The returned HTML retains inert placeholders regardless of authorization, under the preventive-blocking rules above.
 
 ```json
 {
@@ -1005,14 +1004,17 @@ The first four codes are reusable by other operations identifying a physical mes
 5. Do not download the message body or attachments. `read_headers` must never alter `\\Seen`, regardless of the account's `mark_as_read` preference.
 6. The client may display or copy the returned headers **as text**, never interpreting them as active HTML.
 
-**Header reading response:** A successful `read_headers` returns the standard `type: "response"` envelope with `operation: "read_headers"` and a single `result.headers` string containing the complete original header text. Preserve original order, content, line endings, and folding; do not parse the headers into a JSON object or reconstruct them. The frontend displays the string as plain text. Do not repeat the message identity in the result.
+**Header reading response:** A successful `read_headers` returns the standard `type: "response"` envelope with `operation: "read_headers"` and a single `result.data.headers` string containing the complete original header text. Preserve original order, content, line endings, and folding; do not parse the headers into a JSON object or reconstruct them. The frontend displays the string as plain text. Do not repeat the message identity in the result.
 
 ```json
 {
   "type": "response",
   "operation": "read_headers",
   "result": {
-    "headers": "From: Pedro <pedro@example.com>\r\nSubject: Reunión\r\n..."
+    "type": "success",
+    "data": {
+      "headers": "From: Pedro <pedro@example.com>\r\nSubject: Reunión\r\n..."
+    }
   }
 }
 ```
@@ -1050,7 +1052,7 @@ Use the attachment-specific codes only for the attachment endpoint and the messa
 5. Allow the client to choose a safe download filename with the `.eml` extension. Do not store a persistent copy in SQLite or persistent temporary files.
 6. Keep this operation independent of `read_message`, so simply opening a message does not require fetching the entire raw message and all of its attachments.
 
-**Attachment metadata response fields:** Include the required `attachments` array directly in the `read_message` result, empty when there are no downloadable attachments. Each entry contains `name` (original filename), `mime_type` (declared MIME type, not yet verified against decoded binary content), `size_encoded` (the size in bytes of the transfer-encoded content reported by IMAP BODYSTRUCTURE, not the decoded file size), and `source` using the IMAP reference structure in RTCD006. Return `null` for unavailable name, declared MIME type, or encoded size; the source identifies the actual downloadable part and must remain usable. Reuse this source reference for downloading, forwarding, or including the attachment in a draft. Do not fetch attachment contents merely to obtain metadata. Actual content-type verification remains part of the applicable binary retrieval and composition operations.
+**Attachment metadata response fields:** Include the required `attachments` array directly in `result.data` of `read_message`, empty when there are no downloadable attachments. Each entry contains `name` (original filename), `mime_type` (declared MIME type, not yet verified against decoded binary content), `size_encoded` (the size in bytes of the transfer-encoded content reported by IMAP BODYSTRUCTURE, not the decoded file size), and `source` using the IMAP reference structure in RTCD006. Return `null` for unavailable name, declared MIME type, or encoded size; the source identifies the actual downloadable part and must remain usable. Reuse this source reference for downloading, forwarding, or including the attachment in a draft. Do not fetch attachment contents merely to obtain metadata. Actual content-type verification remains part of the applicable binary retrieval and composition operations.
 
 ```json
 {
@@ -1154,7 +1156,7 @@ The distinct `read_thread` operation must open a complete discoverable conversat
 
 These codes apply to failures preventing completion of the operation. Partial failures while retrieving related messages are governed by a separate contract.
 
-**Conversation reading response:** A successful `read_thread` uses the standard `type: "response"` envelope with `operation: "read_thread"` and `result.messages`, an array whose entries each use the complete `read_message` result structure defined in RTRM008, including the full physical message identity, recipients, flags, body content, attachments, and inline and remote resources. Return messages oldest first according to the agreed chronological ordering, preserving every distinct physical copy. Remote-resource authorization remains independent for each message. Do not introduce a separate conversation identifier or aggregate conversation counters in the result.
+**Conversation reading response:** A successful `read_thread` uses the standard `type: "response"` envelope with `operation: "read_thread"` and `result.data.messages`, an array whose entries each use the complete `read_message` result.data structure defined in RTRM008, including the full physical message identity, recipients, flags, body content, attachments, and inline and remote resources. Return messages oldest first according to the agreed chronological ordering, preserving every distinct physical copy. Remote-resource authorization remains independent for each message. Do not introduce a separate conversation identifier or aggregate conversation counters in the result.
 
 The response has the following envelope (the empty array illustrates the field structure only):
 
@@ -1163,12 +1165,15 @@ The response has the following envelope (the empty array illustrates the field s
   "type": "response",
   "operation": "read_thread",
   "result": {
-    "messages": []
+    "type": "success",
+    "data": {
+      "messages": []
+    }
   }
 }
 ```
 
-**Partial conversation retrieval:** If failures occur while discovering or retrieving related messages, return all successfully retrieved messages in `result.messages`, maintaining the agreed chronological order. Immediately follow that response with a single warning notification `{"type":"warning","code":"thread-read-incomplete"}` under RTCA029. Do not include `data`, since the identities of missing messages may not be known. If the originally selected message cannot be retrieved, return the applicable request-bound error instead of a partial result. Do not represent a conversation affected by retrieval failures as complete.
+**Partial conversation retrieval:** If failures occur while discovering or retrieving related messages, return `result.type: "warning"`, `result.code: "thread-read-incomplete"` and `result.data.messages` containing all successfully retrieved messages in chronological order. Do not include missing-message identifiers because they may be unknown. If the originally selected message cannot be retrieved, return `result.type: "error"` with the applicable code instead. Do not represent a conversation affected by retrieval failures as complete.
 
 **Read-state independence when opening a conversation:**
 
@@ -1205,33 +1210,36 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 }
 ```
 
-**Successful message flag update response:** When the requested flag state is confirmed for every target message, `set_message_flags` returns `result.updated: true` using the standard response envelope. Messages already in the requested state also count as successful. Do not repeat the message identities, flag name, or target value in this successful response. Partial and uncertain outcomes are defined separately.
+**Successful message flag update response:** When the requested flag state is confirmed for every target message, `set_message_flags` returns `result.type: "success"` using the standard response envelope. Messages already in the requested state also count as successful. Do not repeat the message identities, flag name, or target value in this successful response. Partial and uncertain outcomes are defined separately.
 
 ```json
 {
   "type": "response",
   "operation": "set_message_flags",
   "result": {
-    "updated": true
+    "type": "success"
   }
 }
 ```
 
-**Partial message flag update response:** When the requested flag state is confirmed for some but not all target messages, return `result.updated: false` and `result.updated_messages`, an array containing only the full identities (`folder`, `uidvalidity`, `uid`) of messages confirmed to have the requested state. Immediately follow the response with a separate RTCA029 warning `{"type":"warning","code":"message-flags-update-incomplete"}`, without `data`. Do not include failed or uncertain messages as updated or repeat the requested flag and value.
+**Partial message flag update response:** When the requested flag state is confirmed for some but not all targets, return `result.type: "warning"`, `result.code: "message-flags-update-incomplete"`, and `result.data.updated_messages` containing only the full identities (`folder`, `uidvalidity`, `uid`) confirmed to have the requested state. Do not include failed or uncertain messages as updated or repeat the requested flag and value.
 
 ```json
 {
   "type": "response",
   "operation": "set_message_flags",
   "result": {
-    "updated": false,
-    "updated_messages": [
-      {
-        "folder": "INBOX",
-        "uidvalidity": 1742638800,
-        "uid": 12583
-      }
-    ]
+    "type": "warning",
+    "code": "message-flags-update-incomplete",
+    "data": {
+      "updated_messages": [
+        {
+          "folder": "INBOX",
+          "uidvalidity": 1742638800,
+          "uid": 12583
+        }
+      ]
+    }
   }
 }
 ```
@@ -1280,14 +1288,14 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 }
 ```
 
-**Successful mark-folder-as-read response:** When the operation completes successfully, return `result.updated: true` using the standard response envelope. A folder with no unread messages also counts as a successful operation. Do not return affected message UIDs or counters; use the established synchronization mechanisms to deliver updated state.
+**Successful mark-folder-as-read response:** When the operation completes successfully, return `result.type: "success"` using the standard response envelope. A folder with no unread messages also counts as a successful operation. Do not return affected message UIDs or counters; use the established synchronization mechanisms to deliver updated state.
 
 ```json
 {
   "type": "response",
   "operation": "mark_folder_as_read",
   "result": {
-    "updated": true
+    "type": "success"
   }
 }
 ```
@@ -1628,7 +1636,7 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 4. **A new advanced search replaces** the existing search-result cache for that session. The cache may contain **at most `search.max_results` message identities**; never persist message bodies, attachments, a local search index, or a separate searchable message-metadata collection.
 5. Invalidate the affected session search caches when IMAP notifications or confirmed operations change membership, match criteria, sorting values, mailbox availability, or `UIDVALIDITY` for any participating mailbox. Invalidation triggers **no immediate re-query**; rebuild only when that session next requests the affected search or page, and do not serve stale identities as current results.
 6. Keep the cache across transient WebSocket reconnections only while its authenticated backend session remains valid. Release it on logout, session invalidation or expiry, and backend restart, using the established session lifecycle and without maintaining a persistent IMAP connection.
-7. Preserve per-mailbox failure details and an explicit **complete/incomplete status** alongside the cached identities throughout pagination. Keep that information available for the separate cross-cutting error-notification mechanism; it must not be embedded as `incomplete` or `failed_folders` in the successful search-result payload. Never claim the result is exhaustive after a partial failure, or that cached identities remain valid after relevant mailbox state changes.
+7. Preserve per-mailbox failure details and an explicit **complete/incomplete status** alongside the cached identities throughout pagination. Use that information for the request-bound warning result under RTCA029; do not include `incomplete` or `failed_folders` in successful cached-page results. Never claim the result is exhaustive after a partial failure, or that cached identities remain valid after relevant mailbox state changes.
 
 **Automatically rebuild an invalidated search when a page is requested:**
 
@@ -1642,10 +1650,10 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 **Partial search failures and pagination of incomplete results:**
 
 1. If **at least one in-scope selectable mailbox is searched successfully** while one or more others fail, **keep the successfully retrieved matches**, order them globally among the available results, and **cache this partial ordered list** for the active authenticated session, subject to `search.max_results`. This also applies when the successful mailbox searches return no matches.
-2. Preserve an explicit **incomplete-results indicator** and details of the failed mailboxes in the session search state for the initial search and all subsequent pages from that cache. Make these details available for the cross-cutting error-notification mechanism to inform the client that additional matches may be missing, without adding them to the successful search-result JSON.
+2. Preserve an explicit **incomplete-results indicator** and details of the failed mailboxes in the session search state for the initial search and all subsequent pages from that cache. Report these details in the warning result of the execution that detects the failures under RTCA029, without repeating them on successful cached-page retrieval.
 3. **Do not treat the partial failure itself as cache invalidation.** Following page requests must reuse the same incomplete cached result without automatically retrying failed mailbox searches. To retry those mailboxes the client must initiate a **new explicit search** at the user's request, replacing the prior cache.
 4. Continue to invalidate the cache for **actual relevant mailbox changes** as previously approved; only that independent invalidation causes an automatic regeneration on a later page request. If regeneration fails partially, its new partial result is likewise cached and marked incomplete.
-5. Return **one `total` count** equal to the number of message identities actually obtained in the current ordered result cache, even when the search is incomplete. Use that same count for pagination across the available results. Continue reporting the incomplete-results status and failed mailboxes separately; do not set `total` to `null` or introduce a separate hypothetical account-wide count. The incomplete status tells the client that additional matches may exist outside the successfully searched mailboxes.
+5. Return **one `total` count** equal to the number of message identities actually obtained in the current ordered result cache, even when the search is incomplete. Use that same count for pagination across the available results. Report the incomplete-results condition through the request-bound warning code and failed mailboxes in its data; do not set `total` to `null` or introduce a separate hypothetical account-wide count. The incomplete status tells the client that additional matches may exist outside the successfully searched mailboxes.
 
 **All searched mailboxes fail:**
 
@@ -1660,7 +1668,7 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 2. For **every** entry in `messages`, return its `folder`, `uidvalidity`, and `uid`, even when searching only one mailbox. Unlike `RTRM006` single-folder listing responses, search results do not lift the mailbox identity to the response level.
 3. Reuse `RFRM013` and the individual listing metadata retrieval of `RTRM006`: provide `subject`, sender (`from` display name and email when present), message `date_sent` (message Date header), `date_received` (IMAP INTERNALDATE), `size`, `flags`, and `has_attachments`. Request the necessary `ENVELOPE`, `INTERNALDATE`, `RFC822.SIZE`, `FLAGS`, and `BODYSTRUCTURE` metadata only for the resulting page, **reusing any data already retrieved for global sorting** rather than fetching it twice. Do not download bodies or attachment contents. Do not require recipients, body previews, or conversation counters.
 4. Preserve the previously approved global result order, page clamping, and available-result `total`. With no matches, return `messages: []`, `total: 0`, and `page: 1` with an empty page count (`total_pages: 0`).
-5. Do not embed `incomplete` or `failed_folders` within the successful search-result payload. Preserve the approved backend partial-result/cache behavior and ability to report failures; the cross-cutting error notification/response mechanism is **deferred to its appropriate separate requirements section**, not defined in `RTRM014`.
+5. Use `result.type: "success"` and `result.data` for the established search page fields. For a newly detected partial search failure, use `result.type: "warning"`, `result.code: "search-incomplete"`, and the same `result.data` fields plus `failed_folders` (per-mailbox failure details under RTCA029). For complete failure use `result.type: "error"` with the applicable code and contextual data. Do not include a redundant `incomplete` boolean. Preserve the cache and warning reuse rules under RTCA029.
 
 **Advanced-search page size:**
 
@@ -1696,7 +1704,7 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 2. When a pagination request arrives without an active advanced search in its authenticated session, return an identifiable **search-not-available** error. Do not attempt to reconstruct the prior search from incomplete information or silently start a different search.
 3. Let the client **explicitly submit a new search** using criteria it still holds in its own interface. Do not persist search expressions in the database solely to recover after logout, session expiry, backend restart, or reauthentication. Existing authentication/session errors remain governed by the established session rules.
 
-**RTRM014 is complete for the approved scope.** The cross-cutting format, transport, and user-facing presentation of errors—including partial-search failures—remain deferred to the corresponding shared protocol/error-handling requirements (`RTCA029` and related notification requirements). No search-specific error-transport mechanism is defined here.
+**RTRM014 is complete for the approved scope.** The unified result envelope and cached partial-result reporting follow RTCA027–RTCA029.
 
 **Related requirements:** RFRM044–RFRM050, RFRM061–RFRM062; RTRM001, RTRM006–RTRM007; RTSN.
 
