@@ -1917,7 +1917,7 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 
 #### RTRM013 — Classify messages and conversations as spam or not spam
 
-**Explicit message spam-classification request:** Use `mark_as_spam` with `params.sources`, a nonempty array of source mailbox groups, each requiring `folder`, `uidvalidity`, and a nonempty array `uids`, reusing the multi-source request structure of `delete_messages` under RTRM012. Classify only the explicitly selected physical messages, whether selected from individual listings or individually within an open conversation. Resolve the effective `junk` destination on the backend; do not require a destination parameter. Do not exclude explicitly selected messages located in the effective `sent` mailbox. Whole-conversation request contracts remain to be defined separately, preserving the existing Sent exclusion and validation rules below.
+**Explicit message spam-classification request:** Use `mark_as_spam` with `params.sources`, a nonempty array of source mailbox groups, each requiring `folder`, `uidvalidity`, and a nonempty array `uids`, reusing the multi-source request structure of `delete_messages` under RTRM012. Classify only the explicitly selected physical messages, whether selected from individual listings or individually within an open conversation. Resolve the effective `junk` destination on the backend; do not require a destination parameter. Do not exclude explicitly selected messages located in the effective `sent` mailbox. The grouped-list whole-conversation request is defined separately below; the open-conversation request contract remains pending approval. Preserve the existing Sent exclusion and validation rules.
 
 ```json
 {
@@ -1935,11 +1935,29 @@ Only `message-deletion-uncertain` includes `result.data`, containing `sources`, 
 }
 ```
 
+**Grouped-list conversation spam-classification request:** Use `mark_thread_as_spam` with `params.messages`, a nonempty array of full physical identities (`folder`, `uidvalidity`, `uid`) of the selected conversation representatives, reusing the request structure of `delete_thread` under RTRM012. Support one or more selected conversations. Resolve related physical messages according to the effective `thread_multifolder` preference. Resolve and validate both the effective `sent` and `junk` mailboxes before modifying messages, reject the action if either required mapping is unavailable or ineligible for its role, exclude messages physically stored in the effective Sent mailbox, and move the eligible messages into Junk under the existing rules below.
+
+```json
+{
+  "type": "request",
+  "operation": "mark_thread_as_spam",
+  "params": {
+    "messages": [
+      {
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583
+      }
+    ]
+  }
+}
+```
+
 **Mark as spam by moving selected physical messages to Junk:**
 
 1. Provide `mark_as_spam`. Resolve the effective special `junk` destination through `RTGS` (user override, administrator mapping, then IMAP `SPECIAL-USE`) and reject the action without modifying messages if no eligible destination is available.
 2. **Individual-message listing:** take the explicitly selected message identities (folder, `UIDVALIDITY`, UID) and classify only those messages.
-3. **Grouped folder listing:** accept the representative message identity and resolve related physical messages within the effective `thread_multifolder` scope: folder-local when `false`, account-wide discovery using the approved `RTRM009` mechanism when `true`.
+3. **Grouped folder listing:** use `mark_thread_as_spam` with the selected representative message identities and resolve related physical messages within the effective `thread_multifolder` scope: folder-local when `false`, account-wide discovery using the approved `RTRM009` mechanism when `true`.
 4. **Open `read_thread` view, individual message selection:** classify only the explicitly selected physical messages. **Whole open conversation:** use all previously discovered related physical-message identities, irrespective of `thread_multifolder`, without repeating discovery.
 5. For **both whole-conversation spam actions** (grouped listing or open thread), **exclude messages physically located in the effective special `sent` mailbox** determined by `RTGS`. Do not identify Sent messages merely through the `From` header. This exclusion does **not** apply to an individual-message action explicitly selected by the client.
 6. Group all eligible message identities by source mailbox; validate each folder's `UIDVALIDITY` and permissions, and reuse the approved `RTRM011` generic message-move mechanism to move them into `Junk` (`UID MOVE` or the approved `UIDPLUS` fallback), without downloading bodies or attachments.
