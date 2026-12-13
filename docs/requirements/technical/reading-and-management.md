@@ -1017,6 +1017,8 @@ The first four codes are reusable by other operations identifying a physical mes
 }
 ```
 
+**Header reading errors:** A failed `read_headers` returns the standard request-bound error response without `details`, reusing the message-identity error codes `folder-not-found`, `folder-not-selectable`, `uidvalidity-mismatch`, and `message-not-found` defined above. Use `headers-read-failed` when the original headers cannot be retrieved. Do not fetch headers after detecting a UIDVALIDITY mismatch.
+
 **Download the unmodified original message (`.eml`):**
 
 1. Provide a separate original-message download operation that accepts the message's **folder, `UIDVALIDITY`, and UID**, and validates the selected mailbox's current `UIDVALIDITY` before accessing the UID, using the approved missing-message error behavior.
