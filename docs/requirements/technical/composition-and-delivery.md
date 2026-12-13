@@ -458,6 +458,33 @@ For both `send_message` and `save_draft`, treat omitted `to`, `cc`, and `bcc` as
 
 Require at least one recipient across `to`, `cc`, and `bcc` only for `send_message`. Report parameter-validation failures with `result.type: "error"` and their specific code; SMTP submission has not been attempted.
 
+**Composition parameter-validation error codes:** For both `send_message` and `save_draft`, validate composition parameters before processing files, constructing MIME content, submitting SMTP messages, or storing drafts. Use the standard response envelope with `result.type: "error"` and the applicable code:
+
+| Code | Meaning |
+| --- | --- |
+| `sender-identity-not-found` | The selected sender identity does not exist or does not belong to the authenticated account. |
+| `invalid-composition-mode` | The composition mode is invalid. |
+| `recipients-required` | No recipient was supplied in any recipient category; applies only to `send_message`. |
+| `invalid-email` | One or more supplied recipient email addresses are invalid. |
+| `invalid-header-value` | A supplied header value contains prohibited characters under RTCD011. |
+| `original-message-required` | The required original-message reference is missing under RTCD004, including its established compatibility exceptions. |
+
+For `invalid-email`, include `result.data.emails`, an array containing the invalid recipient email addresses. The other listed codes require no additional data. Preserve the general result-code representation under RTCA027–RTCA029. File-validation and physical IMAP identity errors follow their separate contracts.
+
+```json
+{
+  "type": "response",
+  "operation": "send_message",
+  "result": {
+    "type": "error",
+    "code": "invalid-email",
+    "data": {
+      "emails": ["invalid-address"]
+    }
+  }
+}
+```
+
 #### RTCD034 — SMTP submission outcome codes
 
 Use the following stable `result.code` values for SMTP submission outcomes under `RTCD026`:
