@@ -956,6 +956,27 @@ The `read_message` operation must retrieve **only the message explicitly request
 5. Allow the client to choose a safe download filename with the `.eml` extension. Do not store a persistent copy in SQLite or persistent temporary files.
 6. Keep this operation independent of `read_message`, so simply opening a message does not require fetching the entire raw message and all of its attachments.
 
+**Attachment metadata response fields:** Include the required `attachments` array directly in the `read_message` result, empty when there are no downloadable attachments. Each entry contains `name` (original filename), `mime_type` (declared MIME type, not yet verified against decoded binary content), `size_encoded` (the size in bytes of the transfer-encoded content reported by IMAP BODYSTRUCTURE, not the decoded file size), and `source` using the IMAP reference structure in RTCD006. Return `null` for unavailable name, declared MIME type, or encoded size; the source identifies the actual downloadable part and must remain usable. Reuse this source reference for downloading, forwarding, or including the attachment in a draft. Do not fetch attachment contents merely to obtain metadata. Actual content-type verification remains part of the applicable binary retrieval and composition operations.
+
+```json
+{
+  "attachments": [
+    {
+      "name": "documento.pdf",
+      "mime_type": "application/pdf",
+      "size_encoded": 154820,
+      "source": {
+        "type": "imap",
+        "folder": "INBOX",
+        "uidvalidity": 1742638800,
+        "uid": 12583,
+        "section": "2.1"
+      }
+    }
+  ]
+}
+```
+
 **Download one selected attachment on demand:**
 
 1. During `read_message`, use the retrieved `BODYSTRUCTURE` to identify downloadable attachment parts and provide the client with their MIME section identifiers and available attachment metadata.
