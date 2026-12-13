@@ -2115,6 +2115,43 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 }
 ```
 
+**Not-spam classification errors:** For both `mark_as_not_spam` and `mark_thread_as_not_spam`, when no complete move or intermediate copy to INBOX is confirmed and the operation fails or its outcome is uncertain, return `result.type: "error"` and the applicable `result.code`, using the requested operation name.
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The source folder does not exist. |
+| `folder-not-selectable` | The source folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the source folder's current UIDVALIDITY. |
+| `message-not-found` | A requested message or conversation representative does not exist. |
+| `junk-unavailable` | The required effective Junk mailbox is unavailable or ineligible for its role. |
+| `inbox-unavailable` | INBOX is unavailable or does not permit storing messages. |
+| `thread-not-supported` | The server does not support THREAD=REFS; applies only to `mark_thread_as_not_spam`. |
+| `message-move-not-supported` | Neither approved move mechanism is supported by the server. |
+| `message-move-failed` | The affected messages could not be determined or moved. |
+| `message-move-uncertain` | The move outcome cannot be established reliably. |
+
+Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertain_uids` by source `folder` and `uidvalidity`. Include only groups and UIDs whose move outcome is uncertain. All other errors omit `result.data`. Preserve the same partial-result precedence, verification and no-automatic-retry rules as for spam classification. Only the effective Junk mailbox can be the source of a not-spam move.
+
+```json
+{
+  "type": "response",
+  "operation": "mark_as_not_spam",
+  "result": {
+    "type": "error",
+    "code": "message-move-uncertain",
+    "data": {
+      "sources": [
+        {
+          "folder": "Junk",
+          "uidvalidity": 1742638800,
+          "uncertain_uids": [12583, 12584]
+        }
+      ]
+    }
+  }
+}
+```
+
 **Mark messages as not spam by moving them from Junk to INBOX:**
 
 1. Provide `mark_as_not_spam`. Resolve the effective special `junk` source mailbox using `RTGS` and use the existing `INBOX` mailbox as destination. Validate that the source and destination are available and permit the operation; if the necessary destination is unavailable, do not move messages.
