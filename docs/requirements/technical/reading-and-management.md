@@ -1190,7 +1190,7 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 
 #### RTRM010 — Explicitly set or clear message flags
 
-**Message flag update request:** Use a single `set_message_flags` operation for explicitly setting or clearing the read or flagged state of one or more physical messages. Require `params.messages` (a nonempty array of message identities, each containing `folder`, `uidvalidity`, and `uid`), `params.flag` (either `read` or `flagged`), and `params.value` (a boolean). Each request modifies only the indicated flag, mapping `read` to IMAP Seen and `flagged` to IMAP Flagged. Preserve all unrelated flags and keywords; do not allow direct modification of `answered` or `draft` through this operation. The frontend also uses this operation when applying its automatic `mark_as_read` preference under RTRM008–RTRM009.
+**Message flag update request:** Use a single `set_message_flags` operation for explicitly setting or clearing the read and/or flagged state of one or more physical messages. Require `params.messages` (a nonempty array of message identities, each containing `folder`, `uidvalidity`, and `uid`) and `params.flags` (a nonempty object containing `read`, `flagged`, or both, with boolean values). Each supplied property specifies its independent target state: `true` sets the corresponding IMAP flag, and `false` clears it. Map `read` to IMAP Seen and `flagged` to IMAP Flagged. Apply the same requested flag states to every target message. Preserve omitted flags and all unrelated flags and keywords; do not allow direct modification of `answered` or `draft` through this operation. The frontend also uses this operation when applying its automatic `mark_as_read` preference under RTRM008–RTRM009, supplying only `flags.read: true`.
 
 ```json
 {
@@ -1204,13 +1204,15 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
         "uid": 12583
       }
     ],
-    "flag": "read",
-    "value": true
+    "flags": {
+      "read": false,
+      "flagged": true
+    }
   }
 }
 ```
 
-**Successful message flag update response:** When the requested flag state is confirmed for every target message, `set_message_flags` returns `result.type: "success"` using the standard response envelope. Messages already in the requested state also count as successful. Do not repeat the message identities, flag name, or target value in this successful response. Partial and uncertain outcomes are defined separately.
+**Successful message flag update response:** When every requested flag state is confirmed for every target message, `set_message_flags` returns `result.type: "success"` using the standard response envelope. Messages already in the requested state also count as successful. Do not repeat the message identities or requested flag names and values in this successful response. Partial and uncertain outcomes are defined separately.
 
 ```json
 {
@@ -1244,6 +1246,8 @@ This completes the initially approved technical behavior for `RTRM009`; any addi
 }
 ```
 
+**Multiple-flag partial outcomes (pending):** The existing partial-result example covers a single requested flag. The representation of independently confirmed flag states when several flags are requested, including partial completion on a single message, remains to be specified.
+
 **Message flag update errors:** When the requested flag state cannot be confirmed for any target message, use the standard request-bound error response under RTCA027 and RTCA029 with the following codes:
 
 | Code | Meaning |
@@ -1259,20 +1263,24 @@ When an update outcome is uncertain, attempt to verify the current flag state be
 
 **Mark one or multiple messages as read or unread (`\Seen`):**
 
+The following rules apply to the `read` property of `params.flags`, whether supplied alone or together with `flagged`.
+
 1. Accept one or multiple message identities, each including **folder, `UIDVALIDITY`, and UID**, and the explicitly requested target read state. This operation must be available independently of the account's automatic `mark_as_read` preference.
 2. Group selected messages by mailbox; validate the current `UIDVALIDITY` for each selected mailbox before modifying any UID belonging to it. Respect server permissions for changing message flags.
 3. To mark messages as read, issue UID-targeted `UID STORE +FLAGS.SILENT (\Seen)`; to mark them as unread, use `UID STORE -FLAGS.SILENT (\Seen)`.
 4. Where multiple messages reside in the same mailbox, batch their UIDs into a UID set instead of sending a separate `STORE` for each message.
-5. Modify **only `\Seen`**, preserving all unrelated IMAP flags and custom keywords, including `\Answered`, `\Flagged`, and `\Draft`.
+5. The read-state change modifies only `\Seen`. Preserve all unrelated flags and custom keywords, including `\Answered` and `\Draft`; modify `\Flagged` only if independently requested in the same `params.flags` object.
 6. Report permission, identity, missing-message, or other IMAP failures without claiming that failed operations succeeded. Notify the other authorized sessions through the existing IMAP synchronization mechanism so affected individual message states, folder unread counters, and conversation unread counters are refreshed.
 
 **Flag or unflag one or multiple messages (`\Flagged`):**
+
+The following rules apply to the `flagged` property of `params.flags`, whether supplied alone or together with `read`.
 
 1. Accept one or multiple message identities containing **folder, `UIDVALIDITY`, and UID** and the explicit target flagged state.
 2. Group target messages by mailbox and validate the corresponding `UIDVALIDITY` and server flag-modification permissions before applying updates.
 3. To flag messages, execute `UID STORE +FLAGS.SILENT (\Flagged)`; to remove the flag, execute `UID STORE -FLAGS.SILENT (\Flagged)`.
 4. Batch multiple UIDs belonging to the same mailbox into a single UID set where possible; reuse the flag-update mechanism already established for `\Seen` rather than duplicating its implementation.
-5. Modify **only `\Flagged`**. Preserve `\Seen`, `\Answered`, `\Draft`, other IMAP flags, and custom keywords; this explicit operation is independent of the `mark_as_read` preference and must not change read state.
+5. The flagged-state change modifies only `\Flagged`. Preserve `\Answered`, `\Draft`, other IMAP flags, and custom keywords; modify `\Seen` only if independently requested in the same `params.flags` object. This explicit operation is independent of the `mark_as_read` preference.
 6. Respect IMAP server permissions and report failed or partial operations accurately. Notify other authorized sessions and refresh affected message flags and `thread.flagged` counters through the existing synchronization mechanism.
 7. A change to `\Flagged` must not invalidate or alter the cached conversation-membership structure, although affected flag-derived counters or views must be refreshed.
 
