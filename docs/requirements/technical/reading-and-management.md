@@ -1653,6 +1653,35 @@ Only `message-move-uncertain` includes `result.data`, containing `uncertain_uids
 }
 ```
 
+**Message deletion errors:** When no requested deletion or intermediate copy stage is confirmed, return `result.type: "error"` and the applicable `result.code`:
+
+| Code | Meaning |
+| --- | --- |
+| `folder-not-found` | The source folder does not exist. |
+| `folder-not-selectable` | The source folder does not permit selecting messages. |
+| `uidvalidity-mismatch` | The supplied UIDVALIDITY differs from the source folder's current UIDVALIDITY. |
+| `message-not-found` | A requested message does not exist in the source folder. |
+| `trash-unavailable` | The Trash mailbox is unavailable or ineligible to store messages. |
+| `message-deletion-not-supported` | The server does not support the deletion mechanism required by the effective policy. |
+| `message-deletion-failed` | Deletion failed without confirmed deletions or copies. |
+| `message-deletion-uncertain` | The deletion outcome cannot be established reliably. |
+
+Only `message-deletion-uncertain` includes `result.data`, containing `uncertain_uids` with the source UIDs whose outcome cannot be confirmed. All other errors omit `result.data`. When at least one requested deletion or intermediate copy is confirmed but the operation is incomplete, use the approved `message-deletion-incomplete` warning response instead. Preserve the existing rules for verification and avoiding automatic retries of uncertain destructive operations.
+
+```json
+{
+  "type": "response",
+  "operation": "delete_messages",
+  "result": {
+    "type": "error",
+    "code": "message-deletion-uncertain",
+    "data": {
+      "uncertain_uids": [12583, 12584]
+    }
+  }
+}
+```
+
 **Delete selected messages when `delete_to_trash = true`:**
 
 1. Provide the `delete_messages` operation accepting a **source mailbox, its `UIDVALIDITY`, and the client-selected UIDs**. Validate these message identities before acting.
