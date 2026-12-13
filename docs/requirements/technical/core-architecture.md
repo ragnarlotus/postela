@@ -690,7 +690,7 @@ For a request missing its operation name, use the same `type: "error"` with `cod
 
 #### RTCA029 — Consistent operation outcomes, notifications and session failures
 
-Use stable language-independent codes, documented in the relevant operation requirements and a shared catalog. The same concrete failure uses the same code in a request-bound result or a backend-initiated notification.
+Use stable language-independent codes, documented in the relevant operation requirements and indexed in the [shared result and notification code catalog](result-codes.md). The operation requirements remain authoritative for code applicability and payloads. The same concrete failure uses the same code in a request-bound result or a backend-initiated notification.
 
 **WebSocket operation results:**
 
