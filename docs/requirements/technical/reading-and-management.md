@@ -2395,7 +2395,17 @@ Only `message-move-uncertain` includes `result.data.sources`, grouping `uncertai
 **Search request, page request, and lifecycle under frontend/backend communications:**
 
 1. The initial `search` request supplies the previously defined `params.folders`, `params.criteria`, and optional `params.sort` and **returns the first page** after completing the search. It replaces the current session's prior active advanced search and its result cache.
-2. For a subsequent search page, accept **only** `{ "page": <integer> }` as the page-request payload, with no repeated folders, criteria, sorting, or explicit search identifier. Resolve the active search solely from the authenticated session, reuse the ordered cache when valid, and apply the existing on-demand regeneration and page-clamping behavior otherwise.
+2. For a subsequent search page, use `operation: "search_page"` in the standard WebSocket request envelope with **only** the required integer `params.page`, with no repeated folders, criteria, sorting, or explicit search identifier. Resolve the active search solely from the authenticated session, reuse the ordered cache when valid, and apply the existing on-demand regeneration and page-clamping behavior otherwise. If no active search exists, return `search-not-available`.
+
+   ```json
+   {
+     "type": "request",
+     "operation": "search_page",
+     "params": {
+       "page": 3
+     }
+   }
+   ```
 3. **Any frontend-initiated request to Postela other than an initial advanced search or a search-pagination request terminates that session's active advanced search.** On receipt of such a request, clear both the ordered search-result identity cache and the retained active search definition (scope, criteria, sorting), whether it requests a folder listing, message reading, a preference operation, or another auxiliary frontend operation. This rule does not clear independent folder-listing or conversation caches.
 4. **Backend-originated communications, notifications, and other server-initiated activity do not by themselves terminate the active search or clear its definition.** Distinguish this lifecycle rule from relevant IMAP state changes: those may independently **invalidate the cached result identities while retaining the active search definition**, according to the previously approved on-demand regeneration rules; they are not equivalent to a frontend-initiated non-search request.
 5. After a frontend non-search request clears the active search, a later search requires the full initial search request. A page-only request instead receives `search-not-available`; do not reconstruct or regenerate the abandoned search.
