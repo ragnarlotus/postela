@@ -1504,6 +1504,18 @@ If some but not all requested states are confirmed, including incomplete members
 }
 ```
 
+**Successful message move response:** When the move of every requested message has been confirmed, return `result.type: "success"` using the standard response envelope. Do not return destination UIDs or other additional data; synchronize the actual source and destination folder listings and counters through the established mechanisms.
+
+```json
+{
+  "type": "response",
+  "operation": "move_messages",
+  "result": {
+    "type": "success"
+  }
+}
+```
+
 **Primary mechanism: `UID MOVE` (RFC 6851):**
 
 1. Accept the **source folder, its `UIDVALIDITY`, and the selected message UIDs** from the client, together with the destination folder. The destination must be a different, existing mailbox capable of storing messages.
