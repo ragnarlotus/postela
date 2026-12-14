@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"bufio"
 	"bytes"
 	"encoding/json"
@@ -9,9 +10,25 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/ragnarlotus/postela/internal/storage"
 )
 
 const defaultConfigPath = "../../config.default.toml"
+
+// Keep relative database and backup paths isolated from the repository.
+func testDefaultConfig(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(defaultConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.default.toml")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func writeOverrides(t *testing.T, content string) string {
 	t.Helper()
@@ -54,7 +71,7 @@ func TestRunValidConfiguration(t *testing.T) {
 	dir := t.TempDir()
 	path := writeOverrides(t, "[server]\npublic_url = \"https://mail.example.com:8443\"\n[logging]\ndirectory = "+strconv.Quote(dir)+"\n[obsolete]\npassword = \"test-secret-not-for-logging\"\n")
 	var stderr bytes.Buffer
-	if code := run(defaultConfigPath, path, &stderr); code != 0 {
+	if code := run(testDefaultConfig(t), path, &stderr); code != 0 {
 		t.Fatalf("expected success, exit=%d, stderr=%s", code, stderr.String())
 	}
 	log := readLog(t, dir)
@@ -73,7 +90,7 @@ func TestRunHonorsLoggingLevel(t *testing.T) {
 	dir := t.TempDir()
 	path := writeOverrides(t, "[server]\npublic_url = \"https://mail.example.com:8443\"\n[logging]\nlevel = \"ERROR\"\ndirectory = "+strconv.Quote(dir)+"\n[obsolete]\nunused = true\n")
 	var stderr bytes.Buffer
-	if code := run(defaultConfigPath, path, &stderr); code != 0 {
+	if code := run(testDefaultConfig(t), path, &stderr); code != 0 {
 		t.Fatalf("unexpected exit: %d", code)
 	}
 	if log := readLog(t, dir); log != "" {
@@ -85,7 +102,7 @@ func TestRunRejectsInvalidConfiguration(t *testing.T) {
 	dir := t.TempDir()
 	path := writeOverrides(t, "[logging]\ndirectory = "+strconv.Quote(dir)+"\n")
 	var stderr bytes.Buffer
-	if code := run(defaultConfigPath, path, &stderr); code != 1 {
+	if code := run(testDefaultConfig(t), path, &stderr); code != 1 {
 		t.Fatalf("expected startup failure, exit=%d", code)
 	}
 	log := readLog(t, dir)
@@ -111,7 +128,7 @@ func TestRunReportsMissingDefaults(t *testing.T) {
 func TestRunDoesNotLogInvalidTOMLValue(t *testing.T) {
 	path := writeOverrides(t, "[obsolete]\npassword = 2026-99-99\n")
 	var stderr bytes.Buffer
-	if code := run(defaultConfigPath, path, &stderr); code != 1 {
+	if code := run(testDefaultConfig(t), path, &stderr); code != 1 {
 		t.Fatalf("expected startup failure, exit=%d", code)
 	}
 	log := stderr.String()
@@ -123,10 +140,112 @@ func TestRunDoesNotLogInvalidTOMLValue(t *testing.T) {
 func TestRunReportsLoggingInitializationFailure(t *testing.T) {
 	path := writeOverrides(t, "[logging]\nlevel = \"INVALID\"\n")
 	var stderr bytes.Buffer
-	if code := run(defaultConfigPath, path, &stderr); code != 1 {
+	if code := run(testDefaultConfig(t), path, &stderr); code != 1 {
 		t.Fatalf("expected startup failure, exit=%d", code)
 	}
 	if !containsLog(t, stderr.String(), "ERROR", "logging initialization failed") || !strings.Contains(stderr.String(), "logging.level") {
 		t.Fatal("missing logging initialization diagnostic")
+	}
+}
+
+func TestRunMigratesDatabaseAndPreservesItOnRestart(t *testing.T) {
+	defaults := testDefaultConfig(t)
+	configDir := filepath.Dir(defaults)
+	logDir := t.TempDir()
+	path := writeOverrides(t, "[server]\npublic_url = \"https://mail.example.com:8443\"\n[logging]\ndirectory = "+strconv.Quote(logDir)+"\n")
+	var stderr bytes.Buffer
+	ctx := context.Background()
+	if code := run(defaults, path, &stderr); code != 0 {
+		t.Fatalf("startup failed: %d, stderr: %s", code, stderr.String())
+	}
+	db, err := storage.Open(ctx, configDir, "data/postela.sqlite", 4, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+		db.Close()
+		t.Fatalf("version=%d, err=%v", version, err)
+	}
+	if _, err := db.Exec("INSERT INTO accounts VALUES (1, 'user@example.com', 1000, 2000)"); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if code := run(defaults, path, &stderr); code != 0 {
+		t.Fatalf("second startup failed: %d, stderr: %s", code, stderr.String())
+	}
+	db, err = storage.Open(ctx, configDir, "data/postela.sqlite", 4, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var count int
+	if err := db.QueryRow("SELECT COUNT(*) FROM accounts WHERE id = 1").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("stored account count=%d, err=%v", count, err)
+	}
+	entries, err := os.ReadDir(filepath.Join(configDir, "backups", "pre-migration"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected recovery files: %v, %v", entries, err)
+	}
+	log := readLog(t, logDir)
+	if !containsLog(t, log, "INFO", "database initialized") || !containsLog(t, log, "INFO", "database migrations committed") {
+		t.Fatal("missing database initialization diagnostics")
+	}
+}
+
+func TestRunRejectsNewerDatabase(t *testing.T) {
+	defaults := testDefaultConfig(t)
+	configDir := filepath.Dir(defaults)
+	logDir := t.TempDir()
+	path := writeOverrides(t, "[server]\npublic_url = \"https://mail.example.com:8443\"\n[logging]\ndirectory = "+strconv.Quote(logDir)+"\n")
+	db, err := storage.Open(context.Background(), configDir, "data/postela.sqlite", 4, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("PRAGMA user_version = 2"); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if code := run(defaults, path, &stderr); code != 1 {
+		t.Fatalf("expected incompatible schema failure, exit=%d", code)
+	}
+	log := readLog(t, logDir)
+	if !containsLog(t, log, "ERROR", "database migration failed; startup must stop") || !strings.Contains(log, "unsupported database schema version") || containsLog(t, log, "INFO", "database initialized") {
+		t.Fatalf("unexpected startup log: %s", log)
+	}
+}
+
+func TestRunRejectsUnavailableMigrationBackupDirectory(t *testing.T) {
+	defaults := testDefaultConfig(t)
+	configDir := filepath.Dir(defaults)
+	logDir := t.TempDir()
+	blocked := filepath.Join(configDir, "blocked")
+	if err := os.WriteFile(blocked, []byte("not a directory"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := writeOverrides(t, "[server]\npublic_url = \"https://mail.example.com:8443\"\n[logging]\ndirectory = "+strconv.Quote(logDir)+"\n[database.backup]\npre_migration_directory = \"blocked\"\n")
+	var stderr bytes.Buffer
+	if code := run(defaults, path, &stderr); code != 1 {
+		t.Fatalf("expected backup initialization failure, exit=%d", code)
+	}
+	log := readLog(t, logDir)
+	if !containsLog(t, log, "ERROR", "database backup initialization failed") || containsLog(t, log, "INFO", "database initialized") {
+		t.Fatalf("unexpected startup log: %s", log)
+	}
+	db, err := storage.Open(context.Background(), configDir, "data/postela.sqlite", 4, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var version int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 0 {
+		t.Fatalf("version=%d, err=%v", version, err)
 	}
 }

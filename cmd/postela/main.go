@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 
 	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/logging"
+	"github.com/ragnarlotus/postela/internal/storage"
 )
 
 func main() {
@@ -47,5 +50,32 @@ func run(defaultPath, overridePath string, stderr io.Writer) (exitCode int) {
 	}
 
 	logger.Info("initial configuration and logging initialized", "subsystem", "startup", "operation", "initialize")
+
+	ctx := context.Background()
+	configDir := filepath.Dir(defaultPath)
+	db, err := storage.Open(ctx, configDir, cfg.Database.Path, cfg.Database.MaxConnections, cfg.Database.BusyTimeoutMS)
+	if err != nil {
+		logger.Error("database initialization failed", "subsystem", "storage", "operation", "initialize", "error", err.Error())
+		return 1
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			logger.Error("database shutdown failed", "subsystem", "storage", "operation", "close", "error", err.Error())
+			exitCode = 1
+		}
+	}()
+
+	backups, err := storage.NewBackups(db, configDir, cfg.Database.Backup.AutomaticDirectory, cfg.Database.Backup.PreMigrationDirectory, cfg.Database.Backup.MaxBackups)
+	if err != nil {
+		logger.Error("database backup initialization failed", "subsystem", "storage", "operation", "initialize", "error", err.Error())
+		return 1
+	}
+	if err := storage.Migrate(ctx, backups, logger); err != nil {
+		return 1
+	}
+	logger.Info("database initialized", "subsystem", "storage", "operation", "initialize")
+
+	// The executable currently stops after resource initialization. Start
+	// the scheduled-backup loop when the long-lived service is implemented.
 	return 0
 }
