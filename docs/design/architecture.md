@@ -128,3 +128,13 @@ Share the database connection pool and support transactions spanning entities wi
 The listed filenames are an initial organization, subject to justified adjustments during implementation. Do not create empty scaffolding in the design phase.
 
 Related requirements: RTDS001–RTDS041.
+
+## WebSocket operation dispatch
+
+Maintain a static registry of supported WebSocket operations in the `server` package. Each entry associates the protocol operation name with its processing function and execution classification: replaceable query, side-effecting operation, or mixed read-and-write operation.
+
+Use this classification to apply the session concurrency, queueing and supersession rules in RTCA030–RTCA033. The dispatch mechanism must not contain operation-specific business logic. Mixed operations retain the distinction between supersedable display results and side effects that have already started.
+
+Organize processing functions by functional area, avoiding both a single oversized file and a separate file for every operation. Do not introduce dynamic function discovery, reflection-based dispatch or plugin registration mechanisms.
+
+Related requirements: RTCA026–RTCA035.
