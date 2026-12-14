@@ -8,6 +8,11 @@ import (
 	"log/slog"
 )
 
+// Migrate applies the application schema during exclusive startup.
+func Migrate(ctx context.Context, backups *Backups, logger *slog.Logger) error {
+	return migrate(ctx, backups, []string{initialSchema}, logger)
+}
+
 // migrate runs only during exclusive service startup, before the backup
 // scheduler or application operations begin. The supplied SQL is trusted,
 // application-owned migration code, ordered by version (index + 1).
@@ -81,3 +86,61 @@ func migrate(ctx context.Context, backups *Backups, migrations []string, logger 
 	}
 	return nil
 }
+
+// Version 1: initial application schema. Once released, retain this migration
+// unchanged. Timestamps are UTC Unix milliseconds.
+const initialSchema = `
+CREATE TABLE accounts (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    last_login_at INTEGER NOT NULL
+);
+CREATE TABLE sender_identities (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    display_name TEXT NOT NULL,
+    reply_to TEXT,
+    signature TEXT,
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1))
+);
+CREATE INDEX sender_identities_account_idx ON sender_identities(account_id);
+CREATE UNIQUE INDEX sender_identities_default_idx ON sender_identities(account_id) WHERE is_default = 1;
+CREATE TABLE contacts (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE UNICODE_NOCASE,
+    organization TEXT,
+    notes TEXT,
+    UNIQUE (account_id, name)
+);
+CREATE TABLE contact_emails (
+    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    email TEXT NOT NULL COLLATE UNICODE_NOCASE,
+    PRIMARY KEY (contact_id, email)
+) WITHOUT ROWID;
+CREATE TABLE contact_phones (
+    contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+    phone TEXT NOT NULL,
+    PRIMARY KEY (contact_id, phone)
+) WITHOUT ROWID;
+CREATE TABLE trusted_senders (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    email TEXT NOT NULL COLLATE UNICODE_NOCASE,
+    UNIQUE (account_id, email)
+);
+CREATE TABLE user_preferences (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    preferences TEXT NOT NULL CHECK (json_valid(preferences) AND json_type(preferences) = 'object')
+);
+CREATE TABLE client_preferences (
+    account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    client_id TEXT NOT NULL,
+    preferences TEXT NOT NULL CHECK (json_valid(preferences) AND json_type(preferences) = 'object'),
+    last_login_at INTEGER NOT NULL,
+    PRIMARY KEY (account_id, client_id)
+) WITHOUT ROWID;
+CREATE INDEX client_preferences_account_login_idx ON client_preferences(account_id, last_login_at);
+CREATE INDEX client_preferences_login_idx ON client_preferences(last_login_at);
+`
