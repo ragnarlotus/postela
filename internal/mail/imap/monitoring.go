@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/kiliant/go-imap/imapclient"
 )
@@ -36,21 +35,8 @@ func PrepareMonitoring(ctx context.Context, client *imapclient.Client) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("%w: %w", ErrMonitoringFailed, err)
 	}
-	if client.State() != imapclient.StateAuthenticated {
-		return fmt.Errorf("%w: expected an authenticated unselected connection", ErrMonitoringFailed)
-	}
-
-	// RTSN003 requires actual advertisement after authentication, not
-	// capabilities inferred from another protocol revision.
-	capabilities := client.Capabilities()
-	var missing []string
-	for _, name := range []string{"NOTIFY", "CONDSTORE", "ENABLE"} {
-		if !capabilities[name] {
-			missing = append(missing, name)
-		}
-	}
-	if len(missing) != 0 {
-		return fmt.Errorf("%w: missing %s", ErrUnsupportedCapabilities, strings.Join(missing, ", "))
+	if err := ValidateRequiredCapabilities(client); err != nil {
+		return err
 	}
 
 	stop := context.AfterFunc(ctx, func() { _ = client.Close() })

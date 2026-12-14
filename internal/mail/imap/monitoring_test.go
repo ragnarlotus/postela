@@ -107,6 +107,19 @@ func TestPrepareMonitoring(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer client.Close()
+			// Check mandatory capabilities without issuing a command or closing
+			// the independently authenticated connection before monitoring setup.
+			requiredErr := ValidateRequiredCapabilities(client)
+			if errors.Is(tc.want, ErrUnsupportedCapabilities) {
+				if !errors.Is(requiredErr, ErrUnsupportedCapabilities) {
+					t.Fatalf("required capabilities error = %v", requiredErr)
+				}
+			} else if requiredErr != nil {
+				t.Fatal(requiredErr)
+			}
+			if client.State() != imapclient.StateAuthenticated {
+				t.Fatal("capability validation closed the authenticated connection")
+			}
 			err = PrepareMonitoring(ctx, client)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("setup error = %v; want %v", err, tc.want)
