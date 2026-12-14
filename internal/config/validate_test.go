@@ -69,6 +69,9 @@ func TestValidateRejectsInvalidSettings(t *testing.T) {
 		overrides string
 		key       string
 	}{
+		{"database pool", "[database]\nmax_connections = 0", "database.max_connections"},
+		{"database busy timeout", "[database]\nbusy_timeout_ms = -1", "database.busy_timeout_ms"},
+		{"database busy overflow", "[database]\nbusy_timeout_ms = 2147483648", "database.busy_timeout_ms"},
 		{"page bounds", "[pagination]\nmin_page_size = 60", "account_preferences.page_size"},
 		{"page cap", "[pagination]\nmax_number_pages = 0", "pagination.max_number_pages"},
 		{"list sort", "[account_preferences.sort]\nby = \"folder\"", "account_preferences.sort.by"},
@@ -119,5 +122,19 @@ func TestValidateMultipleDefaultDomains(t *testing.T) {
 	cfg.Mail.Domains["example.net"] = domain
 	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "default login domain") {
 		t.Fatalf("expected default domain conflict, got %v", err)
+	}
+}
+
+func TestDatabaseConfigurationDefaultsAndOverrides(t *testing.T) {
+	cfg := loadValidationConfig(t, validDeployment)
+	if cfg.Database.MaxConnections != 4 || cfg.Database.BusyTimeoutMS != 5000 {
+		t.Fatal("unexpected database defaults")
+	}
+	cfg = loadValidationConfig(t, validDeployment+"\n[database]\nmax_connections = 8\nbusy_timeout_ms = 2500\n")
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Database.MaxConnections != 8 || cfg.Database.BusyTimeoutMS != 2500 || cfg.Database.Path != "data/postela.sqlite" {
+		t.Fatal("database overrides did not preserve unrelated defaults")
 	}
 }

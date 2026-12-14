@@ -40,6 +40,16 @@ The application must allow concurrent reads and coordinate writes in accordance 
 
 Connections and transactions must be released promptly after use.
 
+Use the following initial administrative defaults:
+
+```toml
+[database]
+max_connections = 4
+busy_timeout_ms = 5000
+```
+
+`max_connections` limits the total number of simultaneously open SQLite connections in the shared application pool. `busy_timeout_ms` configures SQLite's per-connection busy timeout in milliseconds; it is not a general operation or pool-acquisition timeout. Both values are explicit positive integers, not `auto`. Reassess the defaults during performance testing.
+
 #### RTDS004 — Foreign-key enforcement
 
 Every SQLite connection must have foreign-key enforcement enabled using `PRAGMA foreign_keys = ON`, including connections used for migrations and other database maintenance.
@@ -1189,7 +1199,6 @@ Partial errors in a batch must not corrupt previously stored preferences. Notifi
 
 The following are intentionally not yet fixed:
 
-- SQLite driver/library selection, pool size, and busy-timeout defaults.
 - Migration naming and metadata format, and the specific mechanism for coordinating versioned releases.
 - Backup filename format.
 - How the future updater retains and restores the previous compatible executable and safely coordinates restart.

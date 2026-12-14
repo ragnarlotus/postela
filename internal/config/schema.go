@@ -70,8 +70,10 @@ type Config struct {
 		MaxFiles    int64  `toml:"max_files"`
 	} `toml:"logging"`
 	Database struct {
-		Path   string `toml:"path"`
-		Backup struct {
+		Path           string `toml:"path"`
+		MaxConnections int64  `toml:"max_connections"`
+		BusyTimeoutMS  int64  `toml:"busy_timeout_ms"`
+		Backup         struct {
 			Directory     string `toml:"directory"`
 			IntervalHours int64  `toml:"interval_hours"`
 			MaxBackups    int64  `toml:"max_backups"`

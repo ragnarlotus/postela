@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"net/netip"
 	"net/url"
@@ -26,6 +27,8 @@ func (c Config) Validate() error {
 		{"queues.max_wait_seconds", c.Queues.MaxWaitSeconds},
 		{"logging.max_file_size", c.Logging.MaxFileSize},
 		{"logging.max_files", c.Logging.MaxFiles},
+		{"database.max_connections", c.Database.MaxConnections},
+		{"database.busy_timeout_ms", c.Database.BusyTimeoutMS},
 		{"database.backup.interval_hours", c.Database.Backup.IntervalHours},
 		{"database.backup.max_backups", c.Database.Backup.MaxBackups},
 		{"client_preferences.max_clients_per_account", c.ClientPreferences.MaxClientsPerAccount},
@@ -43,6 +46,13 @@ func (c Config) Validate() error {
 		if entry.value <= 0 {
 			return fmt.Errorf("%s: must be a positive integer", entry.key)
 		}
+	}
+
+	if c.Database.MaxConnections > math.MaxInt32 {
+		return fmt.Errorf("database.max_connections: exceeds the supported integer range")
+	}
+	if c.Database.BusyTimeoutMS > math.MaxInt32 {
+		return fmt.Errorf("database.busy_timeout_ms: exceeds the supported integer range")
 	}
 
 	limits := []struct {
