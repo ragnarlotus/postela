@@ -105,3 +105,26 @@ Related requirements: RTCA009–RTCA012, RTCA023–RTCA025, RTCA043, RTGS011–R
 Use direct package dependencies when sufficient. Introduce interfaces only when they provide a concrete benefit; do not impose an interface layer between all packages. Keep dependencies acyclic and preserve the responsibility boundaries above.
 
 Related requirements: RTCA001–RTCA003, RTCA019–RTCA043, RTDS, RTRM, RTCD, RTSN.
+
+## Storage package organization
+
+Keep SQLite persistence in one Go package, `internal/storage`, with related responsibilities organized into files:
+
+```text
+storage/
+├── database.go
+├── migrations.go
+├── backups.go
+├── accounts.go
+├── identities.go
+├── contacts.go
+├── trusted_senders.go
+├── user_preferences.go
+└── client_preferences.go
+```
+
+Share the database connection pool and support transactions spanning entities without introducing independent repository layers or mandatory interfaces. Keep the structures and functions associated with each persistence responsibility together. There is no mandatory one-to-one relationship between files and SQLite tables.
+
+The listed filenames are an initial organization, subject to justified adjustments during implementation. Do not create empty scaffolding in the design phase.
+
+Related requirements: RTDS001–RTDS041.
