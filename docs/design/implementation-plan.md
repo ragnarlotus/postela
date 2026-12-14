@@ -1,0 +1,29 @@
+# Implementation plan
+
+## Development sequence
+
+The approved initial implementation sequence follows technical dependencies:
+
+| Phase | Scope |
+| --- | --- |
+| 01 | Project initialization, configuration and logging. |
+| 02 | SQLite, migrations and persistence. |
+| 03 | IMAP connections and authentication. |
+| 04 | Session management and HTTPS server. |
+| 05 | WebSocket, protocol and operation dispatch. |
+| 06 | IMAP monitoring and synchronization. |
+| 07 | Folders, special folders and quota. |
+| 08 | Message listings, conversations and caches. |
+| 09 | Message reading, MIME and attachment downloads. |
+| 10 | Message and conversation management. |
+| 11 | Advanced searches. |
+| 12 | Preferences, identities, contacts and trusted senders. |
+| 13 | Composition, drafts and SMTP delivery. |
+| 14 | Integration, concurrency, performance and security testing. |
+| 15 | Packaging, distribution and deployment documentation. |
+
+Perform the relevant unit and integration tests during development of each feature. Phase 14 is for system-wide backend validation, not a postponement of all testing until the end.
+
+This sequence establishes the general development order, not rigid boundaries preventing dependent functionality from being implemented together.
+
+The approved functional and technical requirements and [architecture design](./architecture.md) govern each phase. Application implementation has not started.
