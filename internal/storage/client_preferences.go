@@ -220,3 +220,68 @@ func SetClientPreferences(ctx context.Context, db *sql.DB, accountID int64, clie
 	}
 	return result, nil
 }
+
+// InactiveClientPreferenceAccounts finds accounts that may require maintenance.
+// This is a read-only candidate scan, not permission to delete a registration.
+// The caller coordinates session protection for each candidate account before
+// calling DeleteInactiveClientPreferences with the same cutoff.
+func InactiveClientPreferenceAccounts(ctx context.Context, db *sql.DB, cutoff time.Time) ([]int64, error) {
+	rows, err := db.QueryContext(ctx, `SELECT DISTINCT account_id FROM client_preferences
+		WHERE last_login_at < ? ORDER BY account_id`, cutoff.UnixMilli())
+	if err != nil {
+		return nil, fmt.Errorf("find inactive client preference accounts: %w", err)
+	}
+	defer rows.Close()
+
+	accounts := make([]int64, 0)
+	for rows.Next() {
+		var accountID int64
+		if err := rows.Scan(&accountID); err != nil {
+			return nil, fmt.Errorf("read inactive client preference account: %w", err)
+		}
+		accounts = append(accounts, accountID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate inactive client preference accounts: %w", err)
+	}
+	return accounts, nil
+}
+
+// DeleteInactiveClientPreferences removes only registrations older than cutoff
+// that have no valid sessions. The caller must hold account/session lifecycle
+// synchronization throughout the call, including the SQLite commit. The
+// protected map must include temporarily disconnected valid sessions. A nil
+// map is not permission to delete registrations; an empty map explicitly
+// indicates that no application is protected.
+//
+// The single DELETE atomically rechecks the timestamp and account scope;
+// an intervening successful login can therefore invalidate a candidate.
+func DeleteInactiveClientPreferences(ctx context.Context, db *sql.DB, accountID int64, cutoff time.Time, protectedClients map[string]bool) (int64, error) {
+	if protectedClients == nil {
+		return 0, fmt.Errorf("inactivity cleanup requires synchronized session protection")
+	}
+
+	protected := make([]string, 0, len(protectedClients))
+	for id, valid := range protectedClients {
+		if valid {
+			protected = append(protected, id)
+		}
+	}
+	encoded, err := json.Marshal(protected)
+	if err != nil {
+		return 0, fmt.Errorf("encode protected client identifiers: %w", err)
+	}
+
+	result, err := db.ExecContext(ctx, `DELETE FROM client_preferences
+		WHERE account_id = ? AND last_login_at < ?
+		AND client_id NOT IN (SELECT value FROM json_each(?))`,
+		accountID, cutoff.UnixMilli(), string(encoded))
+	if err != nil {
+		return 0, fmt.Errorf("delete inactive client preferences: %w", err)
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("determine inactivity cleanup result: %w", err)
+	}
+	return deleted, nil
+}

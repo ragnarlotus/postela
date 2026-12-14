@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -168,4 +169,101 @@ func TestConcurrentClientPreferenceWrites(t *testing.T) {
 		t.Fatalf("concurrent quota: saved=%d failed=%d values=%+v err=%v", saved, failed, values, err)
 	}
 	schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ?", 1, account)
+}
+
+func TestInactiveClientPreferenceCleanup(t *testing.T) {
+	db := openAccountTestDB(t)
+	ctx := context.Background()
+	account, other := identityTestAccounts(t, db)
+
+	// Use a fixed millisecond cutoff to verify the strict age comparison.
+	cutoff := time.UnixMilli(5000)
+	for _, entry := range []struct {
+		accountID int64
+		clientID string
+		lastLogin int64
+	}{
+		{account, "expired", 4999},
+		{account, "protected", 1000},
+		{account, "Protected", 1000},
+		{account, "disconnected", 1000},
+		{account, "boundary", 5000},
+		{account, "recent", 5001},
+		{account, "login-after-scan", 1000},
+		{other, "expired", 1000},
+	} {
+		schemaExec(t, db, "INSERT INTO client_preferences VALUES (?, ?, '{}', ?)", entry.accountID, entry.clientID, entry.lastLogin)
+	}
+
+	accounts, err := InactiveClientPreferenceAccounts(ctx, db, cutoff)
+	if err != nil || !reflect.DeepEqual(accounts, []int64{account, other}) {
+		t.Fatalf("inactive accounts: %v, %v", accounts, err)
+	}
+	// A login between the candidate scan and deletion invalidates the
+	// previous candidate without changing its preferences.
+	if _, err := RecordSuccessfulLogin(ctx, db, "first@example.com", "", "login-after-scan", time.UnixMilli(6000)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeleteInactiveClientPreferences(ctx, db, account, cutoff, nil); err == nil {
+		t.Fatal("cleanup without explicit session protection was allowed")
+	}
+	schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ?", 7, account)
+	protected := map[string]bool{"protected": true, "disconnected": true, "expired": false}
+	deleted, err := DeleteInactiveClientPreferences(ctx, db, account, cutoff, protected)
+	if err != nil || deleted != 2 {
+		t.Fatalf("cleanup: deleted=%d err=%v", deleted, err)
+	}
+	for _, id := range []string{"protected", "disconnected", "boundary", "recent", "login-after-scan"} {
+		schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND client_id = ?", 1, account, id)
+	}
+	for _, id := range []string{"expired", "Protected"} {
+		schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND client_id = ?", 0, account, id)
+	}
+	schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ?", 1, other)
+
+	// A subsequent run can remove registrations after their sessions expire.
+	deleted, err = DeleteInactiveClientPreferences(ctx, db, account, cutoff, map[string]bool{})
+	if err != nil || deleted != 2 {
+		t.Fatalf("second cleanup: deleted=%d err=%v", deleted, err)
+	}
+	deleted, err = DeleteInactiveClientPreferences(ctx, db, other, cutoff, map[string]bool{})
+	if err != nil || deleted != 1 {
+		t.Fatalf("other cleanup: deleted=%d err=%v", deleted, err)
+	}
+	accounts, err = InactiveClientPreferenceAccounts(ctx, db, cutoff)
+	if err != nil || accounts == nil || len(accounts) != 0 {
+		t.Fatalf("remaining inactive accounts: %v, %v", accounts, err)
+	}
+}
+
+func TestInactiveClientPreferenceCleanupRollbackAndFreedQuota(t *testing.T) {
+	db := openAccountTestDB(t)
+	ctx := context.Background()
+	account, _ := identityTestAccounts(t, db)
+	limits := testClientLimits()
+	limits.MaxClientsPerAccount = 2
+	protected := map[string]bool{}
+	for _, id := range []string{"first", "second"} {
+		if _, err := SetClientPreferences(ctx, db, account, id, clientValues(map[string]string{"value": "1"}), limits, protected, time.UnixMilli(1000)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	schemaExec(t, db, "CREATE TRIGGER reject_cleanup BEFORE DELETE ON client_preferences WHEN OLD.client_id = 'second' BEGIN SELECT RAISE(ABORT, 'test failure'); END")
+	cutoff := time.UnixMilli(2000)
+	if deleted, err := DeleteInactiveClientPreferences(ctx, db, account, cutoff, protected); err == nil || deleted != 0 {
+		t.Fatalf("expected atomic cleanup failure: deleted=%d err=%v", deleted, err)
+	}
+	schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ?", 2, account)
+	schemaExec(t, db, "DROP TRIGGER reject_cleanup")
+	deleted, err := DeleteInactiveClientPreferences(ctx, db, account, cutoff, map[string]bool{"second": true})
+	if err != nil || deleted != 1 {
+		t.Fatalf("cleanup: deleted=%d err=%v", deleted, err)
+	}
+	// A freed slot can be reused without evicting the protected registration.
+	if _, err := SetClientPreferences(ctx, db, account, "new", clientValues(map[string]string{"value": "2"}), limits, map[string]bool{"second": true}, time.UnixMilli(3000)); err != nil {
+		t.Fatal(err)
+	}
+	schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ?", 2, account)
+	schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND client_id = 'second'", 1, account)
+	schemaCount(t, db, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND client_id = 'new'", 1, account)
 }
