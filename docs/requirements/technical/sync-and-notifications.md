@@ -28,7 +28,7 @@ This connection must be dedicated to receiving events. Ordinary message reads an
 
 #### RTSN002 — IMAP transport and authentication
 
-The monitoring connection must use authenticated IMAP over STARTTLS, with server-certificate validation. Monitoring must not be marked operational until authentication has succeeded.
+The monitoring connection must use authenticated IMAP over the encryption mode configured for the account under RTCA009: implicit TLS (`tls`) or mandatory STARTTLS (`starttls`). Server-certificate and hostname validation are mandatory in both modes. If TLS negotiation or validation fails, the connection must fail without falling back to unencrypted IMAP. Monitoring must not be marked operational until authentication has succeeded.
 
 Initial user authentication and credential handling will be specified in the authentication and session requirements.
 
