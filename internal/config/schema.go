@@ -50,13 +50,13 @@ type Config struct {
 	} `toml:"sessions"`
 	IMAP struct {
 		MaxConnectionsPerSession ResourceLimit `toml:"max_connections_per_session"`
-		ReconnectIntervalMS      int64         `toml:"reconnect_interval_ms"`
-		ReconnectTimeoutMS       int64         `toml:"reconnect_timeout_ms"`
+		ReconnectIntervalMS      *int64         `toml:"reconnect_interval_ms"`
+		ReconnectTimeoutMS       *int64         `toml:"reconnect_timeout_ms"`
 	} `toml:"imap"`
 	WebSocket struct {
 		ReconnectAttempts   int64 `toml:"reconnect_attempts"`
-		ReconnectIntervalMS int64 `toml:"reconnect_interval_ms"`
-		ConnectTimeoutMS     int64 `toml:"connect_timeout_ms"`
+		ReconnectIntervalMS *int64 `toml:"reconnect_interval_ms"`
+		ConnectTimeoutMS     *int64 `toml:"connect_timeout_ms"`
 	} `toml:"websocket"`
 	Queues struct {
 		MaxPendingOperations ResourceLimit `toml:"max_pending_operations"`

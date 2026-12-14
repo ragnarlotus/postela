@@ -1,0 +1,123 @@
+package config
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const validDeployment = `[server]
+public_url = "https://mail.example.com:8443"
+trusted_proxies = ["127.0.0.1", "192.0.2.0/24", "2001:db8::/32"]
+allowed_origins = ["https://client.example.com:9443"]
+
+[mail.special_folders]
+sent = "Sent"
+trash = "Trash"
+
+[mail.domains."example.com"]
+default = true
+
+[mail.domains."example.com".imap]
+host = "imap.example.com"
+port = 993
+encryption = "tls"
+
+[mail.domains."example.com".smtp]
+host = "smtp.example.com"
+port = 587
+encryption = "starttls"
+
+[mail.domains."example.com".special_folders]
+sent = "INBOX/Sent"
+
+[mail.accounts."user@example.com".smtp]
+username = "user"
+`
+
+func loadValidationConfig(t *testing.T, overrides string) Config {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeConfig(t, path, overrides)
+	cfg, _, err := Load("../../config.default.toml", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
+func TestValidateDeployment(t *testing.T) {
+	cfg := loadValidationConfig(t, validDeployment)
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IMAP.ReconnectIntervalMS != nil || cfg.WebSocket.ConnectTimeoutMS != nil {
+		t.Fatal("unapproved timing defaults must remain unresolved")
+	}
+}
+
+func TestValidateRequiresPublicURL(t *testing.T) {
+	cfg := loadValidationConfig(t, "")
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "server.public_url") {
+		t.Fatalf("expected public URL validation error, got %v", err)
+	}
+}
+
+func TestValidateRejectsInvalidSettings(t *testing.T) {
+	cases := []struct {
+		name      string
+		overrides string
+		key       string
+	}{
+		{"page bounds", "[pagination]\nmin_page_size = 60", "account_preferences.page_size"},
+		{"page cap", "[pagination]\nmax_number_pages = 0", "pagination.max_number_pages"},
+		{"list sort", "[account_preferences.sort]\nby = \"folder\"", "account_preferences.sort.by"},
+		{"search sort", "[search]\nsort_by = \"size\"", "search.sort_by"},
+		{"search direction", "[search]\nsort_direction = \"up\"", "search.sort_direction"},
+		{"message format", "[account_preferences]\nmessage_format = \"xml\"", "account_preferences.message_format"},
+		{"logging level", "[logging]\nlevel = \"TRACE\"", "logging.level"},
+		{"log retention", "[logging]\nmax_files = 0", "logging.max_files"},
+		{"client limit", "[client_preferences]\nmax_key_chars = -1", "client_preferences.max_key_chars"},
+		{"retry limit", "[websocket]\nreconnect_attempts = 4", "websocket.reconnect_attempts"},
+		{"retry timeout", "[imap]\nreconnect_timeout_ms = 0", "imap.reconnect_timeout_ms"},
+		{"retry interval", "[websocket]\nreconnect_interval_ms = -1", "websocket.reconnect_interval_ms"},
+		{"TLS files", "[server.tls]\nenabled = true", "server.tls"},
+		{"listen port", "[server]\nlisten_address = \"127.0.0.1:99999\"", "server.listen_address"},
+		{"invalid proxy", "[server]\ntrusted_proxies = [\"not-an-ip\"]", "server.trusted_proxies"},
+		{"invalid origin", "[server]\nallowed_origins = [\"https://client.example.com:9443/path\"]", "server.allowed_origins"},
+		{"INBOX", "[mail.special_folders]\narchive = \"inbox\"", "mail.special_folders.archive"},
+		{"duplicate folders", "[mail.special_folders]\nsent = \"Same\"\ntrash = \"Same\"", "mail.special_folders.trash"},
+		{"account limit", "[mail.accounts.\"user@example.com\"]\nmax_sessions = 0", "max_sessions"},
+		{"account encryption", "[mail.accounts.\"user@example.com\".smtp]\nencryption = \"none\"", "encryption"},
+		{"account port", "[mail.accounts.\"user@example.com\".imap]\nport = 0", "port"},
+		{"domain server", "[mail.domains.\"example.com\".imap]\nhost = \"imap.example.com\"", "port"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Each case gets a public URL separately to isolate the setting
+			// under test without declaring duplicate TOML tables.
+			cfg := loadValidationConfig(t, tc.overrides)
+			cfg.Server.PublicURL = "https://mail.example.com:8443"
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Fatalf("expected %s validation error, got %v", tc.key, err)
+			}
+		})
+	}
+}
+
+func TestValidateInheritedFolderConflict(t *testing.T) {
+	cfg := loadValidationConfig(t, strings.Replace(validDeployment, "sent = \"INBOX/Sent\"", "sent = \"Trash\"", 1))
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "effective") {
+		t.Fatalf("expected inherited folder conflict, got %v", err)
+	}
+}
+
+func TestValidateMultipleDefaultDomains(t *testing.T) {
+	cfg := loadValidationConfig(t, validDeployment)
+	domain := cfg.Mail.Domains["example.com"]
+	cfg.Mail.Domains["example.net"] = domain
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "default login domain") {
+		t.Fatalf("expected default domain conflict, got %v", err)
+	}
+}
