@@ -26,7 +26,7 @@ Perform the relevant unit and integration tests during development of each featu
 
 This sequence establishes the general development order, not rigid boundaries preventing dependent functionality from being implemented together.
 
-The approved functional and technical requirements and [architecture design](./architecture.md) govern each phase. Phase 01 is active. The module and approved default configuration are the first increment; initial typed configuration loading and key-level merging have been added with unit tests. The initial loader passed GitHub Actions (commit 7488a54). Semantic validation has been added with tests; validation of this increment by CI, implementation-dependent defaults, automatic sizing, startup integration and logging remain pending.
+The approved functional and technical requirements and [architecture design](./architecture.md) govern each phase. Phase 01 is active. The module and approved default configuration are the first increment; initial typed configuration loading and key-level merging have been added with unit tests. The initial loader passed GitHub Actions (commit 7488a54). Semantic configuration validation passed GitHub Actions (commit 52a350a). JSON logging and size-based rotation have been implemented with tests; their CI result, implementation-dependent defaults, automatic sizing and startup integration remain pending.
 
 ## Continuous integration
 
