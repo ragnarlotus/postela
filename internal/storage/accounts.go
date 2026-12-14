@@ -3,6 +3,8 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -89,4 +91,50 @@ func DeleteAccount(ctx context.Context, db *sql.DB, accountID int64) error {
 		return fmt.Errorf("commit account deletion: %w", err)
 	}
 	return nil
+}
+
+// LoginPreferences is a read-only snapshot of the account's existing
+// preference overrides. AccountID is zero only when no account row exists.
+type LoginPreferences struct {
+	AccountID int64
+	UserOverrides map[string]json.RawMessage
+	ClientPreferences map[string]json.RawMessage
+}
+
+// ReadLoginPreferences retrieves preferences before recording a successful
+// login. Call only for an independently authenticated account, under the
+// account lifecycle coordination used for login and deletion. This read
+// never creates an account or a client registration, changes timestamps, or
+// triggers registration rotation. Both objects use one SQLite read snapshot.
+func ReadLoginPreferences(ctx context.Context, db *sql.DB, email, clientID string) (LoginPreferences, error) {
+	if email == "" {
+		return LoginPreferences{}, fmt.Errorf("account email is required")
+	}
+	result := LoginPreferences{UserOverrides: make(map[string]json.RawMessage)}
+	if clientID != "" {
+		result.ClientPreferences = make(map[string]json.RawMessage)
+	}
+	var userRaw, clientRaw []byte
+	err := db.QueryRowContext(ctx, `SELECT a.id, COALESCE(u.preferences, '{}'), COALESCE(c.preferences, '{}')
+		FROM accounts a
+		LEFT JOIN user_preferences u ON u.account_id = a.id
+		LEFT JOIN client_preferences c ON c.account_id = a.id AND c.client_id = ? AND ? <> ''
+		WHERE a.email = ?`, clientID, clientID, email).Scan(&result.AccountID, &userRaw, &clientRaw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return result, nil
+	}
+	if err != nil {
+		return LoginPreferences{}, fmt.Errorf("read login preferences: %w", err)
+	}
+	result.UserOverrides, err = decodeUserPreferenceOverrides(userRaw)
+	if err != nil {
+		return LoginPreferences{}, err
+	}
+	if clientID != "" {
+		result.ClientPreferences, err = decodeClientPreferences(clientRaw)
+		if err != nil {
+			return LoginPreferences{}, err
+		}
+	}
+	return result, nil
 }

@@ -1,12 +1,18 @@
 package server
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
+	wireimap "github.com/kiliant/go-imap"
 	"github.com/ragnarlotus/postela/internal/config"
+	"github.com/ragnarlotus/postela/internal/mail/folders"
+	"github.com/ragnarlotus/postela/internal/storage"
 )
 
 // resolveGeneralPreferences resolves RTGS001–RTGS010 independently of mailbox
@@ -79,4 +85,60 @@ func resolveGeneralPreferences(cfg config.Config, overrides map[string]json.RawM
 		effective[key] = slices.Clone(raw)
 	}
 	return effective, pageSizeUnavailable, nil
+}
+
+// effectiveUserPreferences includes internal resolution diagnostics for the
+// caller's warning delivery, not extra properties in the preference object.
+type effectiveUserPreferences struct {
+	Values map[string]json.RawMessage
+	PageSizeUnavailable bool
+	UnavailableSpecialFolders []string
+}
+
+// resolveUserPreferences combines general overrides and all five special
+// folder roles using a successfully retrieved current mailbox inventory.
+// It is shared by login and subsequent account preference reads.
+func resolveUserPreferences(cfg config.Config, email string, overrides map[string]json.RawMessage, inventory []*wireimap.ListData) (effectiveUserPreferences, error) {
+	_, domain, ok := strings.Cut(email, "@")
+	if !ok {
+		return effectiveUserPreferences{}, fmt.Errorf("resolved account email is required")
+	}
+	domainConfig, ok := cfg.Mail.Domains[domain]
+	if !ok {
+		return effectiveUserPreferences{}, fmt.Errorf("resolved account domain is not configured")
+	}
+	values, pageSizeUnavailable, err := resolveGeneralPreferences(cfg, overrides)
+	if err != nil {
+		return effectiveUserPreferences{}, err
+	}
+	special, err := folders.ResolveSpecialFolders(cfg.Mail.SpecialFolders, domainConfig.SpecialFolders, overrides["special_folders"], inventory)
+	if err != nil {
+		return effectiveUserPreferences{}, err
+	}
+	raw, err := json.Marshal(special.Mappings)
+	if err != nil {
+		return effectiveUserPreferences{}, fmt.Errorf("encode effective special folders: %w", err)
+	}
+	values["special_folders"] = raw
+	return effectiveUserPreferences{
+		Values: values,
+		PageSizeUnavailable: pageSizeUnavailable,
+		UnavailableSpecialFolders: special.UnavailableRoles,
+	}, nil
+}
+
+// readLoginPreferences loads the existing preference snapshot and resolves it
+// without writing login metadata or creating registrations. The caller must
+// have authenticated the account and obtained a successful LIST inventory,
+// and must coordinate login with account deletion until admission completes.
+func readLoginPreferences(ctx context.Context, db *sql.DB, cfg config.Config, email, clientID string, inventory []*wireimap.ListData) (int64, effectiveUserPreferences, map[string]json.RawMessage, error) {
+	stored, err := storage.ReadLoginPreferences(ctx, db, email, clientID)
+	if err != nil {
+		return 0, effectiveUserPreferences{}, nil, err
+	}
+	effective, err := resolveUserPreferences(cfg, email, stored.UserOverrides, inventory)
+	if err != nil {
+		return 0, effectiveUserPreferences{}, nil, err
+	}
+	return stored.AccountID, effective, stored.ClientPreferences, nil
 }
