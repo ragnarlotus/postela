@@ -1,0 +1,98 @@
+# Postela default configuration.
+# Keep this file unchanged in deployments; put only overrides in config.toml.
+# Settings with no approved default are documented as comments.
+
+[server]
+listen_address = "127.0.0.1:8080"
+trusted_proxies = []
+allowed_origins = []
+shutdown_timeout_seconds = 30
+# public_url is mandatory in config.toml; no built-in default.
+
+[server.tls]
+enabled = false
+cert_file = ""
+key_file = ""
+
+[authentication]
+max_failed_attempts_per_ip = 3
+attempt_window_seconds = 600
+block_duration_seconds = 2592000
+expose_block_expiration = false
+
+[sessions]
+max_sessions = "auto"
+max_sessions_per_account = 3
+
+[imap]
+max_connections_per_session = "auto"
+# reconnect_interval_ms and reconnect_timeout_ms: defaults pending implementation testing.
+
+[websocket]
+reconnect_attempts = 3
+# reconnect_interval_ms and connect_timeout_ms: defaults pending implementation testing.
+
+[queues]
+max_pending_operations = "auto"
+max_pending_responses = "auto"
+max_wait_seconds = 15
+
+[logging]
+level = "INFO"
+directory = "logs"
+max_file_size = 10485760
+max_files = 5
+
+[database]
+path = "data/postela.sqlite"
+
+[database.backup]
+directory = "backups"
+interval_hours = 24
+max_backups = 7
+
+[client_preferences]
+max_clients_per_account = 20
+max_preferences_per_client = 200
+max_key_chars = 128
+max_value_bytes = 65536
+inactivity_retention_days = 30
+
+[account_preferences]
+page_size = 50
+delete_to_trash = true
+thread_view = true
+thread_multifolder = false
+mark_as_read = true
+message_format = "html"
+
+[account_preferences.sort]
+by = "date"
+direction = "desc"
+
+[pagination]
+min_page_size = 10
+max_page_size = 200
+max_number_pages = 100
+
+[cache]
+max_sort_uids = "auto"
+max_thread_uids = "auto"
+
+[search]
+sort_by = "date"
+sort_direction = "desc"
+max_results = 500
+
+[folders]
+allow_delete_nonempty_folders = false
+allow_recursive_folder_deletion = false
+allow_delete_special_folders = false
+
+[composition]
+max_attachment_size = "auto"
+max_message_size = "auto"
+
+# Configure real mail domains and optional per-account exceptions in config.toml.
+# No domain, account, credential or special-folder mailbox name is built in.
+# SMTP timeout defaults are pending implementation testing.

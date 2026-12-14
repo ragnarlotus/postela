@@ -26,4 +26,4 @@ Perform the relevant unit and integration tests during development of each featu
 
 This sequence establishes the general development order, not rigid boundaries preventing dependent functionality from being implemented together.
 
-The approved functional and technical requirements and [architecture design](./architecture.md) govern each phase. Application implementation has not started.
+The approved functional and technical requirements and [architecture design](./architecture.md) govern each phase. Phase 01 is active. The module and approved default configuration are the first increment; configuration loading, validation and logging remain to be implemented.
