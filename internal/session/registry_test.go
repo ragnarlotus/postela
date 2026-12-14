@@ -196,3 +196,152 @@ func TestRegistryRejectsUnresolvedLimits(t *testing.T) {
 		t.Fatal("invalid registration created session")
 	}
 }
+
+func TestRegistryAccountSessions(t *testing.T) {
+	r := testRegistry(t, 10)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+
+	firstIdentity := testIdentity(1)
+	firstIdentity.ClientID = "desktop"
+	first, token1, err := r.Register(firstIdentity, "first-password", 5, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, connection, err := r.Attach(token1, TransportCookie, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondIdentity := testIdentity(1)
+	secondIdentity.ClientID = "mobile"
+	second, token2, err := r.Register(secondIdentity, "second-password", 5, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, secondConnection, err := r.Attach(token2, TransportCookie, 1)
+	if err != nil || !r.Detach(secondConnection, time.Hour) {
+		t.Fatal("failed to create disconnected session")
+	}
+	thirdIdentity := testIdentity(1)
+	thirdIdentity.ClientID = ""
+	third, _, err := r.Register(thirdIdentity, "third-password", 5, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired, _, err := r.Register(testIdentity(1), "expired-password", 5, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := r.Register(testIdentity(2), "other-password", 5, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now = now.Add(time.Minute)
+	got := r.AccountSessions(1)
+	want := map[ID]Session{first.ID: first, second.ID: second, third.ID: third}
+	if len(got) != len(want) {
+		t.Fatalf("account session count = %d, want %d", len(got), len(want))
+	}
+	for _, s := range got {
+		if expected, ok := want[s.ID]; !ok || s != expected {
+			t.Fatal("wrong session returned for account")
+		}
+		delete(want, s.ID)
+	}
+	if len(want) != 0 {
+		t.Fatal("valid session omitted")
+	}
+	got[0].ClientID = "modified"
+	for _, s := range r.AccountSessions(1) {
+		if s.ClientID == "modified" {
+			t.Fatal("snapshot modified registry")
+		}
+	}
+	if sessions := r.AccountSessions(2); len(sessions) != 1 || sessions[0] != other {
+		t.Fatal("account isolation failed")
+	}
+	if sessions := r.AccountSessions(3); len(sessions) != 0 {
+		t.Fatal("unexpected sessions for unknown account")
+	}
+	if !r.Detach(connection, time.Hour) {
+		t.Fatal("first connection was affected")
+	}
+	removed := r.Expire()
+	if len(removed) != 1 || removed[0] != expired {
+		t.Fatal("account snapshot removed expired entries before cleanup")
+	}
+}
+
+func TestRegistryInvalidateAccount(t *testing.T) {
+	r := testRegistry(t, 10)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	first, token1, err := r.Register(testIdentity(1), "first-password", 5, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, connection, err := r.Attach(token1, TransportCookie, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, token2, err := r.Register(testIdentity(1), "second-password", 5, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expired, token3, err := r.Register(testIdentity(1), "expired-password", 5, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, otherToken, err := r.Register(testIdentity(2), "other-password", 5, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+
+	// Retain the old entries solely to verify credential references are
+	// cleared even when an entry was already expired before invalidation.
+	oldEntries := []*registryEntry{r.entries[first.ID], r.entries[second.ID], r.entries[expired.ID]}
+	removed := r.InvalidateAccount(1)
+	want := map[ID]Session{first.ID: first, second.ID: second, expired.ID: expired}
+	if len(removed) != len(want) {
+		t.Fatal("invalidation missed account sessions")
+	}
+	for _, s := range removed {
+		if expected, ok := want[s.ID]; !ok || s != expected {
+			t.Fatal("wrong session invalidated")
+		}
+		delete(want, s.ID)
+		if _, err := r.Password(s.ID); !errors.Is(err, ErrInvalidSession) {
+			t.Fatal("invalidated password accessible")
+		}
+	}
+	if len(want) != 0 {
+		t.Fatal("session omitted during invalidation")
+	}
+	for _, entry := range oldEntries {
+		if entry.password != "" {
+			t.Fatal("credential reference retained")
+		}
+	}
+	for _, token := range []string{token1, token2, token3} {
+		if _, err := r.Lookup(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+			t.Fatal("invalidated token accepted")
+		}
+	}
+	if r.Detach(connection, time.Hour) {
+		t.Fatal("stale connection resurrected invalidated session")
+	}
+	if sessions := r.InvalidateAccount(1); len(sessions) != 0 {
+		t.Fatal("repeat invalidation returned already removed sessions")
+	}
+	if sessions := r.Expire(); len(sessions) != 0 {
+		t.Fatal("invalidated session returned for duplicate cleanup")
+	}
+	if s, err := r.Lookup(otherToken, TransportCookie, 1); err != nil || s != other {
+		t.Fatal("another account was invalidated")
+	}
+	if password, err := r.Password(other.ID); err != nil || password != "other-password" {
+		t.Fatal("another account lost credentials")
+	}
+}

@@ -237,3 +237,42 @@ func (r *Registry) lookup(token string, transport Transport, protocolVersion int
 func (entry *registryEntry) validAt(now time.Time) bool {
 	return entry.connected || now.Before(entry.expiresAt)
 }
+
+// AccountSessions returns a credential-free snapshot of all currently valid
+// sessions for one account, including sessions awaiting a first connection
+// or a reconnection. Expired entries remain available for cleanup by Expire.
+// The caller must coordinate account lifecycle changes around any decision
+// based on this snapshot, including monitoring and preference transactions.
+func (r *Registry) AccountSessions(accountID int64) []Session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	now := r.now()
+	sessions := make([]Session, 0)
+	for _, entry := range r.entries {
+		if entry.session.AccountID == accountID && entry.validAt(now) {
+			sessions = append(sessions, entry.session)
+		}
+	}
+	return sessions
+}
+
+// InvalidateAccount revokes every session for an account atomically, including
+// disconnected and expired entries not yet cleaned up. Returned identities
+// contain no credentials. The caller must prevent conflicting admission and
+// coordinate resource cleanup and socket closure with the account lifecycle.
+func (r *Registry) InvalidateAccount(accountID int64) []Session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	sessions := make([]Session, 0)
+	for id, entry := range r.entries {
+		if entry.session.AccountID != accountID {
+			continue
+		}
+		delete(r.entries, id)
+		entry.password = ""
+		sessions = append(sessions, entry.session)
+	}
+	return sessions
+}
