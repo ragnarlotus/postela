@@ -151,3 +151,13 @@ Operations and monitoring mechanisms must submit outgoing application messages t
 Both goroutines belong to the lifetime of the WebSocket connection, not the authenticated session. Disconnecting terminates the connection's communication goroutines without automatically invalidating the session. Preserve the outstanding-work, reconnection and state-restoration rules in RTCA035 and RTSN014–RTSN017.
 
 Related requirements: RTCA019–RTCA020, RTCA027, RTCA030–RTCA035, RTSN007–RTSN009, RTSN014–RTSN017.
+
+## IMAP library evaluation
+
+Historical selection and validation evidence (2026-11-14): `github.com/kiliant/go-imap` v1.3.1 was selected for practical evaluation after comparing the available Go IMAP clients. The decisive requirement was support for NOTIFY PERSONAL, CONDSTORE and unsolicited STATUS and LIST responses for non-selected mailboxes. At that time, emersion/go-imap v1 lacked the necessary support; the evaluated v2 release and development branch had incomplete support, and the alternative CaffeinatedTech fork offered no identified advantage. These are historical evaluation findings, not assertions about later library releases.
+
+The isolated test project at `/root/postela-imap-test` used Go 1.24.4 on the existing test LXC and the actual Dovecot server. Successful observed results included STARTTLS authentication, enabling CONDSTORE, subscribing with NOTIFY PERSONAL, new-message notifications, read-state changes, moves across folders, folder creation and subscription, rename with OLDNAME, and deletion. The test received asynchronous updates without SELECT or IDLE. STATUS field presence was exposed through the Values map; absent fields must not be interpreted as genuine zero values. LIST notifications are interpreted under the approved folder-change requirements, not assumed individually to prove creation.
+
+Retain kiliant/go-imap v1.3.1 as the previously tested baseline for the next implementation evaluation. The historical tests established monitoring feasibility, not complete coverage of every approved IMAP operation or production readiness. Prolonged connections, disconnect/reconnect behavior and practical sorting tests remained unverified in the historical discussion. Verify remaining requirements and the intended dependency version before final adoption. Do not restart library selection without a concrete compatibility or maintenance issue.
+
+Historical references: Postela 01, 2026-11-14, 10:47–12:03; Postela 02, 2026-11-18, 20:27. Related requirements: RTSN001–RTSN006, RTSN011–RTSN013, RTRM001, RTRM006, RTCA043.
