@@ -166,6 +166,8 @@ Postela must apply a requested sorting criterion when supported by the server an
 
 If no configurable sorting criterion is available, Postela must **still return messages in the order provided by IMAP**, without claiming the result is sorted. It must not download an entire folder's message metadata solely to implement an otherwise unavailable sort.
 
+For folder listings, `sender_email` uses the native IMAP sender-address sorting criterion, which orders by the local part of the address rather than its complete domain-qualified value. Advanced-search sorting uses the complete sender email address. Do not fetch an entire folder's metadata to compensate for this limitation.
+
 The original user preference must be preserved when a temporary sorting fallback is necessary. The client must receive the effective available sorting options and default. Detailed `SORT`, `ESORT`, `CONTEXT=SORT`, and cache behavior belongs to `RTRM`.
 
 ### Individual messages, conversations, and source content
