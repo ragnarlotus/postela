@@ -819,6 +819,8 @@ Postela must enforce the configured maximum number of retained completed backups
 
 The pre-migration backup needed for recovery from an active or failed migration must remain available until the migration/recovery outcome is resolved; routine retention must not remove the only required recovery point.
 
+Use UTC timestamps in the completed backup names: `postela-backup-YYYYMMDDTHHMMSSZ.sqlite` for scheduled backups and `postela-pre-migration-YYYYMMDDTHHMMSSZ.sqlite` for pre-migration backups. Apply the shared retention limit across both types, retaining protected recovery points beyond that limit when necessary. Never overwrite an existing backup.
+
 #### RTDS028 — Backup failure handling
 
 A **scheduled backup failure** must be logged at `ERROR` level, but must not interrupt active sessions, mail operations, or the running Postela service.
@@ -1200,7 +1202,6 @@ Partial errors in a batch must not corrupt previously stored preferences. Notifi
 The following are intentionally not yet fixed:
 
 - Migration naming and metadata format, and the specific mechanism for coordinating versioned releases.
-- Backup filename format.
 - How the future updater retains and restores the previous compatible executable and safely coordinates restart.
 
 These implementation details must be decided without changing the approved functional behavior, data ownership rules, or migration/backup safety guarantees.

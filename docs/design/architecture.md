@@ -169,3 +169,7 @@ Use `github.com/BurntSushi/toml` v1.6.0 for TOML decoding and unknown-key identi
 ## SQLite driver
 
 Use `modernc.org/sqlite` with Go's standard `database/sql` package for the SQLite persistence layer. Avoid CGO and a C compiler requirement. Use connection-specific initialization for foreign-key enforcement and busy handling, and verify WAL mode. Use version v1.64.0, validated by GitHub Actions run 49289187077 on Go 1.27.5 with CGO disabled. WAL, foreign keys and busy timeout were verified on two physical SQLite connections; FreeBSD amd64 cross-compilation succeeded, but runtime testing on FreeBSD remains pending. The dependency raises the module's minimum Go version to 1.26.0. Related requirements: RTDS001–RTDS005.
+
+## SQLite backups
+
+Use SQLite's `VACUUM INTO` for consistent snapshots of the live database, including committed WAL changes, without copying the main file directly. Publish a completed, synchronized snapshot without overwriting an existing backup. Use the approved UTC filenames and a persistent `.pending` marker for pre-migration recovery points. Retention must not remove protected backups until migration/recovery has been resolved. The scheduler shares the database pool and stops before pool shutdown. All schema tables must use explicit persistent identifiers rather than relying on implicit rowids (VACUUM may change implicit rowids). Related requirements: RTDS021–RTDS031.
