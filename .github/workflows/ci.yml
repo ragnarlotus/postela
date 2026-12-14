@@ -24,9 +24,26 @@ jobs:
       - name: Go version
         run: go version
 
+      - name: Resolve approved SQLite driver for compatibility test
+        run: |
+          go get modernc.org/sqlite@v1.64.0
+          go mod tidy
+          go list -m modernc.org/sqlite
+          cat go.mod
+          cat go.sum
+
       - name: Unit tests
-        run: go test ./...
+        env:
+          CGO_ENABLED: '0'
+        run: go test -v ./...
 
       - name: Static analysis
         if: ${{ !cancelled() }}
         run: go vet ./...
+
+      - name: FreeBSD amd64 cross-compilation
+        env:
+          CGO_ENABLED: '0'
+          GOOS: freebsd
+          GOARCH: amd64
+        run: go test -c -o /tmp/storage-freebsd.test ./internal/storage
