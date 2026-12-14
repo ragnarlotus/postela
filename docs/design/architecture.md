@@ -138,3 +138,16 @@ Use this classification to apply the session concurrency, queueing and supersess
 Organize processing functions by functional area, avoiding both a single oversized file and a separate file for every operation. Do not introduce dynamic function discovery, reflection-based dispatch or plugin registration mechanisms.
 
 Related requirements: RTCA026–RTCA035.
+
+## WebSocket connection handling
+
+Each WebSocket connection has two independent goroutines:
+
+- A reader receives incoming client messages and hands requests to the operation dispatcher.
+- A writer consumes the bounded outbound queue and transmits responses, notifications and state updates.
+
+Operations and monitoring mechanisms must submit outgoing application messages through the corresponding outbound queue rather than write directly to the WebSocket. Centralize writes to prevent concurrent application-message writes on the same connection. Preserve per-connection queue isolation and the non-blocking delivery and saturation behavior established in RTCA034.
+
+Both goroutines belong to the lifetime of the WebSocket connection, not the authenticated session. Disconnecting terminates the connection's communication goroutines without automatically invalidating the session. Preserve the outstanding-work, reconnection and state-restoration rules in RTCA035 and RTSN014–RTSN017.
+
+Related requirements: RTCA019–RTCA020, RTCA027, RTCA030–RTCA035, RTSN007–RTSN009, RTSN014–RTSN017.
