@@ -8,4 +8,4 @@ The initial architectural design has been approved and is recorded in [architect
 
 Implementation-dependent sizing formulas, timeout defaults and deferred library choices remain open as documented in the technical requirements and architecture design. The initial IMAP library is selected; remaining compatibility validation will take place during implementation. ManageSieve and a plugin architecture remain outside the initial release scope.
 
-Phase 01 has started with the module and the version-controlled default configuration. Application runtime code and validation of the effective configuration are not implemented yet.
+Phase 01 has started with the module and the version-controlled default configuration. The initial typed configuration loader, key-level merge and unit tests have been added. Test execution, semantic validation, automatic sizing, startup integration and logging remain pending.

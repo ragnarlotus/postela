@@ -161,3 +161,7 @@ The isolated test project at `/root/postela-imap-test` used Go 1.24.4 on the exi
 Select `github.com/kiliant/go-imap` as the initial IMAP library for implementation, with v1.3.1 as the historically tested baseline. The historical tests established monitoring feasibility, not complete coverage of every approved IMAP operation or production readiness. Do not require additional standalone feasibility tests of prolonged connections, disconnect/reconnect behavior or sorting before implementation. Validate these behaviors and the remaining IMAP requirements when implementing the corresponding functionality. If a library limitation is encountered, assess a suitable workaround or conduct a more exhaustive search for an alternative library as needed, without silently relaxing approved requirements. The exact dependency version remains to be determined at implementation time.
 
 Historical references: Postela 01, 2026-11-14, 10:47–12:03; Postela 02, 2026-11-18, 20:27. Related requirements: RTSN001–RTSN006, RTSN011–RTSN013, RTRM001, RTRM006, RTCA043.
+
+## TOML library
+
+Use `github.com/BurntSushi/toml` v1.6.0 for TOML decoding and unknown-key identification. Postela owns key-level merging and effective configuration validation. Related requirements: RTCA004–RTCA007.
