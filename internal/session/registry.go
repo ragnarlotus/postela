@@ -1,0 +1,239 @@
+package session
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+)
+
+var (
+	ErrInvalidSession = errors.New("invalid session")
+	ErrGlobalSessionLimit = errors.New("global-session-limit-reached")
+	ErrAccountSessionLimit = errors.New("account-session-limit-reached")
+	ErrSessionAlreadyConnected = errors.New("session already has a connection")
+)
+
+// ID is an internal, non-credential identifier. The registry indexes the
+// SHA-256 digest of the random opaque token, not the token itself.
+type ID [sha256.Size]byte
+
+type Transport string
+
+const (
+	TransportCookie Transport = "cookie"
+	TransportBearer Transport = "bearer"
+)
+
+// Identity contains the immutable account and protocol binding. Empty
+// ClientID represents the absence of an application identifier.
+type Identity struct {
+	AccountID       int64
+	Email           string
+	ClientID        string
+	Transport       Transport
+	ProtocolVersion int64
+}
+
+// Session is a credential-free snapshot suitable for lifecycle coordination.
+type Session struct {
+	ID ID
+	Identity
+}
+
+// Connection identifies a particular attachment of a WebSocket. A stale
+// disconnect callback must not detach a newer connection for the same session.
+type Connection struct {
+	SessionID ID
+	Generation uint64
+}
+
+type registryEntry struct {
+	session     Session
+	password    string
+	expiresAt   time.Time
+	connected   bool
+	generation  uint64
+}
+
+// Registry manages process-local session state independently of the HTTP
+// and WebSocket transports. The service must coordinate monitoring ownership,
+// storage, and resource cleanup around registration and invalidation.
+type Registry struct {
+	mu          sync.Mutex
+	entries     map[ID]*registryEntry
+	globalLimit int64
+	now         func() time.Time
+}
+
+func NewRegistry(globalLimit int64) (*Registry, error) {
+	if globalLimit <= 0 {
+		return nil, fmt.Errorf("session limit must be resolved to a positive integer")
+	}
+	return &Registry{
+		entries: make(map[ID]*registryEntry),
+		globalLimit: globalLimit,
+		now: time.Now,
+	}, nil
+}
+
+// Register must be called only after independent IMAP authentication and
+// successful login prerequisites. Limits are checked atomically with insertion.
+// The caller supplies the resolved account limit and first-connection window;
+// this layer does not define timeout defaults or an automatic sizing formula.
+// The raw token is returned once and is not retained by the registry.
+func (r *Registry) Register(identity Identity, password string, accountLimit int64, initialWindow time.Duration) (Session, string, error) {
+	if identity.AccountID <= 0 || identity.Email == "" || identity.ProtocolVersion <= 0 ||
+		(identity.Transport != TransportCookie && identity.Transport != TransportBearer) ||
+		accountLimit <= 0 || initialWindow <= 0 {
+		return Session{}, "", fmt.Errorf("invalid session registration")
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.now()
+	var total, account int64
+	for _, entry := range r.entries {
+		if !entry.validAt(now) {
+			continue
+		}
+		total++
+		if entry.session.AccountID == identity.AccountID {
+			account++
+		}
+	}
+	if total >= r.globalLimit {
+		return Session{}, "", ErrGlobalSessionLimit
+	}
+	if account >= accountLimit {
+		return Session{}, "", ErrAccountSessionLimit
+	}
+	for {
+		var entropy [32]byte
+		if _, err := rand.Read(entropy[:]); err != nil {
+			return Session{}, "", fmt.Errorf("generate session token: %w", err)
+		}
+		token := base64.RawURLEncoding.EncodeToString(entropy[:])
+		id := ID(sha256.Sum256([]byte(token)))
+		if _, exists := r.entries[id]; exists {
+			continue
+		}
+		session := Session{ID: id, Identity: identity}
+		r.entries[id] = &registryEntry{
+			session: session, password: password,
+			expiresAt: now.Add(initialWindow),
+		}
+		return session, token, nil
+	}
+}
+
+// Lookup validates the token, its bound transport and the current protocol
+// revision. Expired sessions are never returned even before maintenance runs.
+func (r *Registry) Lookup(token string, transport Transport, protocolVersion int64) (Session, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.lookup(token, transport, protocolVersion, r.now())
+	if entry == nil {
+		return Session{}, ErrInvalidSession
+	}
+	return entry.session, nil
+}
+
+// Attach validates and reserves the single connection slot atomically. The
+// WebSocket layer owns upgrade handling and must release a failed attachment.
+func (r *Registry) Attach(token string, transport Transport, protocolVersion int64) (Session, Connection, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.lookup(token, transport, protocolVersion, r.now())
+	if entry == nil {
+		return Session{}, Connection{}, ErrInvalidSession
+	}
+	if entry.connected {
+		return Session{}, Connection{}, ErrSessionAlreadyConnected
+	}
+	entry.connected = true
+	entry.expiresAt = time.Time{}
+	entry.generation++
+	return entry.session, Connection{SessionID: entry.session.ID, Generation: entry.generation}, nil
+}
+
+// Detach preserves the session for the caller's resolved reconnection budget.
+// It does not extend an existing disconnected session or resurrect a revoked
+// session. A stale connection handle has no effect.
+func (r *Registry) Detach(connection Connection, retention time.Duration) bool {
+	if retention <= 0 {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[connection.SessionID]
+	if entry == nil || !entry.connected || entry.generation != connection.Generation {
+		return false
+	}
+	entry.connected = false
+	entry.expiresAt = r.now().Add(retention)
+	return true
+}
+
+// Password returns credentials only for a currently valid session. Callers
+// must not persist, log or retain them beyond the authorized operation.
+func (r *Registry) Password(id ID) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[id]
+	if entry == nil || !entry.validAt(r.now()) {
+		return "", ErrInvalidSession
+	}
+	return entry.password, nil
+}
+
+// Invalidate revokes the token and releases the registry's credential
+// reference immediately. The service owns cancellation and connection closure.
+func (r *Registry) Invalidate(id ID) (Session, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[id]
+	if entry == nil {
+		return Session{}, false
+	}
+	delete(r.entries, id)
+	entry.password = ""
+	return entry.session, true
+}
+
+// Expire removes expired disconnected sessions and returns their
+// credential-free identities for resource cleanup by the service.
+func (r *Registry) Expire() []Session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.now()
+	var expired []Session
+	for id, entry := range r.entries {
+		if !entry.validAt(now) {
+			delete(r.entries, id)
+			entry.password = ""
+			expired = append(expired, entry.session)
+		}
+	}
+	return expired
+}
+
+func (r *Registry) lookup(token string, transport Transport, protocolVersion int64, now time.Time) *registryEntry {
+	if len(token) != base64.RawURLEncoding.EncodedLen(32) {
+		return nil
+	}
+	id := ID(sha256.Sum256([]byte(token)))
+	entry := r.entries[id]
+	if entry == nil || !entry.validAt(now) || entry.session.Transport != transport ||
+		entry.session.ProtocolVersion != protocolVersion {
+		return nil
+	}
+	return entry
+}
+
+func (entry *registryEntry) validAt(now time.Time) bool {
+	return entry.connected || now.Before(entry.expiresAt)
+}
