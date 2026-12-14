@@ -173,3 +173,7 @@ Use `modernc.org/sqlite` with Go's standard `database/sql` package for the SQLit
 ## SQLite backups
 
 Use SQLite's `VACUUM INTO` for consistent snapshots of the live database, including committed WAL changes, without copying the main file directly. Publish a completed, synchronized snapshot without overwriting an existing backup. Use the approved UTC filenames and independent `automatic_directory` and `pre_migration_directory` settings. Automatic retention applies only to automatic backups. Pre-migration copies need no marker files and remain available after failures or restarts; remove only the exact copy associated with a successfully committed migration batch. A cleanup failure must be reported without misrepresenting the committed schema. The scheduler shares the database pool and stops before pool shutdown. All schema tables must use explicit persistent identifiers rather than relying on implicit rowids (VACUUM may change implicit rowids). Related requirements: RTDS021–RTDS031.
+
+## SQLite migration versioning
+
+Use SQLite's `PRAGMA user_version` as the persistent application schema version. Version zero denotes an initial schema with no applied migrations. Assign consecutive positive integer versions to migrations in application order; the stored version identifies the last successfully applied migration. Update `user_version` in the same transaction as the corresponding schema changes. Do not introduce a separate migration history table or external migration dependency for version tracking. Related requirements: RTDS019–RTDS024.
