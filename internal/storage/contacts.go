@@ -109,7 +109,7 @@ func CreateContact(ctx context.Context, db *sql.DB, accountID int64, contact Con
 	if err != nil {
 		return 0, fmt.Errorf("create contact: %w", err)
 	}
-	if err := replaceContactValues(ctx, tx, id, contact.Emails, contact.Phones); err != nil {
+	if err := writeContactValues(ctx, tx, id, contact.Emails, contact.Phones, false); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -157,7 +157,7 @@ func UpdateContact(ctx context.Context, db *sql.DB, accountID, id int64, update 
 		}
 		return ErrContactNameAlreadyExists
 	}
-	if err := replaceContactValues(ctx, tx, id, update.Emails, update.Phones); err != nil {
+	if err := writeContactValues(ctx, tx, id, update.Emails, update.Phones, true); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -198,7 +198,8 @@ func hasContactEmails(emails []string) bool {
 
 // Only call after creating the contact or verifying ownership in the same
 // transaction. Nil collections leave the corresponding children unchanged.
-func replaceContactValues(ctx context.Context, tx *sql.Tx, id int64, emails, phones []string) error {
+// Replacement removes previous values; merging only inserts missing values.
+func writeContactValues(ctx context.Context, tx *sql.Tx, id int64, emails, phones []string, replace bool) error {
 	for _, collection := range []struct {
 		values []string
 		remove string
@@ -210,8 +211,10 @@ func replaceContactValues(ctx context.Context, tx *sql.Tx, id int64, emails, pho
 		if collection.values == nil {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, collection.remove, id); err != nil {
-			return fmt.Errorf("remove contact values: %w", err)
+		if replace {
+			if _, err := tx.ExecContext(ctx, collection.remove, id); err != nil {
+				return fmt.Errorf("remove contact values: %w", err)
+			}
 		}
 		for _, value := range collection.values {
 			if _, err := tx.ExecContext(ctx, collection.insert, id, value); err != nil {
@@ -220,4 +223,55 @@ func replaceContactValues(ctx context.Context, tx *sql.Tx, id int64, emails, pho
 		}
 	}
 	return nil
+}
+
+// MergeImportedContact persists one validated imported contact. The import
+// layer handles vCard parsing, invalid address filtering and skipped entries.
+// The returned boolean reports whether the contact was newly created.
+func MergeImportedContact(ctx context.Context, db *sql.DB, accountID int64, contact Contact) (id int64, created bool, err error) {
+	if strings.TrimSpace(contact.Name) == "" || !hasContactEmails(contact.Emails) {
+		return 0, false, ErrInvalidContact
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, fmt.Errorf("begin imported contact merge: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Attempt insertion first to acquire the writer lock without a
+	// read-to-write upgrade. Name equality uses UNICODE_NOCASE.
+	err = tx.QueryRowContext(ctx, `INSERT INTO contacts (account_id, name, organization, notes)
+		VALUES (?, ?, ?, ?) ON CONFLICT(account_id, name) DO NOTHING RETURNING id`,
+		accountID, contact.Name, contact.Organization, contact.Notes).Scan(&id)
+	switch {
+	case err == nil:
+		created = true
+	case errors.Is(err, sql.ErrNoRows):
+		// Retain the identifier and omitted metadata. Separate distinct
+		// imported notes from existing notes with a blank line.
+		err = tx.QueryRowContext(ctx, `UPDATE contacts SET
+			name = ?,
+			organization = COALESCE(?, organization),
+			notes = CASE
+				WHEN ? IS NULL OR ? = '' OR notes = ? THEN notes
+				WHEN notes IS NULL OR notes = '' THEN ?
+				ELSE notes || char(10) || char(10) || ?
+			END
+			WHERE account_id = ? AND name = ? RETURNING id`,
+			contact.Name, contact.Organization,
+			contact.Notes, contact.Notes, contact.Notes, contact.Notes, contact.Notes,
+			accountID, contact.Name).Scan(&id)
+		if err != nil {
+			return 0, false, fmt.Errorf("merge imported contact metadata: %w", err)
+		}
+	default:
+		return 0, false, fmt.Errorf("insert imported contact: %w", err)
+	}
+	if err := writeContactValues(ctx, tx, id, contact.Emails, contact.Phones, false); err != nil {
+		return 0, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, false, fmt.Errorf("commit imported contact merge: %w", err)
+	}
+	return id, created, nil
 }
