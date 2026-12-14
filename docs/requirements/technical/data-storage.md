@@ -786,18 +786,19 @@ If the database schema is newer than the schema supported by the running Postela
 
 Postela must support **scheduled automatic SQLite backups**.
 
-Their frequency, backup directory, and maximum retained backup count must be configurable using the existing layered TOML configuration system (`config.default.toml` and optional `config.toml` overrides).
+Their frequency, automatic-backup directory, separate pre-migration backup directory, and maximum retained automatic-backup count must be configurable using the existing layered TOML configuration system (`config.default.toml` and optional `config.toml` overrides).
 
 Use the following administrative TOML defaults:
 
 ```toml
 [database.backup]
-directory = "backups"
+automatic_directory = "backups/automatic"
+pre_migration_directory = "backups/pre-migration"
 interval_hours = 24
 max_backups = 7
 ```
 
-Create a scheduled backup every 24 hours by default and retain seven valid completed backups, subject to the recovery-point protection in `RTDS027`. Resolve relative backup paths against the directory containing `config.default.toml`, as for the database path in `RTDS030`. The administrator may override the directory, interval in hours, and retention count.
+Create a scheduled backup every 24 hours by default and retain seven valid completed automatic backups. Store automatic and pre-migration backups in their respective independently configurable, distinct directories. Both accept absolute paths; resolve relative paths against the directory containing `config.default.toml`, as for the database path in `RTDS030`. `interval_hours` and `max_backups` apply exclusively to automatic backups. The former `directory` key is obsolete and ignored under RTCA007.
 
 The backup scheduler must be managed by Postela itself, without requiring an external backup scheduler.
 
@@ -813,13 +814,13 @@ A backup must be considered valid only after the consistent backup operation has
 
 #### RTDS027 — Backup retention and failure safety
 
-Postela must enforce the configured maximum number of retained completed backups and remove older backups according to the retention policy.
+Postela must enforce the configured maximum number of retained completed automatic backups and remove older automatic backups according to the retention policy. Pre-migration backups are excluded from automatic retention and have no count or age limit.
 
 **A failed or incomplete backup must never cause an existing valid backup to be deleted.**
 
-The pre-migration backup needed for recovery from an active or failed migration must remain available until the migration/recovery outcome is resolved; routine retention must not remove the only required recovery point.
+A pre-migration backup must remain available throughout an active migration or after a failed or interrupted migration. Delete the exact backup created for a migration batch only after all pending migrations have completed successfully and their changes have committed. Failed or interrupted migrations must retain their recovery copies across restarts. Automatic retention must never remove pre-migration backups, and no unrelated recovery copy may be deleted as a consequence of a successful migration. A cleanup failure must be logged without treating committed migrations as rolled back.
 
-Use UTC timestamps in the completed backup names: `postela-backup-YYYYMMDDTHHMMSSZ.sqlite` for scheduled backups and `postela-pre-migration-YYYYMMDDTHHMMSSZ.sqlite` for pre-migration backups. Apply the shared retention limit across both types, retaining protected recovery points beyond that limit when necessary. Never overwrite an existing backup.
+Use UTC timestamps in the completed backup names: `postela-backup-YYYYMMDDTHHMMSSZ.sqlite` for scheduled backups and `postela-pre-migration-YYYYMMDDTHHMMSSZ.sqlite` for pre-migration backups. Never overwrite an existing backup.
 
 #### RTDS028 — Backup failure handling
 
@@ -858,7 +859,7 @@ Accept absolute paths and resolve relative paths against the directory containin
 
 The SQLite database, its `-wal` and `-shm` auxiliary files, and their containing data directory must have filesystem access limited to the operating-system identity running Postela, subject to the access needed for intended administration and recovery.
 
-The backup directory must be independently configurable and protected against unauthorized access.
+Both backup directories must be independently configurable and protected against unauthorized access.
 
 Data and backup paths must not expose persistent files as publicly served application resources.
 

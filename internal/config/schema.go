@@ -74,9 +74,10 @@ type Config struct {
 		MaxConnections int64  `toml:"max_connections"`
 		BusyTimeoutMS  int64  `toml:"busy_timeout_ms"`
 		Backup         struct {
-			Directory     string `toml:"directory"`
-			IntervalHours int64  `toml:"interval_hours"`
-			MaxBackups    int64  `toml:"max_backups"`
+			AutomaticDirectory    string `toml:"automatic_directory"`
+			PreMigrationDirectory string `toml:"pre_migration_directory"`
+			IntervalHours         int64  `toml:"interval_hours"`
+			MaxBackups             int64  `toml:"max_backups"`
 		} `toml:"backup"`
 	} `toml:"database"`
 	ClientPreferences struct {

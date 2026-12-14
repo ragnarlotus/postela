@@ -49,7 +49,8 @@ max_connections = 4
 busy_timeout_ms = 5000
 
 [database.backup]
-directory = "backups"
+automatic_directory = "backups/automatic"
+pre_migration_directory = "backups/pre-migration"
 interval_hours = 24
 max_backups = 7
 

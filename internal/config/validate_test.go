@@ -69,6 +69,9 @@ func TestValidateRejectsInvalidSettings(t *testing.T) {
 		overrides string
 		key       string
 	}{
+		{"empty automatic backup directory", "[database.backup]\nautomatic_directory = \"\"", "database.backup.automatic_directory"},
+		{"empty migration backup directory", "[database.backup]\npre_migration_directory = \"\"", "database.backup.pre_migration_directory"},
+		{"same backup directory", "[database.backup]\nautomatic_directory = \"backups/shared\"\npre_migration_directory = \"backups/./shared\"", "database.backup"},
 		{"database pool", "[database]\nmax_connections = 0", "database.max_connections"},
 		{"database busy timeout", "[database]\nbusy_timeout_ms = -1", "database.busy_timeout_ms"},
 		{"database busy overflow", "[database]\nbusy_timeout_ms = 2147483648", "database.busy_timeout_ms"},
@@ -136,5 +139,31 @@ func TestDatabaseConfigurationDefaultsAndOverrides(t *testing.T) {
 	}
 	if cfg.Database.MaxConnections != 8 || cfg.Database.BusyTimeoutMS != 2500 || cfg.Database.Path != "data/postela.sqlite" {
 		t.Fatal("database overrides did not preserve unrelated defaults")
+	}
+}
+
+func TestBackupConfigurationDefaultsAndOverrides(t *testing.T) {
+	cfg := loadValidationConfig(t, validDeployment)
+	if cfg.Database.Backup.AutomaticDirectory != "backups/automatic" || cfg.Database.Backup.PreMigrationDirectory != "backups/pre-migration" || cfg.Database.Backup.MaxBackups != 7 || cfg.Database.Backup.IntervalHours != 24 {
+		t.Fatal("unexpected backup defaults")
+	}
+	cfg = loadValidationConfig(t, validDeployment+"\n[database.backup]\nautomatic_directory = \"/mnt/backup/postela\"\n")
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Database.Backup.AutomaticDirectory != "/mnt/backup/postela" || cfg.Database.Backup.PreMigrationDirectory != "backups/pre-migration" || cfg.Database.Backup.MaxBackups != 7 {
+		t.Fatal("backup override did not preserve unrelated defaults")
+	}
+}
+
+func TestObsoleteBackupDirectoryIgnored(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeConfig(t, path, validDeployment+"\n[database.backup]\ndirectory = \"old-backups\"\n")
+	cfg, unknown, err := Load("../../config.default.toml", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(unknown) != 1 || unknown[0] != "database.backup.directory" || cfg.Database.Backup.AutomaticDirectory != "backups/automatic" || cfg.Database.Backup.PreMigrationDirectory != "backups/pre-migration" {
+		t.Fatalf("obsolete backup key not ignored: %v", unknown)
 	}
 }

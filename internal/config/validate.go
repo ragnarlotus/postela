@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -121,12 +122,16 @@ func (c Config) Validate() error {
 	}{
 		{"logging.directory", c.Logging.Directory},
 		{"database.path", c.Database.Path},
-		{"database.backup.directory", c.Database.Backup.Directory},
+		{"database.backup.automatic_directory", c.Database.Backup.AutomaticDirectory},
+		{"database.backup.pre_migration_directory", c.Database.Backup.PreMigrationDirectory},
 	}
 	for _, entry := range paths {
 		if strings.TrimSpace(entry.value) == "" {
 			return fmt.Errorf("%s: must not be empty", entry.key)
 		}
+	}
+	if filepath.Clean(c.Database.Backup.AutomaticDirectory) == filepath.Clean(c.Database.Backup.PreMigrationDirectory) {
+		return fmt.Errorf("database.backup: automatic_directory and pre_migration_directory must be distinct")
 	}
 	if err := c.validateServer(); err != nil {
 		return err

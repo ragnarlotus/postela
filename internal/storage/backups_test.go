@@ -39,13 +39,13 @@ func TestBackupCommittedWALSnapshot(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	b, err := NewBackups(db, dir, "backups", 7)
+	b, err := NewBackups(db, dir, "backups/automatic", "backups/pre-migration", 7)
 	if err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 12, 14, 14, 12, 0, 0, time.FixedZone("CET", 3600))
 	path := createAt(t, b, false, at)
-	if path != filepath.Join(dir, "backups", "postela-backup-20261214T131200Z.sqlite") {
+	if path != filepath.Join(dir, "backups", "automatic", "postela-backup-20261214T131200Z.sqlite") {
 		t.Fatalf("unexpected backup path: %s", path)
 	}
 	if err := tx.Rollback(); err != nil {
@@ -75,27 +75,36 @@ func TestBackupCommittedWALSnapshot(t *testing.T) {
 	}
 }
 
-func TestBackupRetentionProtectsMigrationAcrossRestart(t *testing.T) {
+func TestBackupRetentionAndMigrationCleanup(t *testing.T) {
 	db := openTestDatabase(t, "data/postela.sqlite", 2, 5000)
 	dir := t.TempDir()
-	b, err := NewBackups(db, dir, "backups", 2)
+	b, err := NewBackups(db, dir, "backups/automatic", "backups/pre-migration", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	recovery := createAt(t, b, true, at)
+	anotherRecovery := createAt(t, b, true, at.Add(time.Second))
 	first := createAt(t, b, false, at.Add(time.Second))
 	second := createAt(t, b, false, at.Add(2*time.Second))
-	unrelated := filepath.Join(b.directory, "other.sqlite")
-	if err := os.WriteFile(unrelated, []byte("keep"), 0600); err != nil {
-		t.Fatal(err)
+	if recovery != filepath.Join(dir, "backups", "pre-migration", "postela-pre-migration-20261214T120000Z.sqlite") {
+		t.Fatalf("unexpected migration path: %s", recovery)
 	}
-	restarted, err := NewBackups(db, dir, "backups", 2)
+	unrelated := filepath.Join(b.automaticDirectory, "other.sqlite")
+	// Even a migration-shaped filename in the automatic directory must
+	// never be selected by automatic retention.
+	misplaced := filepath.Join(b.automaticDirectory, "postela-pre-migration-20200101T000000Z.sqlite")
+	for _, path := range []string{unrelated, misplaced} {
+		if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restarted, err := NewBackups(db, dir, "backups/automatic", "backups/pre-migration", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	third := createAt(t, restarted, false, at.Add(3*time.Second))
-	for _, path := range []string{recovery, recovery+pendingSuffix, second, third, unrelated} {
+	for _, path := range []string{recovery, anotherRecovery, second, third, unrelated, misplaced} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatal(err)
 		}
@@ -103,12 +112,27 @@ func TestBackupRetentionProtectsMigrationAcrossRestart(t *testing.T) {
 	if _, err := os.Stat(first); !os.IsNotExist(err) {
 		t.Fatalf("old scheduled backup retained: %v", err)
 	}
-	if err := restarted.ReleaseMigrationBackup(recovery); err != nil {
+	entries, err := os.ReadDir(b.preMigrationDirectory)
+	if err != nil || len(entries) != 2 {
+		t.Fatalf("unexpected migration directory contents: %v, %v", entries, err)
+	}
+	// Creating another migration snapshot must not prune automatic backups.
+	successful := createAt(t, restarted, true, at.Add(4*time.Second))
+	if err := restarted.DeleteMigrationBackup(second); err == nil {
+		t.Fatal("automatic backup accepted for migration cleanup")
+	}
+	if err := restarted.DeleteMigrationBackup(misplaced); err == nil {
+		t.Fatal("migration backup outside its directory accepted for cleanup")
+	}
+	if err := restarted.DeleteMigrationBackup(successful); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{recovery, recovery+pendingSuffix} {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("resolved old recovery point retained: %v", err)
+	if _, err := os.Stat(successful); !os.IsNotExist(err) {
+		t.Fatalf("successful migration backup retained: %v", err)
+	}
+	for _, path := range []string{recovery, anotherRecovery, second, third, unrelated, misplaced} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -116,7 +140,7 @@ func TestBackupRetentionProtectsMigrationAcrossRestart(t *testing.T) {
 func TestFailedBackupPreservesExistingCopies(t *testing.T) {
 	db := openTestDatabase(t, "data/postela.sqlite", 2, 5000)
 	dir := t.TempDir()
-	b, err := NewBackups(db, dir, "backups", 2)
+	b, err := NewBackups(db, dir, "backups/automatic", "backups/pre-migration", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +169,7 @@ func TestFailedBackupPreservesExistingCopies(t *testing.T) {
 	if err != nil || !bytes.Equal(original, after) {
 		t.Fatal("existing backup was overwritten")
 	}
-	entries, err := os.ReadDir(b.directory)
+	entries, err := os.ReadDir(b.automaticDirectory)
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("failed backup left unexpected files: %v, %v", entries, err)
 	}
@@ -160,14 +184,16 @@ func TestBackupRejectsUnprotectedDirectory(t *testing.T) {
 	if err := os.Chmod(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewBackups(db, dir, ".", 7); err == nil {
-		t.Fatal("unprotected backup directory accepted")
+	for _, paths := range [][2]string{{dir, "migration"}, {"automatic", dir}} {
+		if _, err := NewBackups(db, t.TempDir(), paths[0], paths[1], 7); err == nil {
+			t.Fatal("unprotected backup directory accepted")
+		}
 	}
 }
 
 func TestScheduledBackupFailureIsLoggedAndSchedulerContinues(t *testing.T) {
 	db := openTestDatabase(t, "data/postela.sqlite", 2, 5000)
-	b, err := NewBackups(db, t.TempDir(), "backups", 7)
+	b, err := NewBackups(db, t.TempDir(), "backups/automatic", "backups/pre-migration", 7)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,4 +228,48 @@ func (w *cancelAfterLogs) Write(p []byte) (int, error) {
 		w.cancel()
 	}
 	return n, err
+}
+
+func TestBackupRejectsSameDirectory(t *testing.T) {
+	db := openTestDatabase(t, "data/postela.sqlite", 2, 5000)
+	dir := t.TempDir()
+	automatic := filepath.Join(dir, "automatic")
+	if err := os.Mkdir(automatic, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(dir, "alias")
+	if err := os.Symlink(automatic, alias); err != nil {
+		t.Fatal(err)
+	}
+	for _, migration := range []string{"automatic", automatic, alias} {
+		if _, err := NewBackups(db, dir, "automatic", migration, 7); err == nil {
+			t.Fatal("same backup directory accepted")
+		}
+	}
+}
+
+func TestMigrationBackupFailurePreservesExistingCopies(t *testing.T) {
+	db := openTestDatabase(t, "data/postela.sqlite", 2, 5000)
+	b, err := NewBackups(db, t.TempDir(), "automatic", "migration", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	recovery := createAt(t, b, true, at)
+	automatic := createAt(t, b, false, at)
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.create(context.Background(), true, at.Add(time.Second)); err == nil {
+		t.Fatal("backup from closed database accepted")
+	}
+	for _, path := range []string{recovery, automatic} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, err := os.ReadDir(b.preMigrationDirectory)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("failed migration backup left unexpected files: %v, %v", entries, err)
+	}
 }
