@@ -181,3 +181,35 @@ func validClientID(id string) bool {
 	}
 	return true
 }
+
+// LoginResponse is the successful HTTPS login envelope. Token is present only
+// in bearer mode. ClientPreferences is null without a client_id; otherwise it
+// is an object, even when that application has not stored preferences.
+type LoginResponse struct {
+	Email             string                     `json:"email"`
+	Token             string                     `json:"token,omitempty"`
+	ServerConfig      LoginServerConfig          `json:"server_config"`
+	UserPreferences   map[string]json.RawMessage `json:"user_preferences"`
+	ClientPreferences map[string]json.RawMessage `json:"client_preferences"`
+}
+
+// LoginServerConfig is the explicit public projection of administrator
+// settings required by RTCA015, never the complete deployment configuration.
+type LoginServerConfig struct {
+	ReconnectAttempts             int64  `json:"reconnect_attempts"`
+	ReconnectIntervalMS           int64  `json:"reconnect_interval_ms"`
+	ConnectTimeoutMS               int64  `json:"connect_timeout_ms"`
+	PageSizeMin                    int64  `json:"page_size_min"`
+	PageSizeMax                    int64  `json:"page_size_max"`
+	SearchMaxResults               int64  `json:"search_max_results"`
+	AllowDeleteNonemptyFolders     bool   `json:"allow_delete_nonempty_folders"`
+	AllowRecursiveFolderDeletion  bool   `json:"allow_recursive_folder_deletion"`
+	AllowDeleteSpecialFolders      bool   `json:"allow_delete_special_folders"`
+	SearchSortBy                   string `json:"search_sort_by"`
+	SearchSortDirection            string `json:"search_sort_direction"`
+	MaxPreferencesPerClient        int64  `json:"max_preferences_per_client"`
+	ClientPreferencesMaxKeyChars   int64  `json:"client_preferences_max_key_chars"`
+	ClientPreferencesMaxValueBytes int64  `json:"client_preferences_max_value_bytes"`
+	MaxAttachmentSize              int64  `json:"max_attachment_size"`
+	MaxMessageSize                 int64  `json:"max_message_size"`
+}
