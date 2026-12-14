@@ -31,3 +31,5 @@ The approved functional and technical requirements and [architecture design](./a
 ## Continuous integration
 
 Use GitHub Actions to run `go test ./...` and `go vet ./...` on pushes and pull requests. Use Go 1.27.5 initially for development and CI, updating to newer compatible stable releases. The module's minimum Go directive is independent of the selected CI toolchain. Verify actual CI results before treating an increment as tested.
+
+Phase 02: SQLite driver `modernc.org/sqlite` v1.64.0 was validated by GitHub Actions (run 49289187077) with Go 1.27.5, CGO disabled, and FreeBSD amd64 cross-compilation. The dependency and compatibility test are incorporated; production connection initialization, migrations and persistence remain to be implemented.
