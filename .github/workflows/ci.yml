@@ -32,3 +32,18 @@ jobs:
       - name: Static analysis
         if: ${{ !cancelled() }}
         run: go vet ./...
+
+      # Temporary Phase 03 dependency compatibility probe. Remove after
+      # the resolved version and dependency checksums have been recorded.
+      - name: IMAP dependency compatibility probe
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          go list -m -json github.com/kiliant/go-imap@latest
+          go get github.com/kiliant/go-imap/imapclient@latest
+          go list -m -json github.com/kiliant/go-imap
+          go build github.com/kiliant/go-imap/imapclient
+          GOOS=freebsd GOARCH=amd64 go build github.com/kiliant/go-imap/imapclient
+          go test ./...
+          go vet ./...
+          git diff -- go.mod go.sum
