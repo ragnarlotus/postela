@@ -165,3 +165,7 @@ Historical references: Postela 01, 2026-11-14, 10:47–12:03; Postela 02, 2026-1
 ## TOML library
 
 Use `github.com/BurntSushi/toml` v1.6.0 for TOML decoding and unknown-key identification. Postela owns key-level merging and effective configuration validation. Related requirements: RTCA004–RTCA007.
+
+## SQLite driver
+
+Use `modernc.org/sqlite` with Go's standard `database/sql` package for the SQLite persistence layer. Avoid CGO and a C compiler requirement. Use connection-specific initialization for foreign-key enforcement and busy handling, and verify WAL mode. Validate the selected driver version with the project's Go toolchain before consolidating the dependency. Related requirements: RTDS001–RTDS005.
