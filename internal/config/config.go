@@ -17,13 +17,13 @@ import (
 func Load(defaultPath, overridePath string) (Config, []string, error) {
 	var defaults map[string]any
 	if _, err := toml.DecodeFile(defaultPath, &defaults); err != nil {
-		return Config{}, nil, fmt.Errorf("load default configuration: %w", err)
+		return Config{}, nil, configurationError("load default configuration", err)
 	}
 
 	var overrides map[string]any
 	if _, err := toml.DecodeFile(overridePath, &overrides); err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			return Config{}, nil, fmt.Errorf("load configuration overrides: %w", err)
+			return Config{}, nil, configurationError("load configuration overrides", err)
 		}
 	}
 	mergeTables(defaults, overrides)
@@ -37,7 +37,7 @@ func Load(defaultPath, overridePath string) (Config, []string, error) {
 	var cfg Config
 	metadata, err := toml.NewDecoder(&merged).Decode(&cfg)
 	if err != nil {
-		return Config{}, nil, fmt.Errorf("decode effective configuration: %w", err)
+		return Config{}, nil, configurationError("decode effective configuration", err)
 	}
 	unknown := make([]string, 0)
 	for _, key := range metadata.Undecoded() {
@@ -57,4 +57,18 @@ func mergeTables(base, overrides map[string]any) {
 		}
 		base[key] = value
 	}
+}
+
+// TOML parse errors can contain the literal that failed to parse. Preserve
+// the key and location without exposing the original value or source line.
+// Ordinary decoder type errors contain the key and types, not raw values.
+func configurationError(stage string, err error) error {
+	var parseError toml.ParseError
+	if errors.As(err, &parseError) {
+		if parseError.LastKey != "" {
+			return fmt.Errorf("%s: invalid TOML syntax or value at line %d (key %q)", stage, parseError.Position.Line, parseError.LastKey)
+		}
+		return fmt.Errorf("%s: invalid TOML syntax or value at line %d", stage, parseError.Position.Line)
+	}
+	return fmt.Errorf("%s: %w", stage, err)
 }
