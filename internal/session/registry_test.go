@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -20,9 +21,16 @@ func testRegistry(t *testing.T, globalLimit int64) *Registry {
 
 func testIdentity(accountID int64) Identity {
 	return Identity{
-		AccountID: accountID, Email: "user@example.com", ClientID: "test-client",
+		AccountID: accountID, Email: fmt.Sprintf("user%d@example.com", accountID), ClientID: "test-client",
 		Transport: TransportCookie, ProtocolVersion: 1,
 	}
+}
+
+// registerTestSession models the persistence of a known fixture account.
+func registerTestSession(r *Registry, identity Identity, password string, limit int64, window time.Duration) (Session, string, error) {
+	id := identity.AccountID
+	identity.AccountID = 0
+	return r.Register(identity, password, limit, window, func() (int64, error) { return id, nil })
 }
 
 // attachTestConnection represents an already successful WebSocket upgrade.
@@ -41,12 +49,12 @@ func attachTestConnection(r *Registry, token string, transport Transport, versio
 func TestRegistryTokensAndBindings(t *testing.T) {
 	r := testRegistry(t, 10)
 	identity := testIdentity(1)
-	first, token1, err := r.Register(identity, "first-password", 3, time.Minute)
+	first, token1, err := registerTestSession(r, identity, "first-password", 3, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
 	identity.Transport = TransportBearer
-	second, token2, err := r.Register(identity, "second-password", 3, time.Minute)
+	second, token2, err := registerTestSession(r, identity, "second-password", 3, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +112,7 @@ func TestRegistryConnectionLifetime(t *testing.T) {
 	r := testRegistry(t, 1)
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	r.now = func() time.Time { return now }
-	s, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	s, token, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,21 +158,21 @@ func TestRegistryLimitsIncludeDisconnectedSessions(t *testing.T) {
 	r := testRegistry(t, 2)
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	r.now = func() time.Time { return now }
-	first, _, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	first, _, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.Register(testIdentity(1), "password", 1, time.Minute); !errors.Is(err, ErrAccountSessionLimit) {
+	if _, _, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute); !errors.Is(err, ErrAccountSessionLimit) {
 		t.Fatal("account limit ignored")
 	}
-	if _, _, err := r.Register(testIdentity(2), "password", 3, time.Hour); err != nil {
+	if _, _, err := registerTestSession(r, testIdentity(2), "password", 3, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.Register(testIdentity(3), "password", 3, time.Minute); !errors.Is(err, ErrGlobalSessionLimit) {
+	if _, _, err := registerTestSession(r, testIdentity(3), "password", 3, time.Minute); !errors.Is(err, ErrGlobalSessionLimit) {
 		t.Fatal("global limit ignored")
 	}
 	now = now.Add(time.Minute)
-	if _, _, err := r.Register(testIdentity(1), "password", 1, time.Minute); err != nil {
+	if _, _, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute); err != nil {
 		t.Fatal("expired session consumed capacity")
 	}
 	expired := r.Expire()
@@ -181,7 +189,7 @@ func TestRegistryConcurrentAdmission(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, _, err := r.Register(testIdentity(1), "password", 3, time.Minute); err == nil {
+			if _, _, err := registerTestSession(r, testIdentity(1), "password", 3, time.Minute); err == nil {
 				successful.Add(1)
 			} else if !errors.Is(err, ErrAccountSessionLimit) {
 				t.Error(err)
@@ -199,10 +207,10 @@ func TestRegistryRejectsUnresolvedLimits(t *testing.T) {
 		t.Fatal("unresolved global limit accepted")
 	}
 	r := testRegistry(t, 1)
-	if _, _, err := r.Register(testIdentity(1), "password", 0, time.Minute); err == nil {
+	if _, _, err := registerTestSession(r, testIdentity(1), "password", 0, time.Minute); err == nil {
 		t.Fatal("unresolved account limit accepted")
 	}
-	if _, _, err := r.Register(testIdentity(1), "password", 1, 0); err == nil {
+	if _, _, err := registerTestSession(r, testIdentity(1), "password", 1, 0); err == nil {
 		t.Fatal("unresolved initial window accepted")
 	}
 	if len(r.entries) != 0 {
@@ -217,7 +225,7 @@ func TestRegistryAccountSessions(t *testing.T) {
 
 	firstIdentity := testIdentity(1)
 	firstIdentity.ClientID = "desktop"
-	first, token1, err := r.Register(firstIdentity, "first-password", 5, time.Minute)
+	first, token1, err := registerTestSession(r, firstIdentity, "first-password", 5, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +235,7 @@ func TestRegistryAccountSessions(t *testing.T) {
 	}
 	secondIdentity := testIdentity(1)
 	secondIdentity.ClientID = "mobile"
-	second, token2, err := r.Register(secondIdentity, "second-password", 5, time.Minute)
+	second, token2, err := registerTestSession(r, secondIdentity, "second-password", 5, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,15 +245,15 @@ func TestRegistryAccountSessions(t *testing.T) {
 	}
 	thirdIdentity := testIdentity(1)
 	thirdIdentity.ClientID = ""
-	third, _, err := r.Register(thirdIdentity, "third-password", 5, time.Hour)
+	third, _, err := registerTestSession(r, thirdIdentity, "third-password", 5, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expired, _, err := r.Register(testIdentity(1), "expired-password", 5, time.Minute)
+	expired, _, err := registerTestSession(r, testIdentity(1), "expired-password", 5, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _, err := r.Register(testIdentity(2), "other-password", 5, time.Hour)
+	other, _, err := registerTestSession(r, testIdentity(2), "other-password", 5, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +298,7 @@ func TestRegistryInvalidateAccount(t *testing.T) {
 	r := testRegistry(t, 10)
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	r.now = func() time.Time { return now }
-	first, token1, err := r.Register(testIdentity(1), "first-password", 5, time.Minute)
+	first, token1, err := registerTestSession(r, testIdentity(1), "first-password", 5, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,15 +306,15 @@ func TestRegistryInvalidateAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, token2, err := r.Register(testIdentity(1), "second-password", 5, time.Hour)
+	second, token2, err := registerTestSession(r, testIdentity(1), "second-password", 5, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expired, token3, err := r.Register(testIdentity(1), "expired-password", 5, time.Minute)
+	expired, token3, err := registerTestSession(r, testIdentity(1), "expired-password", 5, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, otherToken, err := r.Register(testIdentity(2), "other-password", 5, time.Hour)
+	other, otherToken, err := registerTestSession(r, testIdentity(2), "other-password", 5, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +371,7 @@ func TestRegistryFailedUpgradePreservesOriginalDeadline(t *testing.T) {
 	r := testRegistry(t, 1)
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	r.now = func() time.Time { return now }
-	s, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	s, token, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +408,7 @@ func TestRegistryUpgradeCannotConfirmExpiredOrRevokedSession(t *testing.T) {
 		r := testRegistry(t, 1)
 		now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 		r.now = func() time.Time { return now }
-		s, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+		s, token, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -431,7 +439,7 @@ func TestRegistryAttachmentGenerationAndReconnectDeadline(t *testing.T) {
 	r := testRegistry(t, 1)
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	r.now = func() time.Time { return now }
-	s, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	s, token, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +480,7 @@ func TestRegistryAttachmentGenerationAndReconnectDeadline(t *testing.T) {
 
 func TestRegistryConcurrentUpgradeReservation(t *testing.T) {
 	r := testRegistry(t, 1)
-	_, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	_, token, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -492,5 +500,76 @@ func TestRegistryConcurrentUpgradeReservation(t *testing.T) {
 	wg.Wait()
 	if successes.Load() != 1 {
 		t.Fatal("multiple concurrent upgrade reservations accepted")
+	}
+}
+
+func TestRegistryAdmissionBeforePersistence(t *testing.T) {
+	r := testRegistry(t, 2)
+	identity := testIdentity(1)
+	identity.AccountID = 0
+	calls := 0
+	persist := func() (int64, error) {
+		calls++
+		return 1, nil
+	}
+	if _, _, err := r.Register(identity, "password", 1, time.Minute, persist); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Register(identity, "password", 1, time.Minute, persist); !errors.Is(err, ErrAccountSessionLimit) {
+		t.Fatal("account limit ignored")
+	}
+	if calls != 1 {
+		t.Fatal("rejected admission invoked persistence")
+	}
+	if _, _, err := registerTestSession(r, testIdentity(2), "password", 1, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	identity.Email = "new@example.com"
+	if _, _, err := r.Register(identity, "password", 1, time.Minute, persist); !errors.Is(err, ErrGlobalSessionLimit) {
+		t.Fatal("global limit ignored")
+	}
+	if calls != 1 {
+		t.Fatal("global rejection invoked persistence")
+	}
+}
+
+func TestRegistryPersistenceFailureReleasesAdmission(t *testing.T) {
+	r := testRegistry(t, 1)
+	identity := testIdentity(1)
+	identity.AccountID = 0
+	failure := errors.New("persistence failure")
+	s, token, err := r.Register(identity, "password", 1, time.Minute, func() (int64, error) {
+		if len(r.AccountSessions(1)) != 0 {
+			t.Fatal("session visible before persistence")
+		}
+		return 0, failure
+	})
+	if !errors.Is(err, failure) || token != "" || s != (Session{}) || len(r.entries) != 0 {
+		t.Fatal("failed persistence published a session")
+	}
+	if _, _, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute); err != nil {
+		t.Fatal("failed persistence consumed capacity")
+	}
+}
+
+func TestRegistryInitialDeadlineStartsAfterPersistence(t *testing.T) {
+	r := testRegistry(t, 1)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	identity := testIdentity(1)
+	identity.AccountID = 0
+	s, token, err := r.Register(identity, "password", 1, time.Minute, func() (int64, error) {
+		now = now.Add(time.Hour)
+		return 1, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.Lookup(token, TransportCookie, 1); err != nil || got != s {
+		t.Fatal("persistence consumed initial connection window")
+	}
+	now = now.Add(time.Minute)
+	if _, err := r.Lookup(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("initial deadline not enforced")
 	}
 }

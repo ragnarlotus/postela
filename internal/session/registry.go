@@ -64,6 +64,8 @@ type registryEntry struct {
 // and WebSocket transports. The service must coordinate monitoring ownership,
 // storage, and resource cleanup around registration and invalidation.
 type Registry struct {
+	// Serialize only login completion, not IMAP authentication or monitoring.
+	admissionMu sync.Mutex
 	mu          sync.Mutex
 	entries     map[ID]*registryEntry
 	globalLimit int64
@@ -81,20 +83,28 @@ func NewRegistry(globalLimit int64) (*Registry, error) {
 	}, nil
 }
 
-// Register must be called only after independent IMAP authentication and
-// successful login prerequisites. Limits are checked atomically with insertion.
-// The caller supplies the resolved account limit and first-connection window;
-// this layer does not define timeout defaults or an automatic sizing formula.
+// Register completes admission only after independent IMAP authentication
+// and all login prerequisites, while the caller coordinates the account's
+// lifecycle (including monitoring, deletion and preference operations).
+// identity must contain the authenticated email but no AccountID yet.
+// persist must commit the login transaction and return its positive account
+// ID, or return an error without committing. It must not call Register.
+// Capacity is checked and the token generated before persistence; a session
+// becomes visible only after persistence succeeds. The admission mutex
+// serializes this short completion stage, while the state mutex is never
+// held during persistence. No other login can consume the available slot.
 // The raw token is returned once and is not retained by the registry.
-func (r *Registry) Register(identity Identity, password string, accountLimit int64, initialWindow time.Duration) (Session, string, error) {
-	if identity.AccountID <= 0 || identity.Email == "" || identity.ProtocolVersion <= 0 ||
+func (r *Registry) Register(identity Identity, password string, accountLimit int64, initialWindow time.Duration, persist func() (int64, error)) (Session, string, error) {
+	if identity.AccountID != 0 || identity.Email == "" || identity.ProtocolVersion <= 0 ||
 		(identity.Transport != TransportCookie && identity.Transport != TransportBearer) ||
-		accountLimit <= 0 || initialWindow <= 0 {
+		accountLimit <= 0 || initialWindow <= 0 || persist == nil {
 		return Session{}, "", fmt.Errorf("invalid session registration")
 	}
 
+	r.admissionMu.Lock()
+	defer r.admissionMu.Unlock()
+
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	now := r.now()
 	var total, account int64
 	for _, entry := range r.entries {
@@ -102,33 +112,51 @@ func (r *Registry) Register(identity Identity, password string, accountLimit int
 			continue
 		}
 		total++
-		if entry.session.AccountID == identity.AccountID {
+		if entry.session.Email == identity.Email {
 			account++
 		}
 	}
+	r.mu.Unlock()
 	if total >= r.globalLimit {
 		return Session{}, "", ErrGlobalSessionLimit
 	}
 	if account >= accountLimit {
 		return Session{}, "", ErrAccountSessionLimit
 	}
+
+	var token string
+	var id ID
 	for {
 		var entropy [32]byte
 		if _, err := rand.Read(entropy[:]); err != nil {
 			return Session{}, "", fmt.Errorf("generate session token: %w", err)
 		}
-		token := base64.RawURLEncoding.EncodeToString(entropy[:])
-		id := ID(sha256.Sum256([]byte(token)))
-		if _, exists := r.entries[id]; exists {
-			continue
+		token = base64.RawURLEncoding.EncodeToString(entropy[:])
+		id = ID(sha256.Sum256([]byte(token)))
+		r.mu.Lock()
+		_, exists := r.entries[id]
+		r.mu.Unlock()
+		if !exists {
+			break
 		}
-		session := Session{ID: id, Identity: identity}
-		r.entries[id] = &registryEntry{
-			session: session, password: password,
-			expiresAt: now.Add(initialWindow),
-		}
-		return session, token, nil
 	}
+
+	accountID, err := persist()
+	if err != nil {
+		return Session{}, "", fmt.Errorf("persist authenticated login: %w", err)
+	}
+	if accountID <= 0 {
+		return Session{}, "", fmt.Errorf("login persistence returned invalid account ID")
+	}
+	identity.AccountID = accountID
+	s := Session{ID: id, Identity: identity}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.entries[id] = &registryEntry{
+		session: s, password: password,
+		expiresAt: r.now().Add(initialWindow),
+	}
+	return s, token, nil
 }
 
 // Lookup validates the token, its bound transport and the current protocol

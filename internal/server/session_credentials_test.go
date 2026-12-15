@@ -166,8 +166,8 @@ func TestRequestSessionCredentialsRegistryBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bound := range []session.Transport{session.TransportCookie, session.TransportBearer} {
-		identity := session.Identity{AccountID:1,Email:"user@example.com",Transport:bound,ProtocolVersion:protocol.Version}
-		registered, token, err := registry.Register(identity,"password",3,time.Minute)
+		identity := session.Identity{Email:"user@example.com",Transport:bound,ProtocolVersion:protocol.Version}
+		registered, token, err := registry.Register(identity,"password",3,time.Minute,func() (int64,error) { return 1,nil })
 		if err != nil {
 			t.Fatal(err)
 		}
