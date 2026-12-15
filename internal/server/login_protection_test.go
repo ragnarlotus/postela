@@ -65,7 +65,7 @@ func TestLoginProtectionRejectsBlockedIPBeforeBody(t *testing.T) {
 			req.Header.Set("X-Forwarded-For",ip.String())
 			req.Body=forbiddenLoginBody{t:t}
 			rec:=httptest.NewRecorder()
-			_, gotIP, failure:=p.readRequest(rec,req,4096)
+			_, gotIP, failure:=p.readRequest(rec,req)
 			if failure==nil||failure.Status!=http.StatusTooManyRequests||failure.Error.Code!="authentication-blocked"||gotIP!=ip{
 				t.Fatal("blocked IP was not rejected before inspecting input")
 			}
@@ -87,7 +87,7 @@ func TestLoginProtectionRejectsBlockedIPBeforeBody(t *testing.T) {
 			req.RemoteAddr="127.0.0.1:12345"
 			req.Header.Set("X-Forwarded-For","198.51.100.11")
 			req.Header.Set("Content-Type","application/json")
-			request,_,failure:=p.readRequest(httptest.NewRecorder(),req,4096)
+			request,_,failure:=p.readRequest(httptest.NewRecorder(),req)
 			if failure!=nil||request.Email!="user@example.com"{
 				t.Fatal("unrelated client was blocked")
 			}
@@ -124,23 +124,21 @@ func TestLoginProtectionValidatesJSONWithoutCountingInputFailures(t *testing.T) 
 	p:=testLoginProtection(t,false,io.Discard)
 	for _,tc:=range []struct{
 		name,contentType,body,origin,wantCode string
-		limit int64
 	}{
-		{"valid","application/json; charset=utf-8",validLoginJSON,"","",4096},
-		{"missing content type","",validLoginJSON,"","invalid-login-request",4096},
-		{"form","application/x-www-form-urlencoded",validLoginJSON,"","invalid-login-request",4096},
-		{"text","text/plain",validLoginJSON,"","invalid-login-request",4096},
-		{"oversize","application/json",validLoginJSON,"","invalid-login-request",10},
-		{"incompatible","application/json",`{"email":"user@example.com","password":"password","protocol_version":2}`,"","incompatible-protocol",4096},
-		{"missing revision","application/json",`{"email":"user@example.com","password":"password"}`,"","invalid-protocol-version",4096},
-		{"browser bearer","application/json",`{"email":"user@example.com","password":"password","protocol_version":1,"session_transport":"bearer"}`,"https://client.example.test:9443","invalid-login-request",4096},
+		{"valid","application/json; charset=utf-8",validLoginJSON,"",""},
+		{"missing content type","",validLoginJSON,"","invalid-login-request"},
+		{"form","application/x-www-form-urlencoded",validLoginJSON,"","invalid-login-request"},
+		{"text","text/plain",validLoginJSON,"","invalid-login-request"},
+		{"incompatible","application/json",`{"email":"user@example.com","password":"password","protocol_version":2}`,"","incompatible-protocol"},
+		{"missing revision","application/json",`{"email":"user@example.com","password":"password"}`,"","invalid-protocol-version"},
+		{"browser bearer","application/json",`{"email":"user@example.com","password":"password","protocol_version":1,"session_transport":"bearer"}`,"https://client.example.test:9443","invalid-login-request"},
 	}{
 		t.Run(tc.name,func(t *testing.T){
 			req:=httptest.NewRequest("POST","https://mail.example.test:8443/login",strings.NewReader(tc.body))
 			req.RemoteAddr="198.51.100.10:12345"
 			if tc.contentType!=""{req.Header.Set("Content-Type",tc.contentType)}
 			if tc.origin!=""{req.Header.Set("Origin",tc.origin)}
-			request,ip,failure:=p.readRequest(httptest.NewRecorder(),req,tc.limit)
+			request,ip,failure:=p.readRequest(httptest.NewRecorder(),req)
 			if tc.wantCode==""{
 				if failure!=nil||request.Password!="sensitive-password"{t.Fatal("valid request rejected")}
 			}else if failure==nil||failure.Error.Code!=tc.wantCode{
@@ -158,5 +156,45 @@ func TestRetryAfterSeconds(t *testing.T) {
 		{0,1},{-time.Second,1},{time.Millisecond,1},{time.Second,1},{time.Second+time.Millisecond,2},{30*time.Second,30},
 	}{
 		if got:=retryAfterSeconds(now.Add(tc.remaining),now);got!=tc.want{t.Fatalf("Retry-After = %d; want %d",got,tc.want)}
+	}
+}
+
+func TestLoginProtectionBodySizeBoundary(t *testing.T) {
+	p := testLoginProtection(t, false, io.Discard)
+	// Use a valid JSON object with trailing whitespace to isolate the
+	// total body-size policy from field validation.
+	for _, size := range []int{16383, 16384, 16385} {
+		for _, unknownLength := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/unknown-length=%t", size, unknownLength), func(t *testing.T) {
+				raw := validLoginJSON + strings.Repeat(" ", size-len(validLoginJSON))
+				req := httptest.NewRequest("POST", "https://mail.example.test:8443/login", strings.NewReader(raw))
+				req.RemoteAddr = "198.51.100.10:12345"
+				req.Header.Set("Content-Type", "application/json")
+				if unknownLength {
+					req.ContentLength = -1
+				}
+				request, ip, failure := p.readRequest(httptest.NewRecorder(), req)
+				if size <= 16384 {
+					if failure != nil || request.Email != "user@example.com" {
+						t.Fatal("valid body within limit rejected")
+					}
+				} else if failure == nil || failure.Status != http.StatusBadRequest || failure.Error.Code != "invalid-login-request" {
+					t.Fatal("oversized body not rejected with the approved error")
+				}
+				if until, err := p.limiter.BlockedUntil(ip); err != nil || !until.IsZero() {
+					t.Fatal("body size validation changed the authentication block")
+				}
+			})
+		}
+	}
+	// The rejected oversized requests must not contribute even one failure.
+	ip := netip.MustParseAddr("198.51.100.10")
+	for i := 0; i < 2; i++ {
+		if err := p.recordFailure(ip, imap.ErrInvalidCredentials); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if until, err := p.limiter.BlockedUntil(ip); err != nil || !until.IsZero() {
+		t.Fatal("body size rejection contributed to the authentication failure count")
 	}
 }

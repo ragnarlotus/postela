@@ -18,6 +18,8 @@ import (
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
+const maxLoginBodyBytes = 16 * 1024
+
 // loginProtection owns the process-wide IP-based login limiter. The HTTP
 // endpoint must enforce HTTPS, method and Origin before calling readRequest,
 // and the service lifecycle must periodically prune obsolete limiter entries.
@@ -48,11 +50,10 @@ func newLoginProtection(cfg config.Config, proxies TrustedProxies, logger *slog.
 }
 
 // readRequest checks the trusted client IP and its block before inspecting
-// the body or Content-Type. maxBodyBytes is supplied by the endpoint's
-// resolved request-size policy; no resource-sizing default is chosen here.
+// the body or Content-Type. RTCA015 fixes the maximum JSON body at 16 KiB.
 // A failure must stop login before account lookup or IMAP authentication.
 // Retry-After is the only header this function may set.
-func (p *loginProtection) readRequest(w http.ResponseWriter, r *http.Request, maxBodyBytes int64) (protocol.LoginRequest, netip.Addr, *protocol.HTTPError) {
+func (p *loginProtection) readRequest(w http.ResponseWriter, r *http.Request) (protocol.LoginRequest, netip.Addr, *protocol.HTTPError) {
 	ip, err := p.proxies.ClientIP(r)
 	if err != nil {
 		p.logger.Warn("invalid login peer information", "subsystem", "authentication", "operation", "login")
@@ -77,14 +78,14 @@ func (p *loginProtection) readRequest(w http.ResponseWriter, r *http.Request, ma
 	// The login contract is JSON. Do not accept form or text bodies, which
 	// can be sent by cross-origin browser forms without a CORS preflight.
 	contentTypes := r.Header.Values("Content-Type")
-	if len(contentTypes) != 1 || r.Body == nil || maxBodyBytes <= 0 {
+	if len(contentTypes) != 1 || r.Body == nil {
 		return protocol.LoginRequest{}, ip, p.rejectInput(ip, invalidLoginRequest())
 	}
 	mediaType, _, err := mime.ParseMediaType(contentTypes[0])
 	if err != nil || mediaType != "application/json" {
 		return protocol.LoginRequest{}, ip, p.rejectInput(ip, invalidLoginRequest())
 	}
-	body := http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	body := http.MaxBytesReader(w, r.Body, maxLoginBodyBytes)
 	defer body.Close()
 	raw, err := io.ReadAll(body)
 	if err != nil {

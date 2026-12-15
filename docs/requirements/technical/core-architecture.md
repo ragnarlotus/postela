@@ -179,6 +179,8 @@ Bind the chosen transport to the session. Validate the session credential using 
 
 The initial login and session creation must use HTTPS.
 
+The login request body must be JSON (`application/json`) and must not exceed 16 KiB (16,384 bytes), including JSON syntax and whitespace. This is a fixed implementation limit, not a configurable TOML setting. Reject larger bodies with HTTP `400 Bad Request` and `invalid-login-request`, without attempting IMAP authentication or incrementing the failed-authentication-attempt counter. Enforce the limit regardless of whether a Content-Length is available, after the blocked-IP check under RTCA017.
+
 Use the following JSON login request structure:
 
 ```json
