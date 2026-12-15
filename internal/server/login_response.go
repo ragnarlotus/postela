@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 
 	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/protocol"
@@ -71,4 +72,32 @@ func loginResponse(identity session.Identity, token string, serverConfig protoco
 		response.ClientPreferences = clientPreferences
 	}
 	return response, nil
+}
+
+// writeLoginSuccess delivers a completed login using exactly one transport.
+// Marshal the entire body before setting the credential cookie or sending
+// headers. Call only after HTTPS/origin enforcement and session admission.
+// On a write error the caller owns revocation and cleanup; the response may
+// already have been partially delivered.
+func writeLoginSuccess(w http.ResponseWriter, identity session.Identity, token string, serverConfig protocol.LoginServerConfig,
+	userPreferences, clientPreferences map[string]json.RawMessage) error {
+	if !validSessionToken(token) {
+		return fmt.Errorf("invalid session token format")
+	}
+	response, err := loginResponse(identity, token, serverConfig, userPreferences, clientPreferences)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(response)
+	if err != nil {
+		return fmt.Errorf("encode login response: %w", err)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if identity.Transport == session.TransportCookie {
+		http.SetCookie(w, sessionCookie(token))
+	}
+	w.WriteHeader(http.StatusOK)
+	_, err = w.Write(body)
+	return err
 }

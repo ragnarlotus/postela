@@ -163,6 +163,8 @@ The backend must manage token validation, expiration, and immediate revocation. 
 
 For browser clients, authentication must use cookies with appropriate `HttpOnly`, `Secure`, and `SameSite` attributes, so client-side JavaScript does not need direct access to the session token.
 
+The session cookie is named `__Host-postela_session` and uses `HttpOnly`, `Secure`, `SameSite=Strict`, and `Path=/`. Do not specify `Domain`, `Expires`, or `Max-Age`: it is a host-only browser-session cookie, and backend session validity remains authoritative. Cookie-based browser clients must operate in the same HTTPS site as the backend; different authorized origins within that site may use different subdomains or ports. Origin validation remains mandatory. Authorized origins do not override the browser's SameSite restrictions.
+
 Native and other non-browser clients must be able to present the same kind of opaque session token using `Authorization: Bearer`.
 
 Session tokens must not be placed in URLs or stored in browser `localStorage` or `sessionStorage`.
