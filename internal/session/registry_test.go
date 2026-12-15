@@ -25,6 +25,19 @@ func testIdentity(accountID int64) Identity {
 	}
 }
 
+// attachTestConnection represents an already successful WebSocket upgrade.
+func attachTestConnection(r *Registry, token string, transport Transport, version int64) (Session, Connection, error) {
+	s, connection, err := r.ReserveAttachment(token, transport, version)
+	if err != nil {
+		return Session{}, Connection{}, err
+	}
+	if err := r.ConfirmAttachment(connection); err != nil {
+		r.CancelAttachment(connection)
+		return Session{}, Connection{}, err
+	}
+	return s, connection, nil
+}
+
 func TestRegistryTokensAndBindings(t *testing.T) {
 	r := testRegistry(t, 10)
 	identity := testIdentity(1)
@@ -95,19 +108,19 @@ func TestRegistryConnectionLifetime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, first, err := r.Attach(token, TransportCookie, 1)
+	_, first, err := attachTestConnection(r, token, TransportCookie, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Hour)
-	if _, _, err := r.Attach(token, TransportCookie, 1); !errors.Is(err, ErrSessionAlreadyConnected) {
+	if _, _, err := attachTestConnection(r, token, TransportCookie, 1); !errors.Is(err, ErrSessionAlreadyConnected) {
 		t.Fatal("duplicate connection accepted")
 	}
 	if !r.Detach(first, time.Minute) {
 		t.Fatal("detach failed")
 	}
 	now = now.Add(30*time.Second)
-	got, second, err := r.Attach(token, TransportCookie, 1)
+	got, second, err := attachTestConnection(r, token, TransportCookie, 1)
 	if err != nil || got != s || second == first {
 		t.Fatal("valid reconnection failed")
 	}
@@ -121,7 +134,7 @@ func TestRegistryConnectionLifetime(t *testing.T) {
 		t.Fatal("repeated detach extended retention")
 	}
 	now = now.Add(time.Minute)
-	if _, _, err := r.Attach(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+	if _, _, err := attachTestConnection(r, token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
 		t.Fatal("expired session accepted")
 	}
 	if _, err := r.Password(s.ID); !errors.Is(err, ErrInvalidSession) {
@@ -208,7 +221,7 @@ func TestRegistryAccountSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, connection, err := r.Attach(token1, TransportCookie, 1)
+	_, connection, err := attachTestConnection(r, token1, TransportCookie, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +231,7 @@ func TestRegistryAccountSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, secondConnection, err := r.Attach(token2, TransportCookie, 1)
+	_, secondConnection, err := attachTestConnection(r, token2, TransportCookie, 1)
 	if err != nil || !r.Detach(secondConnection, time.Hour) {
 		t.Fatal("failed to create disconnected session")
 	}
@@ -281,7 +294,7 @@ func TestRegistryInvalidateAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, connection, err := r.Attach(token1, TransportCookie, 1)
+	_, connection, err := attachTestConnection(r, token1, TransportCookie, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,5 +356,141 @@ func TestRegistryInvalidateAccount(t *testing.T) {
 	}
 	if password, err := r.Password(other.ID); err != nil || password != "other-password" {
 		t.Fatal("another account lost credentials")
+	}
+}
+
+func TestRegistryFailedUpgradePreservesOriginalDeadline(t *testing.T) {
+	r := testRegistry(t, 1)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	s, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		now = now.Add(15*time.Second)
+		_, reservation, err := r.ReserveAttachment(token, TransportCookie, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := r.ReserveAttachment(token, TransportCookie, 1); !errors.Is(err, ErrSessionAlreadyConnected) {
+			t.Fatal("duplicate upgrade reservation accepted")
+		}
+		if r.Detach(reservation, time.Hour) {
+			t.Fatal("failed upgrade treated as a disconnection")
+		}
+		if !r.CancelAttachment(reservation) || r.CancelAttachment(reservation) {
+			t.Fatal("upgrade cancellation was not one-shot")
+		}
+		if err := r.ConfirmAttachment(reservation); !errors.Is(err, ErrInvalidSession) {
+			t.Fatal("cancelled reservation confirmed")
+		}
+	}
+	now = now.Add(15*time.Second)
+	if _, _, err := r.ReserveAttachment(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("failed upgrades extended initial deadline")
+	}
+	if expired := r.Expire(); len(expired) != 1 || expired[0] != s {
+		t.Fatal("expired session not released")
+	}
+}
+
+func TestRegistryUpgradeCannotConfirmExpiredOrRevokedSession(t *testing.T) {
+	for _, revoke := range []bool{false,true} {
+		r := testRegistry(t, 1)
+		now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+		r.now = func() time.Time { return now }
+		s, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, reservation, err := r.ReserveAttachment(token, TransportCookie, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if revoke {
+			r.Invalidate(s.ID)
+		} else {
+			now = now.Add(time.Minute)
+		}
+		if err := r.ConfirmAttachment(reservation); !errors.Is(err, ErrInvalidSession) {
+			t.Fatal("invalid session revived by pending upgrade")
+		}
+		if _, err := r.Lookup(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+			t.Fatal("invalid session accepted")
+		}
+		if !revoke {
+			if expired := r.Expire(); len(expired) != 1 || expired[0] != s {
+				t.Fatal("pending upgrade prevented expiry")
+			}
+		}
+	}
+}
+
+func TestRegistryAttachmentGenerationAndReconnectDeadline(t *testing.T) {
+	r := testRegistry(t, 1)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	s, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, first, err := r.ReserveAttachment(token, TransportCookie, 1)
+	if err != nil || !r.CancelAttachment(first) {
+		t.Fatal("first reservation failed")
+	}
+	_, second, err := r.ReserveAttachment(token, TransportCookie, 1)
+	if err != nil || first == second {
+		t.Fatal("new reservation did not advance generation")
+	}
+	if r.CancelAttachment(first) || !errors.Is(r.ConfirmAttachment(first), ErrInvalidSession) {
+		t.Fatal("stale reservation affected current upgrade")
+	}
+	if err := r.ConfirmAttachment(second); err != nil {
+		t.Fatal(err)
+	}
+	if r.CancelAttachment(second) || !errors.Is(r.ConfirmAttachment(second), ErrInvalidSession) {
+		t.Fatal("confirmed attachment remained pending")
+	}
+	now = now.Add(time.Hour)
+	if got, err := r.Lookup(token, TransportCookie, 1); err != nil || got != s {
+		t.Fatal("successful attachment did not suspend expiry")
+	}
+	if !r.Detach(second, time.Minute) {
+		t.Fatal("disconnect failed")
+	}
+	now = now.Add(30*time.Second)
+	_, third, err := r.ReserveAttachment(token, TransportCookie, 1)
+	if err != nil || !r.CancelAttachment(third) {
+		t.Fatal("failed reconnect reservation")
+	}
+	now = now.Add(30*time.Second)
+	if _, _, err := r.ReserveAttachment(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("failed reconnect extended disconnected-session deadline")
+	}
+}
+
+func TestRegistryConcurrentUpgradeReservation(t *testing.T) {
+	r := testRegistry(t, 1)
+	_, token, err := r.Register(testIdentity(1), "password", 1, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	var successes atomic.Int64
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, _, err := r.ReserveAttachment(token, TransportCookie, 1); err == nil {
+				successes.Add(1)
+			} else if !errors.Is(err, ErrSessionAlreadyConnected) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if successes.Load() != 1 {
+		t.Fatal("multiple concurrent upgrade reservations accepted")
 	}
 }

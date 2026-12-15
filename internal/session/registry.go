@@ -56,6 +56,7 @@ type registryEntry struct {
 	password    string
 	expiresAt   time.Time
 	connected   bool
+	attaching   bool
 	generation  uint64
 }
 
@@ -142,22 +143,54 @@ func (r *Registry) Lookup(token string, transport Transport, protocolVersion int
 	return entry.session, nil
 }
 
-// Attach validates and reserves the single connection slot atomically. The
-// WebSocket layer owns upgrade handling and must release a failed attachment.
-func (r *Registry) Attach(token string, transport Transport, protocolVersion int64) (Session, Connection, error) {
+// ReserveAttachment validates the token and atomically reserves the single
+// WebSocket slot before upgrade. A reservation is not an established
+// connection and never suspends or extends the existing session deadline.
+// The caller must confirm a successful upgrade or cancel a failed one.
+func (r *Registry) ReserveAttachment(token string, transport Transport, protocolVersion int64) (Session, Connection, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry := r.lookup(token, transport, protocolVersion, r.now())
 	if entry == nil {
 		return Session{}, Connection{}, ErrInvalidSession
 	}
-	if entry.connected {
+	if entry.connected || entry.attaching {
 		return Session{}, Connection{}, ErrSessionAlreadyConnected
 	}
-	entry.connected = true
-	entry.expiresAt = time.Time{}
+	entry.attaching = true
 	entry.generation++
 	return entry.session, Connection{SessionID: entry.session.ID, Generation: entry.generation}, nil
+}
+
+// ConfirmAttachment activates a reserved slot only after successful upgrade.
+// An expired or invalidated session cannot be revived by completing an
+// outstanding handshake. The caller must close a socket if confirmation fails.
+func (r *Registry) ConfirmAttachment(connection Connection) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[connection.SessionID]
+	if entry == nil || !entry.attaching || entry.generation != connection.Generation ||
+		!entry.validAt(r.now()) {
+		return ErrInvalidSession
+	}
+	entry.attaching = false
+	entry.connected = true
+	entry.expiresAt = time.Time{}
+	return nil
+}
+
+// CancelAttachment releases an unsuccessful upgrade reservation without
+// changing the original expiry. A stale cancellation cannot affect a newer
+// reservation or an established connection.
+func (r *Registry) CancelAttachment(connection Connection) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[connection.SessionID]
+	if entry == nil || !entry.attaching || entry.generation != connection.Generation {
+		return false
+	}
+	entry.attaching = false
+	return true
 }
 
 // Detach preserves the session for the caller's resolved reconnection budget.
