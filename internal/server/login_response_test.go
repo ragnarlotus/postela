@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"math"
+	"time"
 	"reflect"
 	"strings"
 	"testing"
@@ -155,5 +157,18 @@ func TestLoginResponseRejectsIncompleteData(t *testing.T) {
 	identity.Transport = "invalid"
 	if _, err := loginResponse(identity, "token", cfg, empty, empty); err == nil {
 		t.Fatal("unsupported transport accepted")
+	}
+}
+
+func TestLoginServerConfigRejectsOverflowingInitialConnectionWindow(t *testing.T) {
+	cfg := testLoginConfig()
+	cfg.WebSocket.ReconnectAttempts = 1
+	*cfg.WebSocket.ConnectTimeoutMS = 1
+	*cfg.WebSocket.ReconnectIntervalMS = math.MaxInt64/int64(time.Millisecond)-1001
+	if _, err := cfg.SessionRetention(); err != nil {
+		t.Fatal("retention should be representable")
+	}
+	if _, err := loginServerConfig(cfg); err == nil {
+		t.Fatal("unrepresentable initial connection window exposed to client")
 	}
 }

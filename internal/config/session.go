@@ -33,6 +33,23 @@ func (c Config) SessionRetention() (time.Duration, error) {
 	return time.Duration(ms) * time.Millisecond, nil
 }
 
+// InitialConnectionWindow allows the first WebSocket connection attempt
+// followed by the full reconnection budget (RTCA020). After the first
+// attachment, subsequent disconnections use SessionRetention alone.
+func (c Config) InitialConnectionWindow() (time.Duration, error) {
+	retention, err := c.SessionRetention()
+	if err != nil {
+		return 0, err
+	}
+	// SessionRetention has already validated that the timeout fits in a
+	// time.Duration. Check the additional sum before adding it.
+	timeout := time.Duration(*c.WebSocket.ConnectTimeoutMS) * time.Millisecond
+	if timeout > time.Duration(math.MaxInt64)-retention {
+		return 0, fmt.Errorf("initial WebSocket connection window exceeds supported duration")
+	}
+	return timeout + retention, nil
+}
+
 // AccountSessionLimit returns the effective per-account session limit for
 // the resolved authenticated email. It does not modify the global limit.
 // Call on a validated configuration.

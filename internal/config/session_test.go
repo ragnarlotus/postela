@@ -93,3 +93,50 @@ func TestAccountSessionLimit(t *testing.T) {
 		t.Fatal("account override modified global limit")
 	}
 }
+
+func TestInitialConnectionWindow(t *testing.T) {
+	for _, tc := range []struct {
+		attempts, interval, timeout int64
+		want time.Duration
+	}{
+		{1, 2000, 5000, 13*time.Second},
+		{2, 2000, 5000, 20*time.Second},
+		{3, 2000, 5000, 27*time.Second},
+		{3, 1, 1, 1007*time.Millisecond},
+	} {
+		var cfg Config
+		cfg.WebSocket.ReconnectAttempts = tc.attempts
+		cfg.WebSocket.ReconnectIntervalMS = &tc.interval
+		cfg.WebSocket.ConnectTimeoutMS = &tc.timeout
+		got, err := cfg.InitialConnectionWindow()
+		if err != nil || got != tc.want {
+			t.Fatalf("initial connection window = %v, %v; want %v", got, err, tc.want)
+		}
+		retention, err := cfg.SessionRetention()
+		if err != nil || got-retention != time.Duration(tc.timeout)*time.Millisecond {
+			t.Fatal("initial attempt must not alter disconnected-session retention")
+		}
+	}
+}
+
+func TestInitialConnectionWindowRejectsInvalidOrOverflowingPolicy(t *testing.T) {
+	var cfg Config
+	if got, err := cfg.InitialConnectionWindow(); err == nil || got != 0 {
+		t.Fatal("unresolved reconnection policy accepted")
+	}
+	const maxMS = int64(math.MaxInt64) / int64(time.Millisecond)
+	interval, timeout := int64(maxMS-1002), int64(1)
+	cfg.WebSocket.ReconnectAttempts = 1
+	cfg.WebSocket.ReconnectIntervalMS = &interval
+	cfg.WebSocket.ConnectTimeoutMS = &timeout
+	if got, err := cfg.InitialConnectionWindow(); err != nil || got != time.Duration(maxMS)*time.Millisecond {
+		t.Fatalf("maximum initial connection window = %v, %v", got, err)
+	}
+	interval++
+	if _, err := cfg.SessionRetention(); err != nil {
+		t.Fatal("disconnected-session retention should still be representable")
+	}
+	if got, err := cfg.InitialConnectionWindow(); err == nil || got != 0 {
+		t.Fatal("overflowing initial connection window accepted")
+	}
+}

@@ -14,7 +14,7 @@ import (
 // The supplied configuration must already be validated and resolved at
 // startup. Do not send zero, null or "auto" for unresolved runtime limits.
 func loginServerConfig(cfg config.Config) (protocol.LoginServerConfig, error) {
-	if _, err := cfg.SessionRetention(); err != nil {
+	if _, err := cfg.InitialConnectionWindow(); err != nil {
 		return protocol.LoginServerConfig{}, err
 	}
 	if cfg.Composition.MaxAttachmentSize.Automatic || cfg.Composition.MaxAttachmentSize.Value <= 0 ||
