@@ -54,7 +54,7 @@ A shared, global contacts address book is outside the initial scope.
 
 #### RFDS006 — Default sender identity
 
-Postela must automatically create an initial sender identity when an account is first registered and set it as that account's default identity.
+Postela must automatically create an initial sender identity when an account is first registered and set it as that account's default identity. Its display name is initially an empty string, with no Reply-To address or signature. Until the user personalizes the identity, the From header must contain only the authenticated account's email address, without an invented display name. Later logins must preserve existing identity customizations.
 
 #### RFDS007 — Multiple configurable identities
 

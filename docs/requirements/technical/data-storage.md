@@ -126,7 +126,7 @@ Other account-owned tables must reference `accounts.id` through an `account_id` 
 
 #### RTDS008 — Account registration transaction
 
-On the first successful authentication, account registration must be performed atomically with creation of the account's first default sender identity.
+On the first successful authentication, account registration must be performed atomically with creation of the account's first default sender identity. Initialize `display_name` to `""`, `reply_to` and `signature` to `null`, and `is_default` to `true`. Compose the From header without a display name when `display_name` is empty, using only the authenticated account address (RFDS006–RFDS008).
 
 On subsequent successful authentications, the existing account record must be reused and its last-login timestamp updated without resetting its original creation timestamp or duplicating its identity.
 

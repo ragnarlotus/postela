@@ -75,11 +75,11 @@ func TestReadLoginPreferences(t *testing.T) {
 	assertCount("SELECT COUNT(*) FROM accounts", 0)
 	assertCount("SELECT COUNT(*) FROM client_preferences", 0)
 
-	accountID, err := storage.RecordSuccessfulLogin(ctx, db, "user@example.com", "User", "", time.UnixMilli(1000))
+	accountID, err := storage.RecordSuccessfulLogin(ctx, db, "user@example.com", "", time.UnixMilli(1000))
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherID, err := storage.RecordSuccessfulLogin(ctx, db, "other@example.com", "Other", "", time.UnixMilli(1000))
+	otherID, err := storage.RecordSuccessfulLogin(ctx, db, "other@example.com", "", time.UnixMilli(1000))
 	if err != nil {
 		t.Fatal(err)
 	}

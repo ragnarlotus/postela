@@ -201,7 +201,7 @@ func TestInactiveClientPreferenceCleanup(t *testing.T) {
 	}
 	// A login between the candidate scan and deletion invalidates the
 	// previous candidate without changing its preferences.
-	if _, err := RecordSuccessfulLogin(ctx, db, "first@example.com", "", "login-after-scan", time.UnixMilli(6000)); err != nil {
+	if _, err := RecordSuccessfulLogin(ctx, db, "first@example.com", "login-after-scan", time.UnixMilli(6000)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := DeleteInactiveClientPreferences(ctx, db, account, cutoff, nil); err == nil {

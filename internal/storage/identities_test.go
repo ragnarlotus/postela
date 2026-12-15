@@ -12,11 +12,11 @@ import (
 func identityTestAccounts(t *testing.T, db *sql.DB) (int64, int64) {
 	t.Helper()
 	ctx := context.Background()
-	first, err := RecordSuccessfulLogin(ctx, db, "first@example.com", "First", "", time.UnixMilli(1000))
+	first, err := RecordSuccessfulLogin(ctx, db, "first@example.com", "", time.UnixMilli(1000))
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := RecordSuccessfulLogin(ctx, db, "second@example.com", "Second", "", time.UnixMilli(1000))
+	second, err := RecordSuccessfulLogin(ctx, db, "second@example.com", "", time.UnixMilli(1000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestSenderIdentityLifecycle(t *testing.T) {
 	ctx := context.Background()
 	account, other := identityTestAccounts(t, db)
 	items, err := GetSenderIdentities(ctx, db, account)
-	if err != nil || len(items) != 1 || !items[0].IsDefault {
+	if err != nil || len(items) != 1 || !items[0].IsDefault || items[0].DisplayName != "" || items[0].ReplyTo != nil || items[0].Signature != nil {
 		t.Fatalf("initial identities: %+v, %v", items, err)
 	}
 	initial := items[0].ID
@@ -100,7 +100,7 @@ func TestDefaultIdentityChangesRollBack(t *testing.T) {
 	if _, err := CreateSenderIdentity(ctx, db, account, "Rejected", nil, nil, true); err == nil {
 		t.Fatal("expected creation failure")
 	}
-	schemaCount(t, db, "SELECT COUNT(*) FROM sender_identities WHERE account_id = ? AND is_default = 1 AND display_name = 'First'", 1, account)
+	schemaCount(t, db, "SELECT COUNT(*) FROM sender_identities WHERE account_id = ? AND is_default = 1 AND display_name = ''", 1, account)
 	schemaCount(t, db, "SELECT COUNT(*) FROM sender_identities WHERE account_id = ?", 2, account)
 }
 

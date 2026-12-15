@@ -11,10 +11,10 @@ import (
 
 // RecordSuccessfulLogin persists a completed login and returns the account ID.
 // The caller supplies the authenticated account email (not the IMAP username),
-// the initial display name and the completed-login timestamp. An empty clientID
+// the completed-login timestamp and the optional client identifier. An empty clientID
 // represents a session without an application identifier. The caller must
 // coordinate login completion with account deletion at the session layer.
-func RecordSuccessfulLogin(ctx context.Context, db *sql.DB, email, initialDisplayName, clientID string, at time.Time) (int64, error) {
+func RecordSuccessfulLogin(ctx context.Context, db *sql.DB, email, clientID string, at time.Time) (int64, error) {
 	if email == "" {
 		return 0, fmt.Errorf("account email is required")
 	}
@@ -43,7 +43,7 @@ func RecordSuccessfulLogin(ctx context.Context, db *sql.DB, email, initialDispla
 	}
 	if inserted == 1 {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO sender_identities (account_id, display_name, is_default)
-			VALUES (?, ?, 1)`, accountID, initialDisplayName); err != nil {
+			VALUES (?, '', 1)`, accountID); err != nil {
 			return 0, fmt.Errorf("create initial sender identity: %w", err)
 		}
 	} else {
