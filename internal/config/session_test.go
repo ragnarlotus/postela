@@ -1,0 +1,95 @@
+package config
+
+import (
+	"math"
+	"testing"
+	"time"
+)
+
+func TestSessionRetention(t *testing.T) {
+	for _, tc := range []struct {
+		attempts, interval, timeout int64
+		want time.Duration
+	}{
+		{1, 2000, 5000, 8*time.Second},
+		{2, 2000, 5000, 15*time.Second},
+		{3, 2000, 5000, 22*time.Second},
+		{3, 1, 1, 1006*time.Millisecond},
+	} {
+		var cfg Config
+		cfg.WebSocket.ReconnectAttempts = tc.attempts
+		cfg.WebSocket.ReconnectIntervalMS = &tc.interval
+		cfg.WebSocket.ConnectTimeoutMS = &tc.timeout
+		got, err := cfg.SessionRetention()
+		if err != nil || got != tc.want {
+			t.Fatalf("retention = %v, %v; want %v", got, err, tc.want)
+		}
+	}
+}
+
+func TestSessionRetentionRejectsUnresolvedInvalidAndOverflowingPolicy(t *testing.T) {
+	for _, change := range []func(*Config){
+		func(c *Config) { c.WebSocket.ReconnectAttempts = 0 },
+		func(c *Config) { c.WebSocket.ReconnectAttempts = 4 },
+		func(c *Config) { c.WebSocket.ReconnectIntervalMS = nil },
+		func(c *Config) { c.WebSocket.ConnectTimeoutMS = nil },
+		func(c *Config) { *c.WebSocket.ReconnectIntervalMS = 0 },
+		func(c *Config) { *c.WebSocket.ConnectTimeoutMS = -1 },
+		func(c *Config) { *c.WebSocket.ReconnectIntervalMS = math.MaxInt64 },
+		func(c *Config) { *c.WebSocket.ConnectTimeoutMS = math.MaxInt64 },
+		func(c *Config) {
+			*c.WebSocket.ReconnectIntervalMS = math.MaxInt64/int64(time.Millisecond)/2
+			*c.WebSocket.ConnectTimeoutMS = math.MaxInt64/int64(time.Millisecond)/2
+		},
+	} {
+		var cfg Config
+		interval, timeout := int64(2000), int64(5000)
+		cfg.WebSocket.ReconnectAttempts = 3
+		cfg.WebSocket.ReconnectIntervalMS = &interval
+		cfg.WebSocket.ConnectTimeoutMS = &timeout
+		change(&cfg)
+		if got, err := cfg.SessionRetention(); got != 0 || err == nil {
+			t.Fatal("invalid retention policy accepted")
+		}
+	}
+}
+
+func TestSessionRetentionMaximumRepresentableBudget(t *testing.T) {
+	var cfg Config
+	interval := int64(math.MaxInt64)/int64(time.Millisecond) - 1001
+	timeout := int64(1)
+	cfg.WebSocket.ReconnectAttempts = 1
+	cfg.WebSocket.ReconnectIntervalMS = &interval
+	cfg.WebSocket.ConnectTimeoutMS = &timeout
+	want := time.Duration(math.MaxInt64/int64(time.Millisecond))*time.Millisecond
+	if got, err := cfg.SessionRetention(); err != nil || got != want {
+		t.Fatalf("maximum representable budget: %v, %v", got, err)
+	}
+	interval++
+	if got, err := cfg.SessionRetention(); err == nil || got != 0 {
+		t.Fatal("overflowing budget accepted")
+	}
+}
+
+func TestAccountSessionLimit(t *testing.T) {
+	var cfg Config
+	cfg.Sessions.MaxSessions = ResourceLimit{Value: 5}
+	cfg.Sessions.MaxSessionsPerAccount = 3
+	override := int64(10)
+	cfg.Mail.Accounts = map[string]MailAccount{
+		"user@example.com": {MaxSessions: &override},
+		"other@example.com": {},
+	}
+	for email, want := range map[string]int64{
+		"user@example.com": 10,
+		"other@example.com": 3,
+		"unlisted@example.com": 3,
+	} {
+		if got := cfg.AccountSessionLimit(email); got != want {
+			t.Fatalf("limit for %s = %d; want %d", email, got, want)
+		}
+	}
+	if cfg.Sessions.MaxSessions.Value != 5 {
+		t.Fatal("account override modified global limit")
+	}
+}

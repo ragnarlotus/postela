@@ -14,10 +14,8 @@ import (
 // The supplied configuration must already be validated and resolved at
 // startup. Do not send zero, null or "auto" for unresolved runtime limits.
 func loginServerConfig(cfg config.Config) (protocol.LoginServerConfig, error) {
-	if cfg.WebSocket.ReconnectAttempts < 1 || cfg.WebSocket.ReconnectAttempts > 3 ||
-		cfg.WebSocket.ReconnectIntervalMS == nil || *cfg.WebSocket.ReconnectIntervalMS <= 0 ||
-		cfg.WebSocket.ConnectTimeoutMS == nil || *cfg.WebSocket.ConnectTimeoutMS <= 0 {
-		return protocol.LoginServerConfig{}, fmt.Errorf("unresolved WebSocket reconnection policy")
+	if _, err := cfg.SessionRetention(); err != nil {
+		return protocol.LoginServerConfig{}, err
 	}
 	if cfg.Composition.MaxAttachmentSize.Automatic || cfg.Composition.MaxAttachmentSize.Value <= 0 ||
 		cfg.Composition.MaxMessageSize.Automatic || cfg.Composition.MaxMessageSize.Value <= 0 {
