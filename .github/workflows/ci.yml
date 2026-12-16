@@ -26,6 +26,19 @@ jobs:
       - name: Go version
         run: go version
 
+      - name: Resolve validated IMAP fork
+        run: |
+          version="$(go list -m -f '{{.Version}}' github.com/ragnarlotus/go-imap@3d75bf6b1bf9fb323edb5c268a1ffaa6c20c21ee)"
+          test -n "$version"
+          case "$version" in
+            *-3d75bf6b1bf9) ;;
+            *) echo "Unexpected resolved version: $version" >&2; exit 1 ;;
+          esac
+          go mod edit -replace="github.com/kiliant/go-imap@v1.3.1=github.com/ragnarlotus/go-imap@$version"
+          go mod tidy
+          git diff -- go.mod go.sum
+          go mod verify
+
       - name: Unit tests
         run: go test ./...
 
