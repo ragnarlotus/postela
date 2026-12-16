@@ -19,3 +19,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+replace github.com/kiliant/go-imap v1.3.1 => github.com/ragnarlotus/go-imap v0.0.0-20261216073801-3d75bf6b1bf9
