@@ -45,11 +45,13 @@ func registerAuthenticatedLogin(ctx context.Context, db *sql.DB, cfg config.Conf
 // openMonitor establishes the dedicated subscription via imap.OpenMonitoring;
 // it is invoked only when no account monitor exists. Unavailable monitors
 // are awaited outside the lifecycle lease; this requires a service recovery
-// worker. This is not yet complete HTTP login orchestration: preference
+// worker. A non-nil supervisor starts exactly once after first admission;
+// nil is used by tests that exercise the recovery transition directly.
+// This is not yet complete HTTP login orchestration: preference
 // reads and response delivery must participate in the same lifecycle.
 func registerMonitoredLogin(ctx context.Context, db *sql.DB, cfg config.Config, registry *session.Registry,
 	lifecycle *session.AccountLifecycle, monitors *monitoring.Accounts, email string, request protocol.LoginRequest,
-	at time.Time, openMonitor func(context.Context) (*imapclient.Client, error)) (session.Session, string, error) {
+	at time.Time, openMonitor func(context.Context) (*imapclient.Client, error), supervisor *monitorSupervisor) (session.Session, string, error) {
 	for {
 		// Observe the generation before waiting for a lease. An exhausted
 		// recovery may remove its monitor before the lease becomes available.
@@ -98,6 +100,11 @@ func registerMonitoredLogin(ctx context.Context, db *sql.DB, cfg config.Config, 
 			return session.Session{}, "", err
 		}
 		monitors.Reconcile(email, registry.AccountSessions(s.AccountID))
+		if created && supervisor != nil {
+			if monitor, ok := monitors.Snapshot(email); ok {
+				supervisor.start(s, monitor.Client)
+			}
+		}
 		release()
 		return s, token, nil
 	}

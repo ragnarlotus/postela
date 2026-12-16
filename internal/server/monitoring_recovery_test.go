@@ -38,16 +38,16 @@ func TestRecoverMonitoredAccount(t *testing.T) {
 			}
 			req := protocol.LoginRequest{Password: "first-password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 			const email = "user@example.com"
-			first, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+			first, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			req.Password = "second-password"
-			second, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+			second, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			other, otherToken, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "other@example.com", req, time.Now(), open)
+			other, otherToken, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "other@example.com", req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -78,7 +78,7 @@ func TestRecoverMonitoredAccount(t *testing.T) {
 				}
 				return nil, mailimap.ErrMonitoringFailed
 			}
-			removed, err := recoverMonitoredAccount(ctx, registry, &lifecycle, &monitors, first, old.Client, time.Millisecond, 100*time.Millisecond, reconnect)
+			_, removed, err := recoverMonitoredAccount(ctx, registry, &lifecycle, &monitors, first, old.Client, time.Millisecond, 100*time.Millisecond, reconnect)
 			if succeed {
 				if err != nil || len(removed) != 0 || attempts.Load() != 2 {
 					t.Fatalf("recovery failed: %v, attempts %d", err, attempts.Load())
@@ -102,7 +102,7 @@ func TestRecoverMonitoredAccount(t *testing.T) {
 				}
 			}
 			n := attempts.Load()
-			if removed, err := recoverMonitoredAccount(ctx, registry, &lifecycle, &monitors, first, old.Client, time.Millisecond, time.Second, reconnect); err != nil || len(removed) != 0 || attempts.Load() != n {
+			if _, removed, err := recoverMonitoredAccount(ctx, registry, &lifecycle, &monitors, first, old.Client, time.Millisecond, time.Second, reconnect); err != nil || len(removed) != 0 || attempts.Load() != n {
 				t.Fatal("stale termination restarted recovery")
 			}
 			if got, err := registry.Lookup(otherToken, session.TransportBearer, protocol.Version); err != nil || got != other {
@@ -150,7 +150,7 @@ func TestLoginWaitsForExistingMonitoringRecovery(t *testing.T) {
 			}
 			req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 			const email = "user@example.com"
-			first, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+			first, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -171,7 +171,7 @@ func TestLoginWaitsForExistingMonitoringRecovery(t *testing.T) {
 			}
 			results := make(chan result, 1)
 			go func() {
-				s, token, err := registerMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+				s, token, err := registerMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 				results <- result{s, token, err}
 			}()
 			select {
@@ -192,7 +192,7 @@ func TestLoginWaitsForExistingMonitoringRecovery(t *testing.T) {
 				}
 				return nil, mailimap.ErrMonitoringFailed
 			}
-			removed, err := recoverMonitoredAccount(ctx, registry, &lifecycle, &monitors, first, old.Client, time.Millisecond, time.Second, reconnect)
+			_, removed, err := recoverMonitoredAccount(ctx, registry, &lifecycle, &monitors, first, old.Client, time.Millisecond, time.Second, reconnect)
 			if succeed && (err != nil || len(removed) != 0 || attempts.Load() != 1) {
 				t.Fatalf("restoration failed: %v", err)
 			}

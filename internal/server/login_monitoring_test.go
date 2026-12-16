@@ -61,7 +61,7 @@ func TestRegisterMonitoredLoginSharedOwnership(t *testing.T) {
 	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 	const email = "user@example.com"
 	login := func() (session.Session, string, error) {
-		return registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+		return registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 	}
 	first, _, err := login()
 	if err != nil {
@@ -129,7 +129,7 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 	openFailed := func(context.Context) (*imapclient.Client, error) {
 		return nil, mailimap.ErrMonitoringFailed
 	}
-	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), openFailed); !errors.Is(err, mailimap.ErrMonitoringFailed) || token != "" {
+	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), openFailed, nil); !errors.Is(err, mailimap.ErrMonitoringFailed) || token != "" {
 		t.Fatal("monitor setup failure did not prevent admission")
 	}
 	assertLoginRows(t, db, 0, "SELECT COUNT(*) FROM accounts")
@@ -142,7 +142,7 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 		opened = client
 		return client, err
 	}
-	if admitted, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open); err == nil || !strings.Contains(err.Error(), "test failure") || token != "" || admitted != (session.Session{}) {
+	if admitted, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil); err == nil || !strings.Contains(err.Error(), "test failure") || token != "" || admitted != (session.Session{}) {
 		t.Fatalf("expected simulated persistence failure without admission: %v", err)
 	}
 	if opened == nil {
@@ -160,7 +160,7 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 	if _, err := db.Exec("DROP TRIGGER reject_identity"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open); err != nil {
+	if _, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil); err != nil {
 		t.Fatalf("retry failed: %v", err)
 	}
 }
@@ -189,7 +189,7 @@ func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func(email string) {
 			defer wg.Done()
-			_, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+			_, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			results <- err
 		}(email)
 	}
@@ -208,7 +208,7 @@ func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
 	_ = first.Client.Close()
 	waitCtx, stop := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer stop()
-	if _, token, err := registerMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, "a@example.com", req, time.Now(), open); !errors.Is(err, context.DeadlineExceeded) || token != "" || opened.Load() != 2 {
+	if _, token, err := registerMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, "a@example.com", req, time.Now(), open, nil); !errors.Is(err, context.DeadlineExceeded) || token != "" || opened.Load() != 2 {
 		t.Fatal("a disconnected monitor was replaced outside its recovery transition")
 	}
 	assertLoginRows(t, db, 2, "SELECT COUNT(*) FROM accounts")
@@ -232,7 +232,7 @@ func TestExpireMonitoredSessions(t *testing.T) {
 	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 	login := func(email string) (session.Session, string) {
 		t.Helper()
-		s, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+		s, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
