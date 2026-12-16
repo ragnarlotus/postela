@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kiliant/go-imap/imapclient"
 )
 
 func TestListInventory(t *testing.T) {
