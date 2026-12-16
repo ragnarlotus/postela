@@ -25,6 +25,7 @@ type Accounts struct {
 type Account struct {
 	Client *imapclient.Client
 	Owner  session.ID
+	Recovering bool
 }
 
 // Snapshot returns the current account monitor without transferring ownership.
@@ -50,7 +51,7 @@ func (a *Accounts) Ensure(ctx context.Context, email string, open func(context.C
 		return false, err
 	}
 	if monitor, ok := a.Snapshot(email); ok {
-		if monitor.Client.State() != imapclient.StateAuthenticated {
+		if monitor.Recovering || monitor.Client.State() != imapclient.StateAuthenticated {
 			return false, mailimap.ErrMonitoringFailed
 		}
 		return false, nil
@@ -115,4 +116,48 @@ func (a *Accounts) Reconcile(email string, sessions []session.Session) {
 	delete(a.monitors, email)
 	a.mu.Unlock()
 	_ = monitor.Client.Close()
+}
+
+// BeginRecovery claims recovery of the exact disconnected client. The
+// caller holds the account lease. A stale termination or duplicate worker
+// cannot claim a different connection or restart an active recovery.
+func (a *Accounts) BeginRecovery(email string, failed *imapclient.Client) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	monitor, ok := a.monitors[email]
+	if !ok || monitor.Client != failed || monitor.Recovering || monitor.Client.State() == imapclient.StateAuthenticated {
+		return false
+	}
+	monitor.Recovering = true
+	a.monitors[email] = monitor
+	return true
+}
+
+// Restore replaces the failed client with a successfully subscribed client.
+// The caller holds the account lease and owns closing next if not accepted.
+func (a *Accounts) Restore(email string, failed, next *imapclient.Client) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	monitor, ok := a.monitors[email]
+	if !ok || monitor.Client != failed || !monitor.Recovering || next == nil || next.State() != imapclient.StateAuthenticated {
+		return false
+	}
+	monitor.Client = next
+	monitor.Recovering = false
+	a.monitors[email] = monitor
+	return true
+}
+
+// CancelRecovery releases a recovery claim on service cancellation, not on
+// individual attempt failures. Match the exact failed client so cancellation
+// cannot affect a newer monitor. This is safe without the lifecycle lease;
+// it only clears the claim and never changes ownership or the connection.
+func (a *Accounts) CancelRecovery(email string, failed *imapclient.Client) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	monitor, ok := a.monitors[email]
+	if ok && monitor.Client == failed && monitor.Recovering {
+		monitor.Recovering = false
+		a.monitors[email] = monitor
+	}
 }
