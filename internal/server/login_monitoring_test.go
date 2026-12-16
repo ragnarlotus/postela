@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -122,6 +123,7 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 	defer cancel()
 	db := openLoginTestDB(t)
 	cfg := testLoginConfig()
+	cfg.Sessions.MaxSessionsPerAccount = 1
 	registry, err := session.NewRegistry(1)
 	if err != nil {
 		t.Fatal(err)
@@ -146,8 +148,8 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 		opened = client
 		return client, err
 	}
-	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open); err == nil || token != "" {
-		t.Fatal("persistence failure published a session")
+	if admitted, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open); err == nil || !strings.Contains(err.Error(), "test failure") || token != "" || admitted != (session.Session{}) {
+		t.Fatalf("expected simulated persistence failure without admission: %v", err)
 	}
 	if opened == nil {
 		t.Fatal("monitor was not opened before admission")
