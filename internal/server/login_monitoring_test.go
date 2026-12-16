@@ -1,0 +1,217 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kiliant/go-imap/imapclient"
+	mailimap "github.com/ragnarlotus/postela/internal/mail/imap"
+	"github.com/ragnarlotus/postela/internal/mail/monitoring"
+	"github.com/ragnarlotus/postela/internal/protocol"
+	"github.com/ragnarlotus/postela/internal/session"
+)
+
+// The monitor opener models a successful dedicated subscription. Wire-level
+// authentication and subscription are tested in the IMAP package.
+func loginTestMonitor(t *testing.T, ctx context.Context) (*imapclient.Client, error) {
+	t.Helper()
+	local, remote := net.Pipe()
+	t.Cleanup(func() { _ = remote.Close() })
+	c := imapclient.NewClient(local, nil)
+	t.Cleanup(func() { _ = c.Close() })
+	if err := remote.SetWriteDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	if _, err := fmt.Fprint(remote, "* PREAUTH ready\r\n"); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	if err := c.WaitGreeting(ctx, nil); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+func TestRegisterMonitoredLoginSharedOwnership(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	db := openLoginTestDB(t)
+	cfg := testLoginConfig()
+	cfg.Sessions.MaxSessionsPerAccount = 2
+	registry, err := session.NewRegistry(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lifecycle session.AccountLifecycle
+	var monitors monitoring.Accounts
+	var opened atomic.Int32
+	open := func(ctx context.Context) (*imapclient.Client, error) {
+		opened.Add(1)
+		return loginTestMonitor(t, ctx)
+	}
+	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
+	const email = "user@example.com"
+	login := func() (session.Session, string, error) {
+		return registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+	}
+	first, _, err := login()
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, ok := monitors.Snapshot(email)
+	if !ok || initial.Owner != first.ID {
+		t.Fatal("first valid session did not acquire monitor ownership")
+	}
+	second, _, err := login()
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, ok := monitors.Snapshot(email)
+	if !ok || current != initial || opened.Load() != 1 {
+		t.Fatal("second login did not reuse the existing monitor")
+	}
+	if _, token, err := login(); !errors.Is(err, session.ErrAccountSessionLimit) || token != "" {
+		t.Fatalf("capacity rejection = %v", err)
+	}
+	if current, ok := monitors.Snapshot(email); !ok || current != initial || opened.Load() != 1 {
+		t.Fatal("rejected login affected an existing monitor")
+	}
+	// Both sessions are valid even without an attached WebSocket. Simulate
+	// the service's coordinated invalidation and ownership reconciliation.
+	release, err := lifecycle.Acquire(ctx, email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry.Invalidate(first.ID)
+	monitors.Reconcile(email, registry.AccountSessions(first.AccountID))
+	release()
+	current, ok = monitors.Snapshot(email)
+	if !ok || current.Client != initial.Client || current.Owner != second.ID {
+		t.Fatal("ownership was not transferred without reopening the monitor")
+	}
+	if _, err := registry.Password(first.ID); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatal("invalidated owner credentials remain available")
+	}
+	release, err = lifecycle.Acquire(ctx, email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry.Invalidate(second.ID)
+	monitors.Reconcile(email, registry.AccountSessions(second.AccountID))
+	release()
+	if _, ok := monitors.Snapshot(email); ok {
+		t.Fatal("last session left a monitor in the account map")
+	}
+	select {
+	case <-initial.Client.Done():
+	case <-ctx.Done():
+		t.Fatal("last session did not close the monitor")
+	}
+}
+
+func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	db := openLoginTestDB(t)
+	cfg := testLoginConfig()
+	registry, err := session.NewRegistry(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lifecycle session.AccountLifecycle
+	var monitors monitoring.Accounts
+	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
+	const email = "user@example.com"
+	openFailed := func(context.Context) (*imapclient.Client, error) {
+		return nil, mailimap.ErrMonitoringFailed
+	}
+	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), openFailed); !errors.Is(err, mailimap.ErrMonitoringFailed) || token != "" {
+		t.Fatal("monitor setup failure did not prevent admission")
+	}
+	assertLoginRows(t, db, 0, "SELECT COUNT(*) FROM accounts")
+	if _, err := db.Exec("CREATE TRIGGER reject_identity BEFORE INSERT ON sender_identities BEGIN SELECT RAISE(ABORT, 'test failure'); END"); err != nil {
+		t.Fatal(err)
+	}
+	var opened *imapclient.Client
+	open := func(ctx context.Context) (*imapclient.Client, error) {
+		client, err := loginTestMonitor(t, ctx)
+		opened = client
+		return client, err
+	}
+	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open); err == nil || token != "" {
+		t.Fatal("persistence failure published a session")
+	}
+	if opened == nil {
+		t.Fatal("monitor was not opened before admission")
+	}
+	if _, ok := monitors.Snapshot(email); ok {
+		t.Fatal("failed admission left a monitor in the map")
+	}
+	select {
+	case <-opened.Done():
+	case <-ctx.Done():
+		t.Fatal("failed admission did not close the monitor")
+	}
+	assertLoginRows(t, db, 0, "SELECT COUNT(*) FROM accounts")
+	if _, err := db.Exec("DROP TRIGGER reject_identity"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open); err != nil {
+		t.Fatalf("retry failed: %v", err)
+	}
+}
+
+func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	db := openLoginTestDB(t)
+	cfg := testLoginConfig()
+	cfg.Sessions.MaxSessionsPerAccount = 4
+	registry, err := session.NewRegistry(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lifecycle session.AccountLifecycle
+	var monitors monitoring.Accounts
+	var opened atomic.Int32
+	open := func(ctx context.Context) (*imapclient.Client, error) {
+		opened.Add(1)
+		return loginTestMonitor(t, ctx)
+	}
+	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
+	results := make(chan error, 4)
+	var wg sync.WaitGroup
+	for _, email := range []string{"a@example.com", "a@example.com", "b@example.com", "b@example.com"} {
+		wg.Add(1)
+		go func(email string) {
+			defer wg.Done()
+			_, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+			results <- err
+		}(email)
+	}
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, ok1 := monitors.Snapshot("a@example.com")
+	second, ok2 := monitors.Snapshot("b@example.com")
+	if opened.Load() != 2 || !ok1 || !ok2 || first.Client == second.Client || first.Owner == second.Owner {
+		t.Fatal("concurrent admission did not isolate and share monitors by account")
+	}
+	_ = first.Client.Close()
+	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "a@example.com", req, time.Now(), open); !errors.Is(err, mailimap.ErrMonitoringFailed) || token != "" || opened.Load() != 2 {
+		t.Fatal("a disconnected monitor was replaced outside its recovery transition")
+	}
+	assertLoginRows(t, db, 2, "SELECT COUNT(*) FROM accounts")
+}
