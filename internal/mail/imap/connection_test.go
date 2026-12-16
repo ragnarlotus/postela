@@ -101,7 +101,7 @@ func TestConnectTLS(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	client, err := connect(ctx, server, nil, clientTLS)
+	client, err := connect(ctx, server, imapclient.Options{TLSConfig: clientTLS})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestConnectStartTLS(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	client, err := connect(ctx, server, nil, clientTLS)
+	client, err := connect(ctx, server, imapclient.Options{TLSConfig: clientTLS})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestConnectRejectsPreauthenticatedGreeting(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	client, err := connect(ctx, server, nil, clientTLS)
+	client, err := connect(ctx, server, imapclient.Options{TLSConfig: clientTLS})
 	if client != nil || !errors.Is(err, ErrConnectionFailed) {
 		t.Fatalf("PREAUTH accepted: %v", err)
 	}

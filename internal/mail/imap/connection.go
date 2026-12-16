@@ -19,12 +19,12 @@ var ErrConnectionFailed = errors.New("imap-connection-failed")
 // Supply a bounded context for TCP, TLS and greeting/STARTTLS negotiation.
 // The optional unilateral handler must not block the library's reader.
 func Connect(ctx context.Context, server config.ResolvedMailServer, handler *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
-	return connect(ctx, server, handler, nil)
+	return connect(ctx, server, imapclient.Options{UnilateralData: handler})
 }
 
-// An optional TLS configuration supports trusted test certificates. The
-// configured server name and certificate verification remain mandatory.
-func connect(ctx context.Context, server config.ResolvedMailServer, handler *imapclient.UnilateralDataHandler, tlsConfig *tls.Config) (*imapclient.Client, error) {
+// Connection options distinguish operation connections from persistent ones
+// and support trusted test certificates. TLS verification remains mandatory.
+func connect(ctx context.Context, server config.ResolvedMailServer, options imapclient.Options) (*imapclient.Client, error) {
 	if server.Host == "" || server.Port < 1 || server.Port > 65535 {
 		return nil, fmt.Errorf("%w: invalid server endpoint", ErrConnectionFailed)
 	}
@@ -32,6 +32,7 @@ func connect(ctx context.Context, server config.ResolvedMailServer, handler *ima
 		return nil, fmt.Errorf("%w: connection context requires a deadline", ErrConnectionFailed)
 	}
 
+	tlsConfig := options.TLSConfig
 	if tlsConfig == nil {
 		tlsConfig = &tls.Config{}
 	} else {
@@ -42,18 +43,17 @@ func connect(ctx context.Context, server config.ResolvedMailServer, handler *ima
 	if tlsConfig.MinVersion < tls.VersionTLS12 {
 		tlsConfig.MinVersion = tls.VersionTLS12
 	}
-	options := &imapclient.Options{
-		TLSConfig: tlsConfig,
-		UnilateralData: handler,
-	}
+	options.TLSConfig = tlsConfig
+	options.InsecureSkipVerify = false
+	options.AllowInsecureAuth = false
 	address := net.JoinHostPort(server.Host, strconv.FormatInt(server.Port, 10))
 	var client *imapclient.Client
 	var err error
 	switch server.Encryption {
 	case "tls":
-		client, err = imapclient.DialTLS(ctx, address, options)
+		client, err = imapclient.DialTLS(ctx, address, &options)
 	case "starttls":
-		client, err = imapclient.DialStartTLS(ctx, address, options)
+		client, err = imapclient.DialStartTLS(ctx, address, &options)
 	default:
 		return nil, fmt.Errorf("%w: unsupported encryption mode", ErrConnectionFailed)
 	}

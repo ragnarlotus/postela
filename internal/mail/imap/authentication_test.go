@@ -63,7 +63,7 @@ func TestAuthenticatePassword(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			client, err := authenticate(ctx, server, password, nil, clientTLS)
+			client, err := authenticate(ctx, server, password, imapclient.Options{TLSConfig: clientTLS})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -148,7 +148,7 @@ func TestAuthenticationFailureClassification(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			client, err := authenticate(ctx, server, password, nil, clientTLS)
+			client, err := authenticate(ctx, server, password, imapclient.Options{TLSConfig: clientTLS})
 			if client != nil {
 				_ = client.Close()
 				t.Fatal("authentication failure returned a connection")
@@ -181,7 +181,7 @@ func TestAuthenticationRejectsDisabledLogin(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	client, err := authenticate(ctx, server, "password", nil, clientTLS)
+	client, err := authenticate(ctx, server, "password", imapclient.Options{TLSConfig: clientTLS})
 	if client != nil || !errors.Is(err, ErrConnectionFailed) {
 		t.Fatalf("disabled LOGIN: %v", err)
 	}

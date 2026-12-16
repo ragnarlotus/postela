@@ -2,7 +2,6 @@ package imap
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 
@@ -18,11 +17,11 @@ var ErrInvalidCredentials = errors.New("invalid-credentials")
 // client with refreshed capabilities; the caller owns the connection.
 // A successful IMAP authentication alone does not complete a Postela login.
 func Authenticate(ctx context.Context, server config.ResolvedMailServer, password string, handler *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
-	return authenticate(ctx, server, password, handler, nil)
+	return authenticate(ctx, server, password, imapclient.Options{UnilateralData: handler})
 }
 
-func authenticate(ctx context.Context, server config.ResolvedMailServer, password string, handler *imapclient.UnilateralDataHandler, tlsConfig *tls.Config) (*imapclient.Client, error) {
-	client, err := connect(ctx, server, handler, tlsConfig)
+func authenticate(ctx context.Context, server config.ResolvedMailServer, password string, options imapclient.Options) (*imapclient.Client, error) {
+	client, err := connect(ctx, server, options)
 	if err != nil {
 		return nil, err
 	}

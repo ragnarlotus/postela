@@ -2,17 +2,53 @@ package imap
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 
 	"github.com/kiliant/go-imap/imapclient"
+	"github.com/ragnarlotus/postela/internal/config"
 )
 
 var (
 	ErrUnsupportedCapabilities = errors.New("imap-unsupported-capabilities")
 	ErrMonitoringFailed         = errors.New("imap-monitoring-failed")
 )
+
+// OpenMonitoring opens, authenticates and subscribes a dedicated persistent
+// connection. Supply an overall setup deadline and the effective TCP keepalive
+// settings; the caller owns the returned client and supervises Client.Done().
+// The setup context does not control the lifetime of a successfully opened
+// monitor. Account ownership and recovery are coordinated by the service.
+// This is not independent login authentication: a monitoring credential
+// rejection must not be counted as a rejected login attempt.
+func OpenMonitoring(ctx context.Context, server config.ResolvedMailServer, password string, handler *imapclient.UnilateralDataHandler, keepAlive net.KeepAliveConfig) (*imapclient.Client, error) {
+	return openMonitoring(ctx, server, password, handler, keepAlive, nil)
+}
+
+func openMonitoring(ctx context.Context, server config.ResolvedMailServer, password string, handler *imapclient.UnilateralDataHandler, keepAlive net.KeepAliveConfig, tlsConfig *tls.Config) (*imapclient.Client, error) {
+	if !keepAlive.Enable {
+		return nil, fmt.Errorf("%w: TCP keepalive must be enabled", ErrMonitoringFailed)
+	}
+	client, err := authenticate(ctx, server, password, imapclient.Options{
+		TLSConfig:          tlsConfig,
+		UnilateralData:     handler,
+		DisableReadTimeout: true,
+		Dialer:             &net.Dialer{KeepAliveConfig: keepAlive},
+	})
+	if err != nil {
+		if errors.Is(err, ErrInvalidCredentials) {
+			return nil, fmt.Errorf("%w: monitoring authentication rejected", ErrMonitoringFailed)
+		}
+		return nil, err
+	}
+	if err := PrepareMonitoring(ctx, client); err != nil {
+		return nil, err
+	}
+	return client, nil
+}
 
 // PrepareMonitoring establishes the required subscription on a dedicated,
 // independently authenticated, unselected connection. The caller must install

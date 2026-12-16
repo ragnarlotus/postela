@@ -95,14 +95,14 @@ func TestPrepareMonitoring(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			events := make(chan *imapclient.StatusData, 1)
-			client, err := authenticate(ctx, server, "test-password", &imapclient.UnilateralDataHandler{
+			client, err := authenticate(ctx, server, "test-password", imapclient.Options{TLSConfig: clientTLS, UnilateralData: &imapclient.UnilateralDataHandler{
 				Status: func(data *imapclient.StatusData) {
 					select {
 					case events <- data:
 					default:
 					}
 				},
-			}, clientTLS)
+			}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -144,5 +144,150 @@ func TestPrepareMonitoring(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestOpenMonitoring(t *testing.T) {
+	serverTLS, clientTLS := testTLS(t)
+	sendEvent := make(chan struct{})
+	server, done := testIMAPServer(t, "tls", func(conn net.Conn) error {
+		secure := tls.Server(conn, serverTLS)
+		if _, err := fmt.Fprint(secure, "* OK ready\r\n"); err != nil {
+			return err
+		}
+		reader := bufio.NewReader(secure)
+		if err := authTestCapability(secure, reader, "IMAP4rev1 AUTH=PLAIN SASL-IR", true); err != nil {
+			return err
+		}
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 4 || fields[1] != "AUTHENTICATE" || fields[2] != "PLAIN" {
+			return fmt.Errorf("expected password authentication")
+		}
+		if _, err := fmt.Fprintf(secure, "%s OK authenticated\r\n", fields[0]); err != nil {
+			return err
+		}
+		if err := authTestCapability(secure, reader, "IMAP4rev1 NOTIFY CONDSTORE ENABLE", true); err != nil {
+			return err
+		}
+		line, err = reader.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		tag, command, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if command != "ENABLE CONDSTORE" {
+			return fmt.Errorf("unexpected ENABLE command: %q", command)
+		}
+		if _, err := fmt.Fprintf(secure, "* ENABLED CONDSTORE\r\n%s OK enabled\r\n", tag); err != nil {
+			return err
+		}
+		line, err = reader.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		tag, command, _ = strings.Cut(strings.TrimSpace(line), " ")
+		if strings.ToUpper(command) != "NOTIFY SET (PERSONAL (MESSAGENEW MESSAGEEXPUNGE FLAGCHANGE MAILBOXNAME SUBSCRIPTIONCHANGE))" {
+			return fmt.Errorf("unexpected NOTIFY command: %q", command)
+		}
+		if _, err := fmt.Fprintf(secure, "%s OK subscribed\r\n", tag); err != nil {
+			return err
+		}
+		select {
+		case <-sendEvent:
+		case <-time.After(4 * time.Second):
+			return fmt.Errorf("test did not release notification")
+		}
+		_, err = fmt.Fprint(secure, "* STATUS INBOX (MESSAGES 7)\r\n* BYE server shutdown\r\n")
+		return err
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	events := make(chan *imapclient.StatusData, 1)
+	handler := &imapclient.UnilateralDataHandler{
+		Status: func(data *imapclient.StatusData) {
+			select {
+			case events <- data:
+			default:
+			}
+		},
+	}
+	// These are test settings, not deployment defaults.
+	keepAlive := net.KeepAliveConfig{Enable: true, Idle: time.Second, Interval: time.Second, Count: 3}
+	client, err := openMonitoring(ctx, server, "test-password", handler, keepAlive, clientTLS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if client.State() != imapclient.StateAuthenticated || !client.EnabledCapabilities()["CONDSTORE"] {
+		t.Fatal("monitor is not operational")
+	}
+	cancel()
+	select {
+	case <-client.Done():
+		t.Fatal("monitor closed with the completed setup context")
+	default:
+	}
+	close(sendEvent)
+	wait, stop := context.WithTimeout(context.Background(), 3*time.Second)
+	defer stop()
+	select {
+	case event := <-events:
+		if event == nil {
+			t.Fatal("missing STATUS data")
+		}
+	case <-wait.Done():
+		t.Fatal("monitor did not deliver the event after setup cancellation")
+	}
+	select {
+	case <-client.Done():
+	case <-wait.Done():
+		t.Fatal("monitor did not report remote termination")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenMonitoringCredentialRejection(t *testing.T) {
+	serverTLS, clientTLS := testTLS(t)
+	server, done := testIMAPServer(t, "tls", func(conn net.Conn) error {
+		secure := tls.Server(conn, serverTLS)
+		if _, err := fmt.Fprint(secure, "* OK ready\r\n"); err != nil {
+			return err
+		}
+		reader := bufio.NewReader(secure)
+		if err := authTestCapability(secure, reader, "IMAP4rev1 AUTH=PLAIN SASL-IR", true); err != nil {
+			return err
+		}
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return err
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 4 || fields[1] != "AUTHENTICATE" || fields[2] != "PLAIN" {
+			return fmt.Errorf("expected password authentication")
+		}
+		if _, err := fmt.Fprintf(secure, "%s NO [AUTHENTICATIONFAILED] sensitive-password\r\n", fields[0]); err != nil {
+			return err
+		}
+		if _, err := reader.ReadString('\n'); err == nil {
+			return fmt.Errorf("connection remained operational after rejection")
+		}
+		return nil
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	client, err := openMonitoring(ctx, server, "sensitive-password", nil, net.KeepAliveConfig{Enable: true}, clientTLS)
+	if client != nil || !errors.Is(err, ErrMonitoringFailed) || errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("unexpected monitoring authentication result: %v", err)
+	}
+	if strings.Contains(err.Error(), "sensitive-password") {
+		t.Fatal("monitoring error leaked credentials")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

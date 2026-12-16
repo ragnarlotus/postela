@@ -78,7 +78,7 @@ func TestListInventory(t *testing.T) {
 			})
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			client, err := authenticate(ctx, server, "test-password", nil, clientTLS)
+			client, err := authenticate(ctx, server, "test-password", imapclient.Options{TLSConfig: clientTLS})
 			if err != nil {
 				t.Fatal(err)
 			}
