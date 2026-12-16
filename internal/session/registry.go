@@ -265,15 +265,32 @@ func (r *Registry) Invalidate(id ID) (Session, bool) {
 	return entry.session, true
 }
 
-// Expire removes expired disconnected sessions and returns their
-// credential-free identities for resource cleanup by the service.
-func (r *Registry) Expire() []Session {
+// ExpiredSessions returns credential-free candidates for maintenance without
+// removing entries. The service acquires the corresponding account lifecycle
+// lease before expiring an account; validity is checked again at removal.
+func (r *Registry) ExpiredSessions() []Session {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := r.now()
+	var expired []Session
+	for _, entry := range r.entries {
+		if !entry.validAt(now) {
+			expired = append(expired, entry.session)
+		}
+	}
+	return expired
+}
+
+// ExpireAccount removes only expired sessions of the specified account.
+// The service must hold its account lifecycle lease across this operation
+// and the subsequent monitor ownership and resource reconciliation.
+func (r *Registry) ExpireAccount(accountID int64) []Session {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	now := r.now()
 	var expired []Session
 	for id, entry := range r.entries {
-		if !entry.validAt(now) {
+		if entry.session.AccountID == accountID && !entry.validAt(now) {
 			delete(r.entries, id)
 			entry.password = ""
 			expired = append(expired, entry.session)
@@ -301,7 +318,7 @@ func (entry *registryEntry) validAt(now time.Time) bool {
 
 // AccountSessions returns a credential-free snapshot of all currently valid
 // sessions for one account, including sessions awaiting a first connection
-// or a reconnection. Expired entries remain available for cleanup by Expire.
+// or a reconnection. Expired entries remain available for cleanup by ExpireAccount.
 // The caller must coordinate account lifecycle changes around any decision
 // based on this snapshot, including monitoring and preference transactions.
 func (r *Registry) AccountSessions(accountID int64) []Session {

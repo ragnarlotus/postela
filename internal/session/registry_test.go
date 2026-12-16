@@ -148,7 +148,7 @@ func TestRegistryConnectionLifetime(t *testing.T) {
 	if _, err := r.Password(s.ID); !errors.Is(err, ErrInvalidSession) {
 		t.Fatal("expired credentials accessible")
 	}
-	expired := r.Expire()
+	expired := r.ExpireAccount(1)
 	if len(expired) != 1 || expired[0] != s || len(r.entries) != 0 {
 		t.Fatal("expired session was not released")
 	}
@@ -175,7 +175,7 @@ func TestRegistryLimitsIncludeDisconnectedSessions(t *testing.T) {
 	if _, _, err := registerTestSession(r, testIdentity(1), "password", 1, time.Minute); err != nil {
 		t.Fatal("expired session consumed capacity")
 	}
-	expired := r.Expire()
+	expired := r.ExpireAccount(1)
 	if len(expired) != 1 || expired[0] != first {
 		t.Fatal("expired login was not retained for cleanup")
 	}
@@ -288,7 +288,7 @@ func TestRegistryAccountSessions(t *testing.T) {
 	if !r.Detach(connection, time.Hour) {
 		t.Fatal("first connection was affected")
 	}
-	removed := r.Expire()
+	removed := r.ExpireAccount(1)
 	if len(removed) != 1 || removed[0] != expired {
 		t.Fatal("account snapshot removed expired entries before cleanup")
 	}
@@ -356,7 +356,7 @@ func TestRegistryInvalidateAccount(t *testing.T) {
 	if sessions := r.InvalidateAccount(1); len(sessions) != 0 {
 		t.Fatal("repeat invalidation returned already removed sessions")
 	}
-	if sessions := r.Expire(); len(sessions) != 0 {
+	if sessions := r.ExpireAccount(1); len(sessions) != 0 {
 		t.Fatal("invalidated session returned for duplicate cleanup")
 	}
 	if s, err := r.Lookup(otherToken, TransportCookie, 1); err != nil || s != other {
@@ -398,7 +398,7 @@ func TestRegistryFailedUpgradePreservesOriginalDeadline(t *testing.T) {
 	if _, _, err := r.ReserveAttachment(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
 		t.Fatal("failed upgrades extended initial deadline")
 	}
-	if expired := r.Expire(); len(expired) != 1 || expired[0] != s {
+	if expired := r.ExpireAccount(1); len(expired) != 1 || expired[0] != s {
 		t.Fatal("expired session not released")
 	}
 }
@@ -428,7 +428,7 @@ func TestRegistryUpgradeCannotConfirmExpiredOrRevokedSession(t *testing.T) {
 			t.Fatal("invalid session accepted")
 		}
 		if !revoke {
-			if expired := r.Expire(); len(expired) != 1 || expired[0] != s {
+			if expired := r.ExpireAccount(1); len(expired) != 1 || expired[0] != s {
 				t.Fatal("pending upgrade prevented expiry")
 			}
 		}
@@ -571,5 +571,44 @@ func TestRegistryInitialDeadlineStartsAfterPersistence(t *testing.T) {
 	now = now.Add(time.Minute)
 	if _, err := r.Lookup(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
 		t.Fatal("initial deadline not enforced")
+	}
+}
+
+func TestRegistryExpiryCandidatesAndScopedRemoval(t *testing.T) {
+	r := testRegistry(t, 4)
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	first, _, err := registerTestSession(r, testIdentity(1), "first-password", 3, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := registerTestSession(r, testIdentity(2), "second-password", 3, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, token, err := registerTestSession(r, testIdentity(1), "active-password", 3, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	candidates := r.ExpiredSessions()
+	if len(candidates) != 2 || len(r.entries) != 3 {
+		t.Fatal("candidate discovery changed registry state or omitted an expired account")
+	}
+	entry := r.entries[first.ID]
+	if removed := r.ExpireAccount(1); len(removed) != 1 || removed[0] != first || entry.password != "" {
+		t.Fatal("account expiry did not release expired credentials")
+	}
+	if candidates := r.ExpiredSessions(); len(candidates) != 1 || candidates[0] != second {
+		t.Fatal("account expiry removed another account's candidates")
+	}
+	if removed := r.ExpireAccount(1); len(removed) != 0 {
+		t.Fatal("repeated expiry removed valid or already removed entries")
+	}
+	if got, err := r.Lookup(token, TransportCookie, 1); err != nil || got != active {
+		t.Fatal("account expiry removed a valid session")
+	}
+	if removed := r.ExpireAccount(2); len(removed) != 1 || removed[0] != second {
+		t.Fatal("second account expiry failed")
 	}
 }

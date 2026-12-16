@@ -85,15 +85,10 @@ func TestRegisterMonitoredLoginSharedOwnership(t *testing.T) {
 	if current, ok := monitors.Snapshot(email); !ok || current != initial || opened.Load() != 1 {
 		t.Fatal("rejected login affected an existing monitor")
 	}
-	// Both sessions are valid even without an attached WebSocket. Simulate
-	// the service's coordinated invalidation and ownership reconciliation.
-	release, err := lifecycle.Acquire(ctx, email)
-	if err != nil {
-		t.Fatal(err)
+	// Both sessions are valid even without an attached WebSocket.
+	if removed, err := invalidateMonitoredSession(ctx, registry, &lifecycle, &monitors, first); err != nil || !removed {
+		t.Fatalf("coordinated invalidation failed: %v", err)
 	}
-	registry.Invalidate(first.ID)
-	monitors.Reconcile(email, registry.AccountSessions(first.AccountID))
-	release()
 	current, ok = monitors.Snapshot(email)
 	if !ok || current.Client != initial.Client || current.Owner != second.ID {
 		t.Fatal("ownership was not transferred without reopening the monitor")
@@ -101,13 +96,12 @@ func TestRegisterMonitoredLoginSharedOwnership(t *testing.T) {
 	if _, err := registry.Password(first.ID); !errors.Is(err, session.ErrInvalidSession) {
 		t.Fatal("invalidated owner credentials remain available")
 	}
-	release, err = lifecycle.Acquire(ctx, email)
-	if err != nil {
-		t.Fatal(err)
+	if removed, err := invalidateMonitoredSession(ctx, registry, &lifecycle, &monitors, second); err != nil || !removed {
+		t.Fatalf("last session invalidation failed: %v", err)
 	}
-	registry.Invalidate(second.ID)
-	monitors.Reconcile(email, registry.AccountSessions(second.AccountID))
-	release()
+	if removed, err := invalidateMonitoredSession(ctx, registry, &lifecycle, &monitors, second); err != nil || removed {
+		t.Fatal("repeat invalidation was not idempotent")
+	}
 	if _, ok := monitors.Snapshot(email); ok {
 		t.Fatal("last session left a monitor in the account map")
 	}
@@ -216,4 +210,101 @@ func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
 		t.Fatal("a disconnected monitor was replaced outside its recovery transition")
 	}
 	assertLoginRows(t, db, 2, "SELECT COUNT(*) FROM accounts")
+}
+
+func TestExpireMonitoredSessions(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	db := openLoginTestDB(t)
+	cfg := testLoginConfig()
+	cfg.Sessions.MaxSessionsPerAccount = 2
+	registry, err := session.NewRegistry(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lifecycle session.AccountLifecycle
+	var monitors monitoring.Accounts
+	open := func(ctx context.Context) (*imapclient.Client, error) {
+		return loginTestMonitor(t, ctx)
+	}
+	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
+	login := func(email string) (session.Session, string) {
+		t.Helper()
+		s, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s, token
+	}
+	const email = "user@example.com"
+	first, firstToken := login(email)
+	second, secondToken := login(email)
+	other, otherToken := login("other@example.com")
+	initial, ok := monitors.Snapshot(email)
+	if !ok || initial.Owner != first.ID {
+		t.Fatal("missing initial owner")
+	}
+
+	// A one-nanosecond retention exercises real expiry without waiting for
+	// the application reconnect budget or changing production defaults.
+	expire := func(token string) {
+		t.Helper()
+		_, connection, err := registry.ReserveAttachment(token, session.TransportBearer, protocol.Version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.ConfirmAttachment(connection); err != nil {
+			t.Fatal(err)
+		}
+		if !registry.Detach(connection, time.Nanosecond) {
+			t.Fatal("could not detach session")
+		}
+		for {
+			if _, err := registry.Lookup(token, session.TransportBearer, protocol.Version); errors.Is(err, session.ErrInvalidSession) {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				t.Fatal("session did not expire")
+			default:
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}
+	expire(firstToken)
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if removed, err := expireMonitoredSessions(cancelled, registry, &lifecycle, &monitors); len(removed) != 0 || !errors.Is(err, context.Canceled) {
+		t.Fatal("cancelled expiry pass modified registry state")
+	}
+	removed, err := expireMonitoredSessions(ctx, registry, &lifecycle, &monitors)
+	if err != nil || len(removed) != 1 || removed[0] != first {
+		t.Fatalf("unexpected first expiry: %v", err)
+	}
+	current, ok := monitors.Snapshot(email)
+	if !ok || current.Client != initial.Client || current.Owner != second.ID {
+		t.Fatal("expiry failed to transfer ownership to the retained session")
+	}
+	expire(secondToken)
+	removed, err = expireMonitoredSessions(ctx, registry, &lifecycle, &monitors)
+	if err != nil || len(removed) != 1 || removed[0] != second {
+		t.Fatalf("unexpected second expiry: %v", err)
+	}
+	if _, ok := monitors.Snapshot(email); ok {
+		t.Fatal("expired final session retained its monitor")
+	}
+	select {
+	case <-initial.Client.Done():
+	case <-ctx.Done():
+		t.Fatal("expired final session did not close its monitor")
+	}
+	if got, err := registry.Lookup(otherToken, session.TransportBearer, protocol.Version); err != nil || got != other {
+		t.Fatal("expiry affected another account")
+	}
+	if monitor, ok := monitors.Snapshot(other.Email); !ok || monitor.Owner != other.ID {
+		t.Fatal("expiry affected another account's monitor")
+	}
+	if removed, err := expireMonitoredSessions(ctx, registry, &lifecycle, &monitors); err != nil || len(removed) != 0 {
+		t.Fatal("repeat expiry was not idempotent")
+	}
 }
