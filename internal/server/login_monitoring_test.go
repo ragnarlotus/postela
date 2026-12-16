@@ -206,7 +206,9 @@ func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
 		t.Fatal("concurrent admission did not isolate and share monitors by account")
 	}
 	_ = first.Client.Close()
-	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "a@example.com", req, time.Now(), open); !errors.Is(err, mailimap.ErrMonitoringFailed) || token != "" || opened.Load() != 2 {
+	waitCtx, stop := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer stop()
+	if _, token, err := registerMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, "a@example.com", req, time.Now(), open); !errors.Is(err, context.DeadlineExceeded) || token != "" || opened.Load() != 2 {
 		t.Fatal("a disconnected monitor was replaced outside its recovery transition")
 	}
 	assertLoginRows(t, db, 2, "SELECT COUNT(*) FROM accounts")

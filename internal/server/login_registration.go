@@ -8,6 +8,7 @@ import (
 
 	"github.com/kiliant/go-imap/imapclient"
 	"github.com/ragnarlotus/postela/internal/config"
+	mailimap "github.com/ragnarlotus/postela/internal/mail/imap"
 	"github.com/ragnarlotus/postela/internal/mail/monitoring"
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
@@ -42,30 +43,62 @@ func registerAuthenticatedLogin(ctx context.Context, db *sql.DB, cfg config.Conf
 // with persistence and session publication. The caller has independently
 // authenticated the login and verified the current IMAP capabilities.
 // openMonitor establishes the dedicated subscription via imap.OpenMonitoring;
-// it is invoked only when no account monitor exists. The caller must complete
-// any existing recovery before this admission stage. This is not yet the
-// complete HTTP login orchestration: preference reads, recovery waiting and
-// response delivery must participate in the same service lifecycle.
+// it is invoked only when no account monitor exists. Unavailable monitors
+// are awaited outside the lifecycle lease; this requires a service recovery
+// worker. This is not yet complete HTTP login orchestration: preference
+// reads and response delivery must participate in the same lifecycle.
 func registerMonitoredLogin(ctx context.Context, db *sql.DB, cfg config.Config, registry *session.Registry,
 	lifecycle *session.AccountLifecycle, monitors *monitoring.Accounts, email string, request protocol.LoginRequest,
 	at time.Time, openMonitor func(context.Context) (*imapclient.Client, error)) (session.Session, string, error) {
-	release, err := lifecycle.Acquire(ctx, email)
-	if err != nil {
-		return session.Session{}, "", err
-	}
-	defer release()
-
-	created, err := monitors.Ensure(ctx, email, openMonitor)
-	if err != nil {
-		return session.Session{}, "", err
-	}
-	s, token, err := registerAuthenticatedLogin(ctx, db, cfg, registry, email, request, at)
-	if err != nil {
-		if created {
-			monitors.Reconcile(email, nil)
+	for {
+		// Observe the generation before waiting for a lease. An exhausted
+		// recovery may remove its monitor before the lease becomes available.
+		observed, existed := monitors.Snapshot(email)
+		if existed && observed.Unavailable() {
+			if err := observed.WaitRecovery(ctx); err != nil {
+				return session.Session{}, "", err
+			}
+			continue
 		}
-		return session.Session{}, "", err
+		release, err := lifecycle.Acquire(ctx, email)
+		if err != nil {
+			return session.Session{}, "", err
+		}
+		if existed && observed.RecoveryFailed() {
+			release()
+			return session.Session{}, "", mailimap.ErrMonitoringFailed
+		}
+		if current, ok := monitors.Snapshot(email); ok && current.Unavailable() {
+			release()
+			if err := current.WaitRecovery(ctx); err != nil {
+				return session.Session{}, "", err
+			}
+			continue
+		}
+		created, err := monitors.Ensure(ctx, email, openMonitor)
+		if err != nil {
+			// A live client can terminate between the check and Ensure.
+			// Keep the exact generation's outcome, not a new recovery.
+			current, ok := monitors.Snapshot(email)
+			release()
+			if ok && current.Unavailable() {
+				if err := current.WaitRecovery(ctx); err != nil {
+					return session.Session{}, "", err
+				}
+				continue
+			}
+			return session.Session{}, "", err
+		}
+		s, token, err := registerAuthenticatedLogin(ctx, db, cfg, registry, email, request, at)
+		if err != nil {
+			if created {
+				monitors.Reconcile(email, nil)
+			}
+			release()
+			return session.Session{}, "", err
+		}
+		monitors.Reconcile(email, registry.AccountSessions(s.AccountID))
+		release()
+		return s, token, nil
 	}
-	monitors.Reconcile(email, registry.AccountSessions(s.AccountID))
-	return s, token, nil
 }

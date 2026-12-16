@@ -26,6 +26,51 @@ type Account struct {
 	Client *imapclient.Client
 	Owner  session.ID
 	Recovering bool
+	outcome *recoveryOutcome
+}
+
+// A connection generation carries its own completion signal. The outcome is
+// written once, before closing done, and remains readable by old snapshots.
+type recoveryOutcome struct {
+	done chan struct{}
+	err error
+}
+
+func newRecoveryOutcome() *recoveryOutcome {
+	return &recoveryOutcome{done: make(chan struct{})}
+}
+
+func (o *recoveryOutcome) finish(err error) {
+	o.err = err
+	close(o.done)
+}
+
+// Unavailable reports whether admission must wait for this generation's
+// replacement, including the gap before its recovery worker claims it.
+func (a Account) Unavailable() bool {
+	return a.Recovering || a.Client.State() != imapclient.StateAuthenticated
+}
+
+// WaitRecovery waits for the observed generation, not a later login's
+// monitor. The caller must not hold the account lifecycle lease.
+func (a Account) WaitRecovery(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-a.outcome.done:
+		return a.outcome.err
+	}
+}
+
+// RecoveryFailed reports a completed unsuccessful outcome even if the
+// account has since been removed or replaced while admission waited.
+func (a Account) RecoveryFailed() bool {
+	select {
+	case <-a.outcome.done:
+		return a.outcome.err != nil
+	default:
+		return false
+	}
 }
 
 // Snapshot returns the current account monitor without transferring ownership.
@@ -51,7 +96,7 @@ func (a *Accounts) Ensure(ctx context.Context, email string, open func(context.C
 		return false, err
 	}
 	if monitor, ok := a.Snapshot(email); ok {
-		if monitor.Recovering || monitor.Client.State() != imapclient.StateAuthenticated {
+		if monitor.Unavailable() {
 			return false, mailimap.ErrMonitoringFailed
 		}
 		return false, nil
@@ -76,7 +121,7 @@ func (a *Accounts) Ensure(ctx context.Context, email string, open func(context.C
 	if a.monitors == nil {
 		a.monitors = make(map[string]Account)
 	}
-	a.monitors[email] = Account{Client: client}
+	a.monitors[email] = Account{Client: client, outcome: newRecoveryOutcome()}
 	a.mu.Unlock()
 	return true, nil
 }
@@ -114,6 +159,13 @@ func (a *Accounts) Reconcile(email string, sessions []session.Session) {
 		return
 	}
 	delete(a.monitors, email)
+	// Intentional retirement of a healthy monitor permits a fresh login.
+	// Retirement of an unavailable generation fails its pending logins.
+	if monitor.Unavailable() {
+		monitor.outcome.finish(mailimap.ErrMonitoringFailed)
+	} else {
+		monitor.outcome.finish(nil)
+	}
 	a.mu.Unlock()
 	_ = monitor.Client.Close()
 }
@@ -142,7 +194,9 @@ func (a *Accounts) Restore(email string, failed, next *imapclient.Client) bool {
 	if !ok || monitor.Client != failed || !monitor.Recovering || next == nil || next.State() != imapclient.StateAuthenticated {
 		return false
 	}
+	monitor.outcome.finish(nil)
 	monitor.Client = next
+	monitor.outcome = newRecoveryOutcome()
 	monitor.Recovering = false
 	a.monitors[email] = monitor
 	return true
@@ -157,6 +211,8 @@ func (a *Accounts) CancelRecovery(email string, failed *imapclient.Client) {
 	defer a.mu.Unlock()
 	monitor, ok := a.monitors[email]
 	if ok && monitor.Client == failed && monitor.Recovering {
+		monitor.outcome.finish(mailimap.ErrMonitoringFailed)
+		monitor.outcome = newRecoveryOutcome()
 		monitor.Recovering = false
 		a.monitors[email] = monitor
 	}
