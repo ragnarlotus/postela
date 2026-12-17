@@ -264,6 +264,16 @@ If IMAP authentication succeeds but the required monitoring prerequisites in `RT
 
 Neither failure increments the failed-authentication-attempt counter under `RTCA017`.
 
+If a later login prerequisite fails, reject the HTTPS login using the applicable code below and the existing RTCA015 error envelope:
+
+| Failure | HTTP status | Error code |
+| --- | --- | --- |
+| Required IMAP mailbox inventory for effective special-folder resolution cannot be retrieved | `503 Service Unavailable` | `folder-tree-retrieval-failed` |
+| Required account-wide or client-specific preferences cannot be read or resolved | `500 Internal Server Error` | `preferences-read-failed` |
+| The SQLite transaction registering the authenticated account or updating its login metadata fails | `500 Internal Server Error` | `login-persistence-failed` |
+
+These failures must not leave a new valid session, issue a session token, or increment the failed-authentication-attempt counter under RTCA017. Keep technical diagnostic details in backend logs. A successfully retrieved mailbox inventory with an unavailable special-folder role is governed by RTGS015–RTGS016 and is not an inventory retrieval failure.
+
 Example (HTTP `409 Conflict` for an incompatible protocol revision):
 
 ```json
