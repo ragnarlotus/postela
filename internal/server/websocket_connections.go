@@ -18,6 +18,8 @@ type websocketConnections struct {
 	registry *session.Registry
 	limit config.ResourceLimit
 	active map[session.ID]activeWebSocket
+	shuttingDown bool
+	drained chan struct{}
 	receive func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte)
 }
 
@@ -34,6 +36,7 @@ func newWebSocketConnections(registry *session.Registry, limit config.ResourceLi
 	if _, err := outboundQueueCapacity(limit); err != nil { return nil,err }
 	return &websocketConnections{
 		registry:registry, limit:limit, active:make(map[session.ID]activeWebSocket), receive:receive,
+		drained:make(chan struct{}),
 	},nil
 }
 
@@ -44,7 +47,7 @@ func newWebSocketConnections(registry *session.Registry, limit config.ResourceLi
 func (m *websocketConnections) register(attachment session.Connection, queue *outboundQueue) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, exists := m.active[attachment.SessionID]; exists || !m.registry.IsAttached(attachment) {
+	if _, exists := m.active[attachment.SessionID]; m.shuttingDown || exists || !m.registry.IsAttached(attachment) {
 		return false
 	}
 	m.active[attachment.SessionID] = activeWebSocket{attachment:attachment,queue:queue}
@@ -56,7 +59,44 @@ func (m *websocketConnections) unregister(attachment session.Connection) {
 	defer m.mu.Unlock()
 	if current, ok := m.active[attachment.SessionID]; ok && current.attachment == attachment {
 		delete(m.active,attachment.SessionID)
+		if m.shuttingDown && len(m.active)==0 { close(m.drained) }
 	}
+}
+
+// shutdown closes admission to the transport index, signals all established
+// sockets, and waits for their runners to exit. The caller must stop HTTP
+// admission and drain accepted operations before this finalization step.
+// The caller's deadline bounds the wait, not the library's close handshake.
+// A deadline error must not be interpreted as completed transport cleanup.
+func (m *websocketConnections) shutdown(ctx context.Context) error {
+	if ctx == nil { return fmt.Errorf("shutdown requires a context") }
+	m.mu.Lock()
+	if !m.shuttingDown {
+		m.shuttingDown = true
+		for _, current := range m.active {
+			current.queue.requestClose(websocket.StatusCode(4003))
+		}
+		if len(m.active)==0 { close(m.drained) }
+	}
+	m.mu.Unlock()
+	select {
+	case <-m.drained:
+		return nil
+	default:
+	}
+	select {
+	case <-m.drained:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (m *websocketConnections) rejectedAttachmentCode() websocket.StatusCode {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.shuttingDown { return websocket.StatusCode(4003) }
+	return websocket.StatusCode(4001)
 }
 
 // send addresses the exact attachment, not whichever connection happens to
@@ -103,7 +143,7 @@ func (m *websocketConnections) run(conn *websocket.Conn, identity session.Sessio
 		return
 	}
 	if !m.register(attachment,queue) {
-		_ = conn.Close(websocket.StatusCode(4001),"")
+		_ = conn.Close(m.rejectedAttachmentCode(),"")
 		return
 	}
 	defer m.unregister(attachment)
