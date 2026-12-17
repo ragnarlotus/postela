@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -136,5 +137,78 @@ func TestPrepareHTTPTransportRejectsInvalidCredentials(t *testing.T) {
 	cfg.Server.TLS.KeyFile = key
 	if server, err := newHTTPServer(cfg, nil); err == nil || server != nil {
 		t.Fatal("nil handler accepted")
+	}
+}
+
+func TestHTTPTransportPeerPolicy(t *testing.T) {
+	var cfg config.Config
+	cfg.Server.ListenAddress = "127.0.0.1:8080"
+	cfg.Server.TrustedProxies = []string{"192.0.2.10", "2001:db8:1::/48"}
+	for _, tc := range []struct {
+		name, peer, forwardedFor, forwardedProto string
+		tls, allowed bool
+	}{
+		{"IPv4 loopback", "127.0.0.1:1234", "", "", false, true},
+		{"IPv6 loopback", "[::1]:1234", "", "", false, true},
+		{"mapped loopback", "[::ffff:127.0.0.1]:1234", "", "", false, true},
+		{"trusted IPv4", "192.0.2.10:1234", "203.0.113.8", "https", false, true},
+		{"mapped trusted IPv4", "[::ffff:192.0.2.10]:1234", "", "", false, true},
+		{"trusted IPv6 network", "[2001:db8:1::2]:1234", "", "", false, true},
+		{"untrusted private IP", "192.168.1.50:1234", "", "", false, false},
+		{"untrusted public IP", "203.0.113.8:1234", "", "", false, false},
+		{"spoofed proxy", "203.0.113.8:1234", "192.0.2.10", "https", false, false},
+		{"spoofed loopback", "203.0.113.8:1234", "127.0.0.1", "https", false, false},
+		{"untrusted IPv6", "[2001:db8:2::2]:1234", "", "", false, false},
+		{"invalid peer", "invalid", "192.0.2.10", "https", false, false},
+		{"direct TLS", "203.0.113.8:1234", "", "", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			server, err := newHTTPServer(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			if err != nil { t.Fatal(err) }
+			for _, route := range []struct{ method, path string }{
+				{http.MethodPost, "/login"}, {http.MethodOptions, "/login"},
+				{http.MethodGet, "/ws"}, {http.MethodGet, "/health/live"},
+				{http.MethodGet, "/health/ready"},
+			} {
+				req := httptest.NewRequest(route.method, route.path, nil)
+				req.RemoteAddr = tc.peer
+				req.Header.Set("X-Forwarded-For", tc.forwardedFor)
+				req.Header.Set("X-Forwarded-Proto", tc.forwardedProto)
+				if tc.tls { req.TLS = &tls.ConnectionState{} }
+				rec := httptest.NewRecorder()
+				server.Handler.ServeHTTP(rec, req)
+				want := http.StatusForbidden
+				if tc.allowed { want = http.StatusNoContent }
+				if rec.Code != want || rec.Body.Len() != 0 {
+					t.Fatalf("%s %s: unexpected response %d %q", route.method, route.path, rec.Code, rec.Body.String())
+				}
+			}
+			wantCalls := 0
+			if tc.allowed { wantCalls = 5 }
+			if calls != wantCalls { t.Fatalf("router calls = %d, want %d", calls, wantCalls) }
+		})
+	}
+}
+
+func TestHTTPTransportWithoutTrustedProxies(t *testing.T) {
+	var cfg config.Config
+	cfg.Server.ListenAddress = "127.0.0.1:8080"
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	server, err := newHTTPServer(cfg, handler)
+	if err != nil { t.Fatal(err) }
+	req := httptest.NewRequest(http.MethodGet, "/health/live", nil)
+	req.RemoteAddr = "192.0.2.10:1234"
+	rec := httptest.NewRecorder()
+	server.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden { t.Fatal("unconfigured proxy accepted") }
+	cfg.Server.TrustedProxies = []string{"invalid"}
+	if server, err := newHTTPServer(cfg, handler); err == nil || server != nil {
+		t.Fatal("invalid proxy configuration accepted")
 	}
 }

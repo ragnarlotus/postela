@@ -932,7 +932,7 @@ Neither check may require external IMAP or SMTP servers to be available.
 
 Postela must support direct deployment and deployment behind a reverse proxy without depending on a specific proxy product.
 
-A trusted proxy may terminate TLS for public HTTPS and WSS connections. Plain HTTP and WebSocket connections to the backend must be permitted **only on explicitly configured internal interfaces or trusted networks**, not exposed indiscriminately.
+A trusted proxy may terminate TLS for public HTTPS and WSS connections. Plain HTTP and WebSocket connections to the backend must be permitted **only on explicitly configured internal interfaces or trusted networks**, not exposed indiscriminately. Before dispatching any HTTP request, including health checks and WebSocket upgrades, allow plaintext access only from a loopback address or an immediate TCP peer matching `[server].trusted_proxies` (IP or CIDR). Reject other plaintext peers with HTTP `403 Forbidden` and an empty body. Use the actual peer address, not forwarding headers. Direct TLS requests are not subject to this peer allowlist. This policy does not bypass the existing public HTTPS, authentication or Origin requirements. The administrator must also protect the backend interface at the network level.
 
 The backend must accept forwarded headers such as `X-Forwarded-For` and `X-Forwarded-Proto` only from configured trusted proxies.
 

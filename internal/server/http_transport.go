@@ -4,21 +4,26 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net/http"
+	"net/netip"
 
 	"github.com/ragnarlotus/postela/internal/config"
 )
 
 // newHTTPServer prepares the transport after configuration validation.
-// It loads direct TLS credentials before opening any socket. The caller
-// must enforce listener restrictions and complete service initialization
-// before serving requests, and must own the coordinated shutdown.
+// It loads direct TLS credentials before opening any socket and enforces
+// the network access policy before routing. The caller must complete
+// service initialization before serving requests and own coordinated shutdown.
 func newHTTPServer(cfg config.Config, handler http.Handler) (*http.Server, error) {
 	if handler == nil {
 		return nil, fmt.Errorf("HTTP transport requires a handler")
 	}
+	proxies, err := NewTrustedProxies(cfg.Server.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
 	server := &http.Server{
 		Addr: cfg.Server.ListenAddress,
-		Handler: handler,
+		Handler: restrictPlaintextPeers(proxies, handler),
 	}
 	if cfg.Server.TLS.Enabled {
 		certificate, err := tls.LoadX509KeyPair(cfg.Server.TLS.CertFile, cfg.Server.TLS.KeyFile)
@@ -30,4 +35,25 @@ func newHTTPServer(cfg config.Config, handler http.Handler) (*http.Server, error
 		}
 	}
 	return server, nil
+}
+
+// restrictPlaintextPeers enforces RTCA042 independently of public HTTPS
+// validation. Only actual TLS bypasses the plaintext peer allowlist;
+// forwarding headers cannot grant transport access.
+func restrictPlaintextPeers(proxies TrustedProxies, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil {
+			peer, err := netip.ParseAddrPort(r.RemoteAddr)
+			if err != nil {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			ip := peer.Addr().WithZone("").Unmap()
+			if !ip.IsLoopback() && !proxies.contains(ip) {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
