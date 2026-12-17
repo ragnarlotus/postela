@@ -26,7 +26,9 @@ max_sessions_per_account = 3
 
 [imap]
 max_connections_per_session = "auto"
-# reconnect_interval_ms and reconnect_timeout_ms: defaults pending implementation testing.
+# Initial defaults, subject to live IMAP interoperability testing.
+reconnect_interval_ms = 2000
+reconnect_timeout_ms = 10000
 
 [websocket]
 reconnect_attempts = 3

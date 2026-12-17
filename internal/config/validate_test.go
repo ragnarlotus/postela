@@ -51,8 +51,12 @@ func TestValidateDeployment(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.IMAP.ReconnectIntervalMS != nil || cfg.WebSocket.ConnectTimeoutMS != nil {
-		t.Fatal("unapproved timing defaults must remain unresolved")
+	if cfg.IMAP.ReconnectIntervalMS == nil || *cfg.IMAP.ReconnectIntervalMS != 2000 ||
+		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 10000 {
+		t.Fatal("unexpected IMAP reconnection defaults")
+	}
+	if cfg.WebSocket.ReconnectIntervalMS != nil || cfg.WebSocket.ConnectTimeoutMS != nil {
+		t.Fatal("unapproved WebSocket timing defaults must remain unresolved")
 	}
 }
 
@@ -165,5 +169,24 @@ func TestObsoleteBackupDirectoryIgnored(t *testing.T) {
 	}
 	if len(unknown) != 1 || unknown[0] != "database.backup.directory" || cfg.Database.Backup.AutomaticDirectory != "backups/automatic" || cfg.Database.Backup.PreMigrationDirectory != "backups/pre-migration" {
 		t.Fatalf("obsolete backup key not ignored: %v", unknown)
+	}
+}
+
+func TestIMAPReconnectConfigurationOverrides(t *testing.T) {
+	cfg := loadValidationConfig(t, validDeployment+"\n[imap]\nreconnect_interval_ms = 3500\n")
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IMAP.ReconnectIntervalMS == nil || *cfg.IMAP.ReconnectIntervalMS != 3500 ||
+		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 10000 {
+		t.Fatal("interval override did not preserve timeout default")
+	}
+	cfg = loadValidationConfig(t, validDeployment+"\n[imap]\nreconnect_timeout_ms = 15000\n")
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IMAP.ReconnectIntervalMS == nil || *cfg.IMAP.ReconnectIntervalMS != 2000 ||
+		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 15000 {
+		t.Fatal("timeout override did not preserve interval default")
 	}
 }
