@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Validate checks the effective configuration against the approved semantic
@@ -145,6 +146,18 @@ func (c Config) Validate() error {
 }
 
 func (c Config) validateServer() error {
+	for _, timeout := range []struct {
+		key string
+		seconds int64
+	}{
+		{"server.read_header_timeout_seconds", c.Server.ReadHeaderTimeoutSeconds},
+		{"server.read_timeout_seconds", c.Server.ReadTimeoutSeconds},
+		{"server.idle_timeout_seconds", c.Server.IdleTimeoutSeconds},
+	} {
+		if timeout.seconds <= 0 || timeout.seconds > math.MaxInt64/int64(time.Second) {
+			return fmt.Errorf("%s: must be a positive integer within the supported duration", timeout.key)
+		}
+	}
 	host, port, err := net.SplitHostPort(c.Server.ListenAddress)
 	n, portErr := strconv.Atoi(port)
 	if _, ipErr := netip.ParseAddr(host); err != nil || ipErr != nil || portErr != nil || n < 1 || n > 65535 {

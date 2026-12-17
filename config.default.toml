@@ -7,6 +7,9 @@ listen_address = "127.0.0.1:8080"
 trusted_proxies = []
 allowed_origins = []
 shutdown_timeout_seconds = 30
+read_header_timeout_seconds = 5
+read_timeout_seconds = 10
+idle_timeout_seconds = 60
 # public_url is mandatory in config.toml; no built-in default.
 
 [server.tls]

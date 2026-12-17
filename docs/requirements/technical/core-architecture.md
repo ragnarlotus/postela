@@ -958,7 +958,12 @@ listen_address = "127.0.0.1:8080"
 trusted_proxies = []
 allowed_origins = []
 shutdown_timeout_seconds = 30
+read_header_timeout_seconds = 5
+read_timeout_seconds = 10
+idle_timeout_seconds = 60
 ```
+
+The three HTTP transport timeouts are administrator-only positive integer seconds, bounded by the supported Go duration range. Apply them directly to `http.Server.ReadHeaderTimeout`, `ReadTimeout` and `IdleTimeout`. They bound header reception, reception of the complete request including its body, and the wait for the next HTTP keep-alive request respectively. They are not deadlines for IMAP operations or established WebSocket traffic. Do not set a global HTTP write timeout at this stage.
 
 `listen_address` specifies the backend's listening IP address and port. The administrator must explicitly configure `[server].public_url`, which has no built-in default (for example, `https://mail.example.com:8443`). It specifies the public external URL, including its dedicated external port. A missing public URL is a startup configuration error under `RTCA007`. `trusted_proxies` contains trusted IP addresses or CIDR ranges under `RTCA018`. `allowed_origins` contains additional authorized web-client origins under `RTCA016`; the origin of `public_url` is authorized automatically and need not be duplicated. Retain the existing restrictions on plain HTTP and WebSocket connections.
 

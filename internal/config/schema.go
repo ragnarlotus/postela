@@ -32,6 +32,9 @@ type Config struct {
 		TrustedProxies         []string `toml:"trusted_proxies"`
 		AllowedOrigins         []string `toml:"allowed_origins"`
 		ShutdownTimeoutSeconds int64    `toml:"shutdown_timeout_seconds"`
+		ReadHeaderTimeoutSeconds int64    `toml:"read_header_timeout_seconds"`
+		ReadTimeoutSeconds       int64    `toml:"read_timeout_seconds"`
+		IdleTimeoutSeconds       int64    `toml:"idle_timeout_seconds"`
 		TLS                    struct {
 			Enabled  bool   `toml:"enabled"`
 			CertFile string `toml:"cert_file"`

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"time"
 
 	"github.com/ragnarlotus/postela/internal/config"
 )
@@ -24,6 +25,9 @@ func newHTTPServer(cfg config.Config, handler http.Handler) (*http.Server, error
 	server := &http.Server{
 		Addr: cfg.Server.ListenAddress,
 		Handler: restrictPlaintextPeers(proxies, handler),
+		ReadHeaderTimeout: time.Duration(cfg.Server.ReadHeaderTimeoutSeconds) * time.Second,
+		ReadTimeout: time.Duration(cfg.Server.ReadTimeoutSeconds) * time.Second,
+		IdleTimeout: time.Duration(cfg.Server.IdleTimeoutSeconds) * time.Second,
 	}
 	if cfg.Server.TLS.Enabled {
 		certificate, err := tls.LoadX509KeyPair(cfg.Server.TLS.CertFile, cfg.Server.TLS.KeyFile)

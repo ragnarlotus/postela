@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -9,6 +10,8 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
@@ -55,6 +58,9 @@ func TestPreparedHTTPTransport(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var cfg config.Config
 			cfg.Server.ListenAddress = "127.0.0.1:8080"
+			cfg.Server.ReadHeaderTimeoutSeconds = 5
+			cfg.Server.ReadTimeoutSeconds = 10
+			cfg.Server.IdleTimeoutSeconds = 60
 			cfg.Server.TLS.Enabled = directTLS
 			cfg.Server.TLS.CertFile = filepath.Join(t.TempDir(), "missing.pem")
 			cfg.Server.TLS.KeyFile = cfg.Server.TLS.CertFile
@@ -72,6 +78,9 @@ func TestPreparedHTTPTransport(t *testing.T) {
 			if err != nil { t.Fatal(err) }
 			if server.Addr != cfg.Server.ListenAddress || (server.TLSConfig != nil) != directTLS {
 				t.Fatal("incorrect transport configuration")
+			}
+			if server.ReadHeaderTimeout != 5*time.Second || server.ReadTimeout != 10*time.Second || server.IdleTimeout != 60*time.Second || server.WriteTimeout != 0 {
+				t.Fatal("incorrect HTTP timeouts")
 			}
 			// Remove the source files to prove that TLS serving uses the
 			// preloaded key pair, rather than loading it after binding.
@@ -211,4 +220,74 @@ func TestHTTPTransportWithoutTrustedProxies(t *testing.T) {
 	if server, err := newHTTPServer(cfg, handler); err == nil || server != nil {
 		t.Fatal("invalid proxy configuration accepted")
 	}
+}
+
+func TestHTTPTransportReadAndIdleDeadlines(t *testing.T) {
+	var cfg config.Config
+	cfg.Server.ListenAddress = "127.0.0.1:8080"
+	cfg.Server.ReadHeaderTimeoutSeconds = 1
+	cfg.Server.ReadTimeoutSeconds = 2
+	cfg.Server.IdleTimeoutSeconds = 1
+	bodyResult := make(chan error, 1)
+	server, err := newHTTPServer(cfg, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			_, err := io.ReadAll(r.Body)
+			bodyResult <- err
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	if err != nil { t.Fatal(err) }
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil { t.Fatal(err) }
+	defer listener.Close()
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		_ = server.Close()
+		select {
+		case err := <-done:
+			if !errors.Is(err, http.ErrServerClosed) { t.Error(err) }
+		case <-time.After(5*time.Second):
+			t.Error("HTTP server did not stop")
+		}
+	})
+	dial := func(t *testing.T) net.Conn {
+		t.Helper()
+		conn, err := net.DialTimeout("tcp", listener.Addr().String(), 5*time.Second)
+		if err != nil { t.Fatal(err) }
+		t.Cleanup(func() { _ = conn.Close() })
+		if err := conn.SetDeadline(time.Now().Add(5*time.Second)); err != nil { t.Fatal(err) }
+		return conn
+	}
+	t.Run("incomplete header", func(t *testing.T) {
+		conn := dial(t)
+		if _, err := fmt.Fprint(conn, "GET / HTTP/1.1\r\nHost: localhost\r\nX-Slow: "); err != nil { t.Fatal(err) }
+		// The server may close immediately after its timeout or send a
+		// rejection first. A local client-side deadline is not success.
+		_, err := io.ReadAll(conn)
+		if err != nil { t.Fatalf("server did not terminate header read: %v", err) }
+	})
+	t.Run("incomplete body", func(t *testing.T) {
+		conn := dial(t)
+		if _, err := fmt.Fprint(conn, "POST /login HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\n\r\na"); err != nil { t.Fatal(err) }
+		select {
+		case err := <-bodyResult:
+			var timeout net.Error
+			if !errors.As(err, &timeout) || !timeout.Timeout() { t.Fatalf("body read did not time out: %v", err) }
+		case <-time.After(5*time.Second):
+			t.Fatal("body read remained blocked")
+		}
+	})
+	t.Run("idle keep-alive", func(t *testing.T) {
+		conn := dial(t)
+		if _, err := fmt.Fprint(conn, "GET /health/live HTTP/1.1\r\nHost: localhost\r\n\r\n"); err != nil { t.Fatal(err) }
+		reader := bufio.NewReader(conn)
+		response, err := http.ReadResponse(reader, nil)
+		if err != nil { t.Fatal(err) }
+		_ = response.Body.Close()
+		if response.StatusCode != http.StatusNoContent || response.Close { t.Fatal("expected reusable HTTP connection") }
+		if _, err := reader.ReadByte(); !errors.Is(err, io.EOF) { t.Fatalf("idle connection did not close: %v", err) }
+	})
 }

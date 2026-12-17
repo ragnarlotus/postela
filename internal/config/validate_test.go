@@ -52,6 +52,9 @@ func TestValidateDeployment(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	if cfg.Server.ReadHeaderTimeoutSeconds != 5 || cfg.Server.ReadTimeoutSeconds != 10 || cfg.Server.IdleTimeoutSeconds != 60 {
+		t.Fatal("unexpected HTTP transport timeout defaults")
+	}
 	if cfg.IMAP.ReconnectIntervalMS == nil || *cfg.IMAP.ReconnectIntervalMS != 2000 ||
 		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 10000 {
 		t.Fatal("unexpected IMAP reconnection defaults")
@@ -106,6 +109,15 @@ func TestValidateRejectsInvalidSettings(t *testing.T) {
 		{"login timeout negative", "[imap]\nlogin_timeout_ms = -1", "imap.login_timeout_ms"},
 		{"login timeout overflow", "[imap]\nlogin_timeout_ms = 9223372036855", "imap.login_timeout_ms"},
 		{"retry interval", "[websocket]\nreconnect_interval_ms = -1", "websocket.reconnect_interval_ms"},
+		{"read_header_timeout_seconds zero", "[server]\nread_header_timeout_seconds = 0", "server.read_header_timeout_seconds"},
+		{"read_header_timeout_seconds negative", "[server]\nread_header_timeout_seconds = -1", "server.read_header_timeout_seconds"},
+		{"read_header_timeout_seconds overflow", "[server]\nread_header_timeout_seconds = 9223372037", "server.read_header_timeout_seconds"},
+		{"read_timeout_seconds zero", "[server]\nread_timeout_seconds = 0", "server.read_timeout_seconds"},
+		{"read_timeout_seconds negative", "[server]\nread_timeout_seconds = -1", "server.read_timeout_seconds"},
+		{"read_timeout_seconds overflow", "[server]\nread_timeout_seconds = 9223372037", "server.read_timeout_seconds"},
+		{"idle_timeout_seconds zero", "[server]\nidle_timeout_seconds = 0", "server.idle_timeout_seconds"},
+		{"idle_timeout_seconds negative", "[server]\nidle_timeout_seconds = -1", "server.idle_timeout_seconds"},
+		{"idle_timeout_seconds overflow", "[server]\nidle_timeout_seconds = 9223372037", "server.idle_timeout_seconds"},
 		{"TLS files", "[server.tls]\nenabled = true", "server.tls"},
 		{"listen port", "[server]\nlisten_address = \"127.0.0.1:99999\"", "server.listen_address"},
 		{"invalid proxy", "[server]\ntrusted_proxies = [\"not-an-ip\"]", "server.trusted_proxies"},
@@ -243,5 +255,18 @@ func TestIMAPLoginTimeoutOverride(t *testing.T) {
 	cfg = loadValidationConfig(t, validDeployment+"\n[imap]\nreconnect_timeout_ms = 15000\n")
 	if cfg.IMAP.LoginTimeoutMS == nil || *cfg.IMAP.LoginTimeoutMS != 10000 {
 		t.Fatal("recovery timeout override affected login policy")
+	}
+}
+
+func TestHTTPTransportTimeoutOverrides(t *testing.T) {
+	cfg := loadValidationConfig(t, "[server]\npublic_url = \"https://mail.example.com:8443\"\nread_header_timeout_seconds = 8\nread_timeout_seconds = 20\nidle_timeout_seconds = 120\n")
+	if err := cfg.Validate(); err != nil { t.Fatal(err) }
+	if cfg.Server.ReadHeaderTimeoutSeconds != 8 || cfg.Server.ReadTimeoutSeconds != 20 || cfg.Server.IdleTimeoutSeconds != 120 {
+		t.Fatal("HTTP transport overrides not applied")
+	}
+	cfg = loadValidationConfig(t, "[server]\npublic_url = \"https://mail.example.com:8443\"\nread_timeout_seconds = 15\n")
+	if err := cfg.Validate(); err != nil { t.Fatal(err) }
+	if cfg.Server.ReadHeaderTimeoutSeconds != 5 || cfg.Server.ReadTimeoutSeconds != 15 || cfg.Server.IdleTimeoutSeconds != 60 {
+		t.Fatal("HTTP transport override changed unrelated defaults")
 	}
 }
