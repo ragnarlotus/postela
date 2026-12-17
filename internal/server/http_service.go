@@ -1,0 +1,83 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"math"
+	"net/http"
+	"time"
+
+	"github.com/kiliant/go-imap/imapclient"
+	"github.com/coder/websocket"
+	"github.com/ragnarlotus/postela/internal/config"
+	"github.com/ragnarlotus/postela/internal/mail/monitoring"
+	"github.com/ragnarlotus/postela/internal/session"
+)
+
+// httpService owns the shared runtime state for the login and WebSocket
+// endpoints. Construction is intentionally independent of listener startup,
+// and performs no network I/O. The caller owns the service lifetime context,
+// readiness, resource shutdown and the operation/monitoring callbacks.
+type httpService struct {
+	registry *session.Registry
+	lifecycle *session.AccountLifecycle
+	monitors *monitoring.Accounts
+	protection *loginProtection
+	supervisor *monitorSupervisor
+	connections *websocketConnections
+	login *loginHandler
+	router *http.ServeMux
+}
+
+func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *slog.Logger,
+	imapTimeout time.Duration,
+	openMonitor func(context.Context,string,string)(*imapclient.Client,error),
+	onRestored func(session.Session,*imapclient.Client),
+	receive func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte),
+	ready func()bool) (*httpService,error) {
+	if ctx==nil || db==nil || logger==nil || ready==nil || imapTimeout<=0 {
+		return nil,fmt.Errorf("invalid HTTP service dependencies")
+	}
+	if err:=ctx.Err();err!=nil {return nil,err}
+	if cfg.Sessions.MaxSessions.Automatic || cfg.Sessions.MaxSessions.Value<=0 {
+		return nil,fmt.Errorf("unresolved sessions.max_sessions")
+	}
+	interval,err:=resolvedIMAPDuration("imap.reconnect_interval_ms",cfg.IMAP.ReconnectIntervalMS)
+	if err!=nil {return nil,err}
+	timeout,err:=resolvedIMAPDuration("imap.reconnect_timeout_ms",cfg.IMAP.ReconnectTimeoutMS)
+	if err!=nil {return nil,err}
+	proxies,err:=NewTrustedProxies(cfg.Server.TrustedProxies)
+	if err!=nil {return nil,err}
+	origins,err:=NewAllowedOrigins(cfg.Server.PublicURL,cfg.Server.AllowedOrigins)
+	if err!=nil {return nil,err}
+	registry,err:=session.NewRegistry(cfg.Sessions.MaxSessions.Value)
+	if err!=nil {return nil,err}
+	protection,err:=newLoginProtection(cfg,proxies,logger)
+	if err!=nil {return nil,err}
+	connections,err:=newWebSocketConnections(registry,cfg.Queues.MaxPendingResponses,receive)
+	if err!=nil {return nil,err}
+	lifecycle:=new(session.AccountLifecycle)
+	monitors:=new(monitoring.Accounts)
+	supervisor,err:=newMonitorSupervisor(ctx,registry,lifecycle,monitors,interval,timeout,
+		openMonitor,onRestored,connections.closeMonitoringFailures)
+	if err!=nil {return nil,err}
+	login,err:=newLoginHandler(cfg,db,protection,origins,supervisor,imapTimeout)
+	if err!=nil {return nil,err}
+	ws,err:=newWebSocketHandler(cfg,registry,proxies,origins,connections.run)
+	if err!=nil {return nil,err}
+	router,err:=newHTTPRouter(login,ws,ready)
+	if err!=nil {return nil,err}
+	return &httpService{
+		registry:registry,lifecycle:lifecycle,monitors:monitors,protection:protection,
+		supervisor:supervisor,connections:connections,login:login,router:router,
+	},nil
+}
+
+func resolvedIMAPDuration(key string, value *int64) (time.Duration,error) {
+	if value==nil || *value<=0 || *value>math.MaxInt64/int64(time.Millisecond) {
+		return 0,fmt.Errorf("%s: unresolved or invalid duration",key)
+	}
+	return time.Duration(*value)*time.Millisecond,nil
+}

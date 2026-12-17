@@ -1,0 +1,130 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	wireimap "github.com/kiliant/go-imap"
+	"github.com/kiliant/go-imap/imapclient"
+	"github.com/ragnarlotus/postela/internal/config"
+	"github.com/ragnarlotus/postela/internal/protocol"
+	"github.com/ragnarlotus/postela/internal/session"
+)
+
+func testHTTPServiceConfig() config.Config {
+	cfg:=testLoginConfig()
+	cfg.Sessions.MaxSessions=config.ResourceLimit{Value:4}
+	cfg.Sessions.MaxSessionsPerAccount=2
+	cfg.Queues.MaxPendingResponses=config.ResourceLimit{Value:4}
+	cfg.Authentication.MaxFailedAttemptsPerIP=3
+	cfg.Authentication.AttemptWindowSeconds=600
+	cfg.Authentication.BlockDurationSeconds=60
+	interval,timeout:=int64(10),int64(1000)
+	cfg.IMAP.ReconnectIntervalMS=&interval
+	cfg.IMAP.ReconnectTimeoutMS=&timeout
+	cfg.AccountPreferences.PageSize=50
+	cfg.AccountPreferences.MessageFormat="html"
+	cfg.AccountPreferences.Sort.By="date"
+	cfg.AccountPreferences.Sort.Direction="desc"
+	cfg.Mail.Domains["example.com"]=config.MailDomain{Default:true}
+	return cfg
+}
+
+func TestHTTPServiceAssembly(t *testing.T) {
+	ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second)
+	defer cancel()
+	cfg:=testHTTPServiceConfig()
+	db:=openLoginTestDB(t)
+	logger:=slog.New(slog.NewJSONHandler(io.Discard,nil))
+	var opened atomic.Int32
+	var ready atomic.Bool
+	var service *httpService
+	var err error
+	service,err=newHTTPService(ctx,cfg,db,logger,time.Second,
+		func(ctx context.Context,_ string,_ string)(*imapclient.Client,error){
+			opened.Add(1)
+			return loginTestMonitor(t,ctx)
+		},
+		func(session.Session,*imapclient.Client){},
+		func(_ context.Context,_ session.Session,a session.Connection,_ websocket.MessageType,_ []byte){
+			if service.connections.send(a,[]byte("probe"))!=outboundAccepted {t.Error("response rejected")}
+		},ready.Load)
+	if err!=nil {t.Fatal(err)}
+	defer func(){cancel();service.supervisor.workers.Wait()}()
+	if opened.Load()!=0 {t.Fatal("construction contacted IMAP")}
+	service.login.authenticate=func(ctx context.Context,_ config.ResolvedMailServer,_ string,_ *imapclient.UnilateralDataHandler)(*imapclient.Client,error){
+		return loginTestMonitor(t,ctx)
+	}
+	service.login.validateCapabilities=func(*imapclient.Client)error{return nil}
+	service.login.listInventory=func(context.Context,*imapclient.Client)([]*wireimap.ListData,error){
+		return []*wireimap.ListData{{Mailbox:"Sent",Attrs:[]wireimap.MailboxAttr{`\Sent`}}},nil
+	}
+	checkReady:=func(want int){
+		t.Helper()
+		rec:=httptest.NewRecorder()
+		service.router.ServeHTTP(rec,httptest.NewRequest(http.MethodGet,"https://mail.example.test:8443/health/ready",nil))
+		if rec.Code!=want {t.Fatalf("readiness = %d, want %d",rec.Code,want)}
+	}
+	checkReady(http.StatusServiceUnavailable)
+	ready.Store(true)
+	checkReady(http.StatusOK)
+	rec:=httptest.NewRecorder()
+	service.router.ServeHTTP(rec,httpsLoginRequest(`{"email":"user","password":"password","protocol_version":1,"session_transport":"bearer"}`))
+	if rec.Code!=http.StatusOK {t.Fatalf("login: %d %s",rec.Code,rec.Body.String())}
+	var login protocol.LoginResponse
+	if err:=json.Unmarshal(rec.Body.Bytes(),&login);err!=nil||login.Token=="" {t.Fatal("missing credential",err)}
+	if opened.Load()!=1 {t.Fatal("login did not use shared supervisor")}
+	server:=httptest.NewTLSServer(service.router)
+	defer server.Close()
+	conn,_,err:=websocket.Dial(ctx,"wss"+strings.TrimPrefix(server.URL,"https")+"/ws",&websocket.DialOptions{
+		HTTPClient:server.Client(),HTTPHeader:http.Header{"Authorization":{"Bearer "+login.Token}},
+	})
+	if err!=nil {t.Fatal(err)}
+	defer conn.CloseNow()
+	_,data,err:=conn.Read(ctx)
+	if err!=nil||!strings.Contains(string(data),`"code":"special-folder-unavailable"`) {t.Fatalf("missing initial warning: %s %v",data,err)}
+	if err:=conn.Write(ctx,websocket.MessageText,[]byte("probe"));err!=nil {t.Fatal(err)}
+	_,data,err=conn.Read(ctx)
+	if err!=nil||string(data)!="probe" {t.Fatalf("dispatch callback: %s %v",data,err)}
+	s,err:=service.registry.Lookup(login.Token,session.TransportBearer,protocol.Version)
+	if err!=nil {t.Fatal(err)}
+	removed,err:=invalidateMonitoredSession(ctx,service.registry,service.lifecycle,service.monitors,s)
+	if err!=nil||!removed {t.Fatal("session invalidation failed",err)}
+	if !service.connections.closeSession(s.ID,4001) {t.Fatal("connection not registered")}
+	_,_,err=conn.Read(ctx)
+	if websocket.CloseStatus(err)!=4001 {t.Fatalf("expected 4001: %v",err)}
+	if _,err:=service.registry.Lookup(login.Token,session.TransportBearer,protocol.Version);!errors.Is(err,session.ErrInvalidSession) {t.Fatal("session remained valid")}
+}
+
+func TestHTTPServiceRejectsUnresolvedPolicy(t *testing.T) {
+	ctx:=context.Background()
+	db:=openLoginTestDB(t)
+	logger:=slog.New(slog.NewJSONHandler(io.Discard,nil))
+	for _,change:=range []func(*config.Config){
+		func(c *config.Config){c.Sessions.MaxSessions=config.ResourceLimit{Automatic:true}},
+		func(c *config.Config){c.Queues.MaxPendingResponses=config.ResourceLimit{Automatic:true}},
+		func(c *config.Config){c.IMAP.ReconnectIntervalMS=nil},
+		func(c *config.Config){c.IMAP.ReconnectTimeoutMS=nil},
+		func(c *config.Config){c.WebSocket.ConnectTimeoutMS=nil},
+		func(c *config.Config){c.Composition.MaxMessageSize=config.ResourceLimit{Automatic:true}},
+	} {
+		cfg:=testHTTPServiceConfig()
+		change(&cfg)
+		service,err:=newHTTPService(ctx,cfg,db,logger,time.Second,
+			func(context.Context,string,string)(*imapclient.Client,error){t.Error("startup called IMAP");return nil,nil},
+			func(session.Session,*imapclient.Client){},
+			func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+			func()bool{return false})
+		if err==nil||service!=nil {t.Fatal("unresolved configuration accepted")}
+	}
+}
