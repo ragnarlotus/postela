@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/kiliant/go-imap/imapclient"
@@ -18,9 +19,14 @@ import (
 
 // httpService owns the shared runtime state for the login and WebSocket
 // endpoints. Construction is intentionally independent of listener startup,
-// and performs no network I/O. The caller owns the service lifetime context,
-// readiness, resource shutdown and the operation/monitoring callbacks.
+// and performs no network I/O. The caller supplies a parent lifetime context
+// (not an already-triggered shutdown signal), readiness and operation/monitoring
+// callbacks. The service owns cancellation of its background workers.
 type httpService struct {
+	workerCtx context.Context
+	cancelWorkers context.CancelFunc
+	maintenanceMu sync.Mutex
+	maintenanceDone chan struct{}
 	registry *session.Registry
 	lifecycle *session.AccountLifecycle
 	monitors *monitoring.Accounts
@@ -61,7 +67,10 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	if err!=nil {return nil,err}
 	lifecycle:=new(session.AccountLifecycle)
 	monitors:=new(monitoring.Accounts)
-	supervisor,err:=newMonitorSupervisor(ctx,registry,lifecycle,monitors,interval,timeout,
+	workerCtx,cancelWorkers:=context.WithCancel(ctx)
+	initialized:=false
+	defer func(){if !initialized {cancelWorkers()}}()
+	supervisor,err:=newMonitorSupervisor(workerCtx,registry,lifecycle,monitors,interval,timeout,
 		openMonitor,onRestored,connections.closeMonitoringFailures)
 	if err!=nil {return nil,err}
 	login,err:=newLoginHandler(cfg,db,protection,origins,supervisor,imapTimeout)
@@ -71,7 +80,9 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	admission:=newHTTPAdmission()
 	router,err:=newHTTPRouter(admission.login(login),admission.websocket(connections.trackHTTP(ws)),func()bool{return admission.accepting() && ready()})
 	if err!=nil {return nil,err}
+	initialized=true
 	return &httpService{
+		workerCtx:workerCtx,cancelWorkers:cancelWorkers,
 		registry:registry,lifecycle:lifecycle,monitors:monitors,protection:protection,
 		supervisor:supervisor,connections:connections,login:login,router:router,admission:admission,
 	},nil

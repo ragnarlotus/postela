@@ -41,3 +41,20 @@ func (s *httpService) runSessionMaintenance(ctx context.Context, interval time.D
 		}
 	}
 }
+
+// startSessionMaintenance starts the single service-owned periodic worker.
+// The caller supplies the tested cadence before opening the listener.
+func (s *httpService) startSessionMaintenance(interval time.Duration,onExpired func([]session.Session)) error {
+	if interval<=0 || onExpired==nil {return fmt.Errorf("invalid session maintenance policy")}
+	s.maintenanceMu.Lock()
+	defer s.maintenanceMu.Unlock()
+	if err:=s.workerCtx.Err();err!=nil {return err}
+	if s.maintenanceDone!=nil {return fmt.Errorf("session maintenance already started")}
+	done:=make(chan struct{})
+	s.maintenanceDone=done
+	go func(){
+		defer close(done)
+		_ = s.runSessionMaintenance(s.workerCtx,interval,onExpired)
+	}()
+	return nil
+}

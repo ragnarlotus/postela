@@ -47,7 +47,7 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	defer func(){select{case <-release:default:close(release)}}()
 	done:=make(chan error,1)
 	go func(){
-		done<-s.shutdownHTTP(server.Config,func(){close(stopped)},func(shutdownCtx context.Context)error{
+		done<-s.shutdownHTTP(ctx,server.Config,func(){close(stopped)},func(shutdownCtx context.Context)error{
 			close(draining)
 			select{case <-release:return nil;case <-shutdownCtx.Done():return shutdownCtx.Err()}
 		})
@@ -92,7 +92,9 @@ func TestHTTPShutdownSharesDeadline(t *testing.T) {
 	select{case <-incoming:case <-ctx.Done():t.Fatal(ctx.Err())}
 	// The operation uses the entire budget. The client never reads or
 	// acknowledges a close frame, so another close timeout would be wrong.
-	err=s.shutdownHTTP(server.Config,func(){},func(c context.Context)error{
+	deadline,end:=context.WithTimeout(ctx,time.Duration(cfg.Server.ShutdownTimeoutSeconds)*time.Second)
+	defer end()
+	err=s.shutdownHTTP(deadline,server.Config,func(){},func(c context.Context)error{
 		<-c.Done()
 		return c.Err()
 	})
