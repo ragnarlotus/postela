@@ -28,6 +28,7 @@ type httpService struct {
 	supervisor *monitorSupervisor
 	connections *websocketConnections
 	login *loginHandler
+	admission *httpAdmission
 	router *http.ServeMux
 }
 
@@ -67,11 +68,12 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	if err!=nil {return nil,err}
 	ws,err:=newWebSocketHandler(cfg,registry,proxies,origins,connections.run)
 	if err!=nil {return nil,err}
-	router,err:=newHTTPRouter(login,connections.trackHTTP(ws),ready)
+	admission:=newHTTPAdmission()
+	router,err:=newHTTPRouter(admission.login(login),admission.websocket(connections.trackHTTP(ws)),func()bool{return admission.accepting() && ready()})
 	if err!=nil {return nil,err}
 	return &httpService{
 		registry:registry,lifecycle:lifecycle,monitors:monitors,protection:protection,
-		supervisor:supervisor,connections:connections,login:login,router:router,
+		supervisor:supervisor,connections:connections,login:login,router:router,admission:admission,
 	},nil
 }
 
