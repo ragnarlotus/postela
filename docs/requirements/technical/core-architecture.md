@@ -143,6 +143,8 @@ Every new user session must authenticate against the configured IMAP server usin
 
 The existence of another authenticated session or a shared monitoring connection must not bypass authentication for a new session.
 
+The administrator-only `[imap].login_timeout_ms` setting is a positive integer in milliseconds, with initial default `10000`, subject to live IMAP interoperability testing. Apply it separately to the independent IMAP connection/authentication and to the mailbox inventory retrieval required during HTTPS login. It is not a total HTTPS request deadline, is independent of `[imap].reconnect_timeout_ms`, and is not exposed as a client preference or runtime setting. The existing monitoring establishment/recovery timeout policy is unchanged.
+
 #### RTCA012 — In-memory credential handling
 
 Credentials needed for authenticated sessions, mail operations, and restoration of persistent IMAP monitoring must be held **in backend memory only**.

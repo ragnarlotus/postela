@@ -30,6 +30,8 @@ func testHTTPServiceConfig() config.Config {
 	cfg.Authentication.AttemptWindowSeconds=600
 	cfg.Authentication.BlockDurationSeconds=60
 	interval,timeout:=int64(10),int64(1000)
+	loginTimeout:=int64(1000)
+	cfg.IMAP.LoginTimeoutMS=&loginTimeout
 	cfg.IMAP.ReconnectIntervalMS=&interval
 	cfg.IMAP.ReconnectTimeoutMS=&timeout
 	cfg.AccountPreferences.PageSize=50
@@ -50,7 +52,7 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	var ready atomic.Bool
 	var service *httpService
 	var err error
-	service,err=newHTTPService(ctx,cfg,db,logger,time.Second,
+	service,err=newHTTPService(ctx,cfg,db,logger,
 		func(ctx context.Context,_ string,_ string)(*imapclient.Client,error){
 			opened.Add(1)
 			return loginTestMonitor(t,ctx)
@@ -60,6 +62,7 @@ func TestHTTPServiceAssembly(t *testing.T) {
 			if service.connections.send(a,[]byte("probe"))!=outboundAccepted {t.Error("response rejected")}
 		},ready.Load)
 	if err!=nil {t.Fatal(err)}
+	if service.login.imapTimeout!=time.Second {t.Fatal("login handler did not receive configured IMAP timeout")}
 	defer func(){cancel();service.supervisor.workers.Wait()}()
 	if opened.Load()!=0 {t.Fatal("construction contacted IMAP")}
 	service.login.authenticate=func(ctx context.Context,_ config.ResolvedMailServer,_ string,_ *imapclient.UnilateralDataHandler)(*imapclient.Client,error){
@@ -116,11 +119,14 @@ func TestHTTPServiceRejectsUnresolvedPolicy(t *testing.T) {
 		func(c *config.Config){c.IMAP.ReconnectIntervalMS=nil},
 		func(c *config.Config){c.IMAP.ReconnectTimeoutMS=nil},
 		func(c *config.Config){c.WebSocket.ConnectTimeoutMS=nil},
+		func(c *config.Config){c.IMAP.LoginTimeoutMS=nil},
+		func(c *config.Config){v:=int64(0);c.IMAP.LoginTimeoutMS=&v},
+		func(c *config.Config){v:=int64(9223372036855);c.IMAP.LoginTimeoutMS=&v},
 		func(c *config.Config){c.Composition.MaxMessageSize=config.ResourceLimit{Automatic:true}},
 	} {
 		cfg:=testHTTPServiceConfig()
 		change(&cfg)
-		service,err:=newHTTPService(ctx,cfg,db,logger,time.Second,
+		service,err:=newHTTPService(ctx,cfg,db,logger,
 			func(context.Context,string,string)(*imapclient.Client,error){t.Error("startup called IMAP");return nil,nil},
 			func(session.Session,*imapclient.Client){},
 			func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},

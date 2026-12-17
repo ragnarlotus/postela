@@ -27,6 +27,7 @@ max_sessions_per_account = 3
 [imap]
 max_connections_per_session = "auto"
 # Initial defaults, subject to live IMAP interoperability testing.
+login_timeout_ms = 10000
 reconnect_interval_ms = 2000
 reconnect_timeout_ms = 10000
 

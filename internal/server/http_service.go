@@ -39,18 +39,19 @@ type httpService struct {
 }
 
 func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *slog.Logger,
-	imapTimeout time.Duration,
 	openMonitor func(context.Context,string,string)(*imapclient.Client,error),
 	onRestored func(session.Session,*imapclient.Client),
 	receive func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte),
 	ready func()bool) (*httpService,error) {
-	if ctx==nil || db==nil || logger==nil || ready==nil || imapTimeout<=0 {
+	if ctx==nil || db==nil || logger==nil || ready==nil {
 		return nil,fmt.Errorf("invalid HTTP service dependencies")
 	}
 	if err:=ctx.Err();err!=nil {return nil,err}
 	if cfg.Sessions.MaxSessions.Automatic || cfg.Sessions.MaxSessions.Value<=0 {
 		return nil,fmt.Errorf("unresolved sessions.max_sessions")
 	}
+	imapTimeout,err:=resolvedIMAPDuration("imap.login_timeout_ms",cfg.IMAP.LoginTimeoutMS)
+	if err!=nil {return nil,err}
 	interval,err:=resolvedIMAPDuration("imap.reconnect_interval_ms",cfg.IMAP.ReconnectIntervalMS)
 	if err!=nil {return nil,err}
 	timeout,err:=resolvedIMAPDuration("imap.reconnect_timeout_ms",cfg.IMAP.ReconnectTimeoutMS)

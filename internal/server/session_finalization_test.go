@@ -21,7 +21,7 @@ func TestFinalizeSessionsAndMonitors(t *testing.T) {
 	cfg:=testHTTPServiceConfig()
 	db:=openLoginTestDB(t)
 	var retries atomic.Int32
-	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),time.Second,
+	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){
 			retries.Add(1)
 			return nil,errors.New("unexpected recovery")

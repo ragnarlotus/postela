@@ -50,6 +50,7 @@ type Config struct {
 	} `toml:"sessions"`
 	IMAP struct {
 		MaxConnectionsPerSession ResourceLimit `toml:"max_connections_per_session"`
+		LoginTimeoutMS           *int64         `toml:"login_timeout_ms"`
 		ReconnectIntervalMS      *int64         `toml:"reconnect_interval_ms"`
 		ReconnectTimeoutMS       *int64         `toml:"reconnect_timeout_ms"`
 	} `toml:"imap"`

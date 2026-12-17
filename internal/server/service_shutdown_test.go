@@ -25,7 +25,7 @@ func TestServiceShutdownFinalizesOnlyAfterDrain(t *testing.T) {
 			cfg:=testHTTPServiceConfig()
 			cfg.Server.ShutdownTimeoutSeconds=1
 			db:=openLoginTestDB(t)
-			s,err:=newHTTPService(parent,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),time.Second,
+			s,err:=newHTTPService(parent,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 				func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected recovery")},
 				func(session.Session,*imapclient.Client){},
 				func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},

@@ -56,6 +56,9 @@ func TestValidateDeployment(t *testing.T) {
 		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 10000 {
 		t.Fatal("unexpected IMAP reconnection defaults")
 	}
+	if cfg.IMAP.LoginTimeoutMS == nil || *cfg.IMAP.LoginTimeoutMS != 10000 {
+		t.Fatal("unexpected IMAP login timeout default")
+	}
 	if cfg.WebSocket.ReconnectAttempts != 3 ||
 		cfg.WebSocket.ReconnectIntervalMS == nil || *cfg.WebSocket.ReconnectIntervalMS != 2000 ||
 		cfg.WebSocket.ConnectTimeoutMS == nil || *cfg.WebSocket.ConnectTimeoutMS != 5000 {
@@ -99,6 +102,9 @@ func TestValidateRejectsInvalidSettings(t *testing.T) {
 		{"client limit", "[client_preferences]\nmax_key_chars = -1", "client_preferences.max_key_chars"},
 		{"retry limit", "[websocket]\nreconnect_attempts = 4", "websocket.reconnect_attempts"},
 		{"retry timeout", "[imap]\nreconnect_timeout_ms = 0", "imap.reconnect_timeout_ms"},
+		{"login timeout zero", "[imap]\nlogin_timeout_ms = 0", "imap.login_timeout_ms"},
+		{"login timeout negative", "[imap]\nlogin_timeout_ms = -1", "imap.login_timeout_ms"},
+		{"login timeout overflow", "[imap]\nlogin_timeout_ms = 9223372036855", "imap.login_timeout_ms"},
 		{"retry interval", "[websocket]\nreconnect_interval_ms = -1", "websocket.reconnect_interval_ms"},
 		{"TLS files", "[server.tls]\nenabled = true", "server.tls"},
 		{"listen port", "[server]\nlisten_address = \"127.0.0.1:99999\"", "server.listen_address"},
@@ -222,5 +228,20 @@ func TestWebSocketReconnectConfigurationOverrides(t *testing.T) {
 	}
 	if got, err := cfg.InitialConnectionWindow(); err != nil || got != 39*time.Second {
 		t.Fatalf("overridden initial connection window = %v, %v; want 39s", got, err)
+	}
+}
+
+func TestIMAPLoginTimeoutOverride(t *testing.T) {
+	cfg := loadValidationConfig(t, validDeployment+"\n[imap]\nlogin_timeout_ms = 15000\n")
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IMAP.LoginTimeoutMS == nil || *cfg.IMAP.LoginTimeoutMS != 15000 ||
+		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 10000 {
+		t.Fatal("login timeout override affected recovery policy")
+	}
+	cfg = loadValidationConfig(t, validDeployment+"\n[imap]\nreconnect_timeout_ms = 15000\n")
+	if cfg.IMAP.LoginTimeoutMS == nil || *cfg.IMAP.LoginTimeoutMS != 10000 {
+		t.Fatal("recovery timeout override affected login policy")
 	}
 }

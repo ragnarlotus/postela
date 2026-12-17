@@ -78,12 +78,13 @@ func (c Config) Validate() error {
 		return fmt.Errorf("websocket.reconnect_attempts: must be between 1 and 3")
 	}
 
-	// Omitted durations have no approved numeric default yet. Explicit
-	// invalid values must not be mistaken for omitted settings.
+	// Explicit timing values must be positive; runtime construction also
+	// requires the effective durations to be resolved.
 	durations := []struct {
 		key   string
 		value *int64
 	}{
+		{"imap.login_timeout_ms", c.IMAP.LoginTimeoutMS},
 		{"imap.reconnect_interval_ms", c.IMAP.ReconnectIntervalMS},
 		{"imap.reconnect_timeout_ms", c.IMAP.ReconnectTimeoutMS},
 		{"websocket.reconnect_interval_ms", c.WebSocket.ReconnectIntervalMS},
@@ -93,6 +94,10 @@ func (c Config) Validate() error {
 		if entry.value != nil && *entry.value <= 0 {
 			return fmt.Errorf("%s: must be a positive integer", entry.key)
 		}
+	}
+
+	if c.IMAP.LoginTimeoutMS != nil && *c.IMAP.LoginTimeoutMS > math.MaxInt64/1000000 {
+		return fmt.Errorf("imap.login_timeout_ms: exceeds the supported duration")
 	}
 
 	if c.Pagination.MinPageSize > c.AccountPreferences.PageSize || c.AccountPreferences.PageSize > c.Pagination.MaxPageSize {

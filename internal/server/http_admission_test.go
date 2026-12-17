@@ -54,7 +54,7 @@ func TestHTTPServiceStopsAdmissionAndCancelsLoginAtDeadline(t *testing.T) {
 	cfg:=testHTTPServiceConfig()
 	db:=openLoginTestDB(t)
 	var calls atomic.Int32
-	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),time.Second,
+	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){t.Error("unexpected monitoring admission");return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
 		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},

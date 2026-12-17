@@ -24,7 +24,7 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	cfg.Server.ShutdownTimeoutSeconds=3
 	db:=openLoginTestDB(t)
 	incoming:=make(chan struct{},1)
-	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),time.Second,
+	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
 		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){incoming<-struct{}{}},
@@ -73,7 +73,7 @@ func TestHTTPShutdownSharesDeadline(t *testing.T) {
 	cfg.Server.ShutdownTimeoutSeconds=1
 	db:=openLoginTestDB(t)
 	incoming:=make(chan struct{},1)
-	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),time.Second,
+	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
 		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){incoming<-struct{}{}},

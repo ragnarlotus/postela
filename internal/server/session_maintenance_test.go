@@ -19,7 +19,7 @@ func TestSessionExpirationReleasesExpiredSessions(t *testing.T) {
 	defer cancel()
 	cfg := testHTTPServiceConfig()
 	db := openLoginTestDB(t)
-	s, err := newHTTPService(ctx, cfg, db, slog.New(slog.NewJSONHandler(io.Discard,nil)), time.Second,
+	s, err := newHTTPService(ctx, cfg, db, slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(ctx context.Context, _, _ string) (*imapclient.Client,error) { return loginTestMonitor(t,ctx) },
 		func(session.Session,*imapclient.Client){},
 		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
