@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const validDeployment = `[server]
@@ -55,8 +56,16 @@ func TestValidateDeployment(t *testing.T) {
 		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 10000 {
 		t.Fatal("unexpected IMAP reconnection defaults")
 	}
-	if cfg.WebSocket.ReconnectIntervalMS != nil || cfg.WebSocket.ConnectTimeoutMS != nil {
-		t.Fatal("unapproved WebSocket timing defaults must remain unresolved")
+	if cfg.WebSocket.ReconnectAttempts != 3 ||
+		cfg.WebSocket.ReconnectIntervalMS == nil || *cfg.WebSocket.ReconnectIntervalMS != 2000 ||
+		cfg.WebSocket.ConnectTimeoutMS == nil || *cfg.WebSocket.ConnectTimeoutMS != 5000 {
+		t.Fatal("unexpected WebSocket reconnection defaults")
+	}
+	if got, err := cfg.SessionRetention(); err != nil || got != 22*time.Second {
+		t.Fatalf("default session retention = %v, %v; want 22s", got, err)
+	}
+	if got, err := cfg.InitialConnectionWindow(); err != nil || got != 27*time.Second {
+		t.Fatalf("default initial connection window = %v, %v; want 27s", got, err)
 	}
 }
 
@@ -188,5 +197,30 @@ func TestIMAPReconnectConfigurationOverrides(t *testing.T) {
 	if cfg.IMAP.ReconnectIntervalMS == nil || *cfg.IMAP.ReconnectIntervalMS != 2000 ||
 		cfg.IMAP.ReconnectTimeoutMS == nil || *cfg.IMAP.ReconnectTimeoutMS != 15000 {
 		t.Fatal("timeout override did not preserve interval default")
+	}
+}
+
+func TestWebSocketReconnectConfigurationOverrides(t *testing.T) {
+	cfg := loadValidationConfig(t, validDeployment+"\n[websocket]\nreconnect_interval_ms = 3000\n")
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.WebSocket.ReconnectIntervalMS == nil || *cfg.WebSocket.ReconnectIntervalMS != 3000 ||
+		cfg.WebSocket.ConnectTimeoutMS == nil || *cfg.WebSocket.ConnectTimeoutMS != 5000 {
+		t.Fatal("interval override did not preserve timeout default")
+	}
+	if got, err := cfg.SessionRetention(); err != nil || got != 25*time.Second {
+		t.Fatalf("overridden retention = %v, %v; want 25s", got, err)
+	}
+	cfg = loadValidationConfig(t, validDeployment+"\n[websocket]\nconnect_timeout_ms = 8000\n")
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.WebSocket.ReconnectIntervalMS == nil || *cfg.WebSocket.ReconnectIntervalMS != 2000 ||
+		cfg.WebSocket.ConnectTimeoutMS == nil || *cfg.WebSocket.ConnectTimeoutMS != 8000 {
+		t.Fatal("timeout override did not preserve interval default")
+	}
+	if got, err := cfg.InitialConnectionWindow(); err != nil || got != 39*time.Second {
+		t.Fatalf("overridden initial connection window = %v, %v; want 39s", got, err)
 	}
 }

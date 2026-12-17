@@ -32,7 +32,9 @@ reconnect_timeout_ms = 10000
 
 [websocket]
 reconnect_attempts = 3
-# reconnect_interval_ms and connect_timeout_ms: defaults pending implementation testing.
+# Initial defaults, subject to end-to-end WebSocket testing.
+reconnect_interval_ms = 2000
+connect_timeout_ms = 5000
 
 [queues]
 max_pending_operations = "auto"
