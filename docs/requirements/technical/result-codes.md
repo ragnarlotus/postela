@@ -81,6 +81,7 @@ This catalog indexes stable codes already defined in the technical requirements.
 | `preferences-write-failed` | error | set_user_preferences, set_client_preferences, reset_user_preferences | Changes could not be persisted. | RTDS038 |
 | `preferences-limit-reached` | error / item error | set_client_preferences | Submitted-key or stored-key quota exceeded. | RTDS038 |
 | `client-id-required` | error | get_client_preferences, set_client_preferences | No session-bound client identifier. | RTDS038 |
+| `page-size-unavailable` | warning | Authenticated WebSocket after login | Saved account page size outside current administrative bounds; effective default used. No data. | RTGS005 |
 | `special-folder-unavailable` | warning; applicable operation result | Independent detection; explicit operations under role-resolution rules | Effective role cannot resolve to a valid unique mailbox. | RTGS015–RTGS016 |
 | `special-folders-partially-reset` | warning | reset_special_folders | Only some roles were reset. | RTGS019 |
 | `special-folders-not-reset` | error | reset_special_folders | No requested role could be reset. | RTGS019 |

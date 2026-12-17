@@ -129,6 +129,12 @@ func (h *loginHandler) serveLogin(w http.ResponseWriter, r *http.Request) (login
 	// must not leave the new credentials or monitor ownership behind.
 	err = ctx.Err()
 	if err == nil {
+		err = s.registry.SetInitialPreferenceDiagnostics(admission.Session.ID, session.InitialPreferenceDiagnostics{
+			PageSizeUnavailable: admission.UserPreferences.PageSizeUnavailable,
+			UnavailableSpecialFolders: admission.UserPreferences.UnavailableSpecialFolders,
+		})
+	}
+	if err == nil {
 		err = writeLoginSuccess(w, admission.Session.Identity, admission.Token, admission.ServerConfig,
 			admission.UserPreferences.Values, admission.ClientPreferences)
 	}

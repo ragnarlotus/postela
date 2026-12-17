@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http/httptest"
 	"reflect"
 	"testing"
 	"time"
@@ -235,4 +236,33 @@ func TestMonitoredLoginResolvesPreferencesBeforeAdmission(t *testing.T) {
 	}
 	assertLoginRows(t, db, 1, "SELECT COUNT(*) FROM accounts WHERE id = ? AND last_login_at = 4000", first.Session.AccountID)
 	assertLoginRows(t, db, 1, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND last_login_at = 4000", first.Session.AccountID)
+}
+
+func TestHTTPSLoginRetainsInitialPreferenceDiagnostics(t *testing.T) {
+	h,_,_,stop:=testHTTPSLoginHandler(t)
+	defer stop()
+	id,err:=storage.RecordSuccessfulLogin(context.Background(),h.db,"user@example.com","",time.Now())
+	if err!=nil {t.Fatal(err)}
+	stored:=`{"page_size":201}`
+	if _,err:=h.db.Exec("INSERT INTO user_preferences(account_id, preferences) VALUES (?, ?)",id,stored);err!=nil {t.Fatal(err)}
+	rec:=httptest.NewRecorder()
+	h.ServeHTTP(rec,httpsLoginRequest(validLoginJSON))
+	if rec.Code!=200 {t.Fatalf("login failed: %d",rec.Code)}
+	var response protocol.LoginResponse
+	if err:=json.Unmarshal(rec.Body.Bytes(),&response);err!=nil {t.Fatal(err)}
+	if string(response.UserPreferences["page_size"])!="50" {t.Fatal("effective page size not returned")}
+	cookies:=rec.Result().Cookies()
+	if len(cookies)!=1 {t.Fatal("missing session cookie")}
+	registry:=h.supervisor.registry
+	_,attachment,err:=registry.ReserveAttachment(cookies[0].Value,session.TransportCookie,protocol.Version)
+	if err!=nil {t.Fatal(err)}
+	if err:=registry.ConfirmAttachment(attachment);err!=nil {t.Fatal(err)}
+	diagnostics,err:=registry.TakeInitialPreferenceDiagnostics(attachment)
+	if err!=nil || !diagnostics.PageSizeUnavailable || len(diagnostics.UnavailableSpecialFolders)!=4 {
+		t.Fatalf("incorrect retained diagnostics: %+v, %v",diagnostics,err)
+	}
+	var unchanged string
+	if err:=h.db.QueryRow("SELECT preferences FROM user_preferences WHERE account_id = ?",id).Scan(&unchanged);err!=nil||unchanged!=stored {
+		t.Fatal("login rewrote the saved page size")
+	}
 }

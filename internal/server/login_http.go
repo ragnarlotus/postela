@@ -8,9 +8,8 @@ import (
 )
 
 // ServeHTTP adapts the login entry point to net/http. Specific protocol
-// errors have already been written by the underlying handler. The future
-// WebSocket integration still needs to retain initial preference diagnostics
-// at session admission, before the successful login response is delivered.
+// errors have already been written by the underlying handler. Initial
+// preference diagnostics are retained in the session before token delivery.
 func (h *loginHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, err := h.serveLoginHTTP(w, r)
 	if err == nil {

@@ -123,7 +123,13 @@ If an existing user's `page_size` override becomes invalid because the administr
 
 - Preserve the original value in `user_preferences` without silently rewriting or deleting it.
 - Use the administrator's configured **default page size** as the effective value while the override is outside the interval.
-- Inform the client that its saved preference cannot currently be applied.
+- Inform the client that its saved preference cannot currently be applied. For detection during login, send the asynchronous warning after the authenticated WebSocket is established, without changing the successful HTTPS response.
+
+```json
+{"type":"warning","code":"page-size-unavailable"}
+```
+
+The login warning has no `data`: the client already receives the effective page size and administrative limits in the HTTPS response.
 
 The user may replace the override with a valid value. If the administrator later changes the interval so that the preserved value is valid again, that value must become effective automatically, provided the user has not replaced it.
 

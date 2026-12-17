@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 )
@@ -51,6 +52,13 @@ type Connection struct {
 	Generation uint64
 }
 
+// InitialPreferenceDiagnostics contains only the conditions detected while
+// resolving login preferences. It is not part of the credential or identity.
+type InitialPreferenceDiagnostics struct {
+	PageSizeUnavailable bool
+	UnavailableSpecialFolders []string
+}
+
 type registryEntry struct {
 	session     Session
 	password    string
@@ -58,6 +66,7 @@ type registryEntry struct {
 	connected   bool
 	attaching   bool
 	generation  uint64
+	initialPreferences InitialPreferenceDiagnostics
 }
 
 // Registry manages process-local session state independently of the HTTP
@@ -157,6 +166,37 @@ func (r *Registry) Register(identity Identity, password string, accountLimit int
 		expiresAt: r.now().Add(initialWindow),
 	}
 	return s, token, nil
+}
+
+// SetInitialPreferenceDiagnostics retains the login diagnostics before the
+// token is delivered. Their lifetime is bounded by the session entry.
+func (r *Registry) SetInitialPreferenceDiagnostics(id ID, diagnostics InitialPreferenceDiagnostics) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[id]
+	if entry == nil || !entry.validAt(r.now()) || entry.generation != 0 {
+		return ErrInvalidSession
+	}
+	entry.initialPreferences = InitialPreferenceDiagnostics{
+		PageSizeUnavailable: diagnostics.PageSizeUnavailable,
+		UnavailableSpecialFolders: slices.Clone(diagnostics.UnavailableSpecialFolders),
+	}
+	return nil
+}
+
+// TakeInitialPreferenceDiagnostics transfers the pending diagnostics once,
+// only to the current confirmed attachment. Failed upgrades do not consume
+// them. The caller owns delivery; no old notification is replayed.
+func (r *Registry) TakeInitialPreferenceDiagnostics(connection Connection) (InitialPreferenceDiagnostics, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[connection.SessionID]
+	if entry == nil || !entry.connected || entry.generation != connection.Generation {
+		return InitialPreferenceDiagnostics{}, ErrInvalidSession
+	}
+	diagnostics := entry.initialPreferences
+	entry.initialPreferences = InitialPreferenceDiagnostics{}
+	return diagnostics, nil
 }
 
 // Lookup validates the token, its bound transport and the current protocol

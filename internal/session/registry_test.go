@@ -612,3 +612,50 @@ func TestRegistryExpiryCandidatesAndScopedRemoval(t *testing.T) {
 		t.Fatal("second account expiry failed")
 	}
 }
+
+func TestInitialPreferenceDiagnosticsLifetime(t *testing.T) {
+	r := testRegistry(t, 3)
+	now := time.Now()
+	r.now = func() time.Time { return now }
+	s, token, err := registerTestSession(r, testIdentity(1), "password", 3, time.Minute)
+	if err != nil { t.Fatal(err) }
+	roles := []string{"trash","archive"}
+	if err := r.SetInitialPreferenceDiagnostics(s.ID, InitialPreferenceDiagnostics{
+		PageSizeUnavailable:true, UnavailableSpecialFolders:roles,
+	}); err != nil { t.Fatal(err) }
+	roles[0] = "modified"
+	_, failed, err := r.ReserveAttachment(token, TransportCookie, 1)
+	if err != nil { t.Fatal(err) }
+	if _, err := r.TakeInitialPreferenceDiagnostics(failed); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("unconfirmed attachment consumed diagnostics")
+	}
+	r.CancelAttachment(failed)
+	_, first, err := attachTestConnection(r, token, TransportCookie, 1)
+	if err != nil { t.Fatal(err) }
+	if _, err := r.TakeInitialPreferenceDiagnostics(failed); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("stale attachment consumed diagnostics")
+	}
+	got, err := r.TakeInitialPreferenceDiagnostics(first)
+	if err != nil || !got.PageSizeUnavailable || len(got.UnavailableSpecialFolders)!=2 ||
+		got.UnavailableSpecialFolders[0]!="trash" || got.UnavailableSpecialFolders[1]!="archive" {
+		t.Fatal("incorrect initial diagnostics")
+	}
+	r.Detach(first,time.Minute)
+	_, next, err := attachTestConnection(r,token,TransportCookie,1)
+	if err != nil { t.Fatal(err) }
+	got,err = r.TakeInitialPreferenceDiagnostics(next)
+	if err!=nil || got.PageSizeUnavailable || len(got.UnavailableSpecialFolders)!=0 {
+		t.Fatal("consumed diagnostics replayed")
+	}
+	revoked,_,err:=registerTestSession(r,testIdentity(1),"password",3,time.Minute)
+	if err!=nil {t.Fatal(err)}
+	if err:=r.SetInitialPreferenceDiagnostics(revoked.ID,InitialPreferenceDiagnostics{PageSizeUnavailable:true});err!=nil {t.Fatal(err)}
+	r.Invalidate(revoked.ID)
+	if _,ok:=r.entries[revoked.ID];ok {t.Fatal("revoked diagnostics retained")}
+	expired,_,err:=registerTestSession(r,testIdentity(1),"password",3,time.Minute)
+	if err!=nil {t.Fatal(err)}
+	if err:=r.SetInitialPreferenceDiagnostics(expired.ID,InitialPreferenceDiagnostics{PageSizeUnavailable:true});err!=nil {t.Fatal(err)}
+	now=now.Add(time.Minute)
+	r.ExpireAccount(1)
+	if _,ok:=r.entries[expired.ID];ok {t.Fatal("expired diagnostics retained")}
+}
