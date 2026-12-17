@@ -3,11 +3,16 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/kiliant/go-imap/imapclient"
+	"github.com/ragnarlotus/postela/internal/config"
 	mailimap "github.com/ragnarlotus/postela/internal/mail/imap"
 	"github.com/ragnarlotus/postela/internal/mail/monitoring"
 	"github.com/ragnarlotus/postela/internal/protocol"
@@ -138,4 +143,108 @@ func TestMonitorSupervisorIntentionalClosure(t *testing.T) {
 	if attempts.Load() != 0 {
 		t.Fatal("intentional closure started recovery")
 	}
+}
+
+func TestMonitorSupervisorClosesAffectedWebSockets(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	db := openLoginTestDB(t)
+	cfg := testLoginConfig()
+	cfg.Sessions.MaxSessionsPerAccount = 3
+	registry, err := session.NewRegistry(4)
+	if err != nil { t.Fatal(err) }
+	var lifecycle session.AccountLifecycle
+	var monitors monitoring.Accounts
+	var attempts atomic.Int32
+	incoming := make(chan session.Connection, 3)
+	manager, err := newWebSocketConnections(registry, config.ResourceLimit{Value: 4},
+		func(_ context.Context, _ session.Session, attachment session.Connection, _ websocket.MessageType, _ []byte) {
+			incoming <- attachment
+		})
+	if err != nil { t.Fatal(err) }
+	supervisor, err := newMonitorSupervisor(ctx, registry, &lifecycle, &monitors, time.Millisecond, time.Second,
+		func(context.Context, string, string) (*imapclient.Client, error) {
+			attempts.Add(1)
+			return nil, mailimap.ErrMonitoringFailed
+		},
+		func(session.Session, *imapclient.Client) { t.Error("unexpected monitor restoration") },
+		manager.closeMonitoringFailures)
+	if err != nil { t.Fatal(err) }
+	defer func() { cancel(); supervisor.workers.Wait() }()
+	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
+	login := func(email string) (session.Session, string) {
+		t.Helper()
+		s, token, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(),
+			func(ctx context.Context) (*imapclient.Client,error) { return loginTestMonitor(t,ctx) }, supervisor)
+		if err != nil { t.Fatal(err) }
+		return s, token
+	}
+	const affected = "user@example.com"
+	first, firstToken := login(affected)
+	second, secondToken := login(affected)
+	_, disconnectedToken := login(affected)
+	other, otherToken := login("other@example.com")
+	origins, err := NewAllowedOrigins("https://mail.example.test:8443", nil)
+	if err != nil { t.Fatal(err) }
+	handler, err := newWebSocketHandler(cfg, registry, TrustedProxies{}, origins, manager.run)
+	if err != nil { t.Fatal(err) }
+	finished := make(chan struct{}, 4)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(w,r)
+		finished <- struct{}{}
+	}))
+	defer server.Close()
+	dial := func(token string) (*websocket.Conn,*http.Response,error) {
+		return websocket.Dial(ctx,"wss"+strings.TrimPrefix(server.URL,"https"),&websocket.DialOptions{
+			HTTPClient: server.Client(), HTTPHeader:http.Header{"Authorization":{"Bearer "+token}},
+		})
+	}
+	connect := func(token string, want session.ID) (*websocket.Conn,session.Connection) {
+		t.Helper()
+		conn,_,err := dial(token)
+		if err != nil { t.Fatal(err) }
+		t.Cleanup(func(){ _ = conn.CloseNow() })
+		if err := conn.Write(ctx,websocket.MessageText,[]byte("request")); err != nil { t.Fatal(err) }
+		select {
+		case got := <-incoming:
+			if got.SessionID != want { t.Fatal("wrong session") }
+			return conn,got
+		case <-ctx.Done(): t.Fatal(ctx.Err())
+		}
+		return nil,session.Connection{}
+	}
+	a,_ := connect(firstToken,first.ID)
+	defer a.CloseNow()
+	b,_ := connect(secondToken,second.ID)
+	defer b.CloseNow()
+	c,otherAttachment := connect(otherToken,other.ID)
+	defer c.CloseNow()
+	failed,ok := monitors.Snapshot(affected)
+	if !ok { t.Fatal("missing shared monitor") }
+	_ = failed.Client.Close()
+	for _, conn := range []*websocket.Conn{a,b} {
+		_,_,err := conn.Read(ctx)
+		if websocket.CloseStatus(err) != 4002 { t.Fatalf("expected definitive IMAP failure closure: %v",err) }
+	}
+	for i:=0;i<2;i++ {
+		select { case <-finished: case <-ctx.Done(): t.Fatal(ctx.Err()) }
+	}
+	if attempts.Load()!=3 { t.Fatalf("expected three recovery attempts, got %d",attempts.Load()) }
+	for _, token := range []string{firstToken,secondToken,disconnectedToken} {
+		if _,err:=registry.Lookup(token,session.TransportBearer,protocol.Version); !errors.Is(err,session.ErrInvalidSession) {
+			t.Fatal("affected session still valid")
+		}
+	}
+	conn,resp,err := dial(disconnectedToken)
+	if conn!=nil { _=conn.CloseNow() }
+	if err==nil||resp==nil||resp.StatusCode!=http.StatusForbidden { t.Fatal("revoked disconnected session reattached") }
+	if _,ok:=monitors.Snapshot(affected);ok { t.Fatal("failed monitor retained") }
+	if _,ok:=monitors.Snapshot(other.Email);!ok { t.Fatal("unrelated monitor removed") }
+	if got,err:=registry.Lookup(otherToken,session.TransportBearer,protocol.Version);err!=nil||got!=other {
+		t.Fatal("unrelated session revoked")
+	}
+	if manager.send(otherAttachment,[]byte("unaffected"))!=outboundAccepted { t.Fatal("unrelated socket closed") }
+	_,data,err:=c.Read(ctx)
+	if err!=nil||string(data)!="unaffected" { t.Fatalf("unrelated delivery failed: %v",err) }
+	_=c.CloseNow()
 }

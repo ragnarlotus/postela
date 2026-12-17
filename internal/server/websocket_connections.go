@@ -85,6 +85,15 @@ func (m *websocketConnections) closeSession(id session.ID, code websocket.Status
 	return current.queue.requestClose(code)
 }
 
+// closeMonitoringFailures is the monitor supervisor's revocation callback.
+// Recovery has already invalidated these session IDs and reconciled the
+// failed monitor. Disconnected sessions need no transport action.
+func (m *websocketConnections) closeMonitoringFailures(revoked []session.Session) {
+	for _, s := range revoked {
+		m.closeSession(s.ID, websocket.StatusCode(4002))
+	}
+}
+
 // run is the established-connection callback used by websocketHandler.
 // Neither the HTTP request context nor a previous attachment's queue survives.
 func (m *websocketConnections) run(conn *websocket.Conn, identity session.Session, attachment session.Connection) {
