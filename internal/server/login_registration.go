@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -15,6 +16,12 @@ import (
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
 	"github.com/ragnarlotus/postela/internal/storage"
+)
+
+var (
+	errLoginInventory = errors.New("login inventory retrieval failed")
+	errLoginPreferences = errors.New("login preference retrieval or resolution failed")
+	errLoginPersistence = errors.New("login persistence failed")
 )
 
 // registerAuthenticatedLogin is the final persistence/admission step after
@@ -37,7 +44,11 @@ func registerAuthenticatedLogin(ctx context.Context, db *sql.DB, cfg config.Conf
 		ProtocolVersion: request.ProtocolVersion,
 	}
 	return registry.Register(identity, request.Password, cfg.AccountSessionLimit(email), window, func() (int64, error) {
-		return storage.RecordSuccessfulLogin(ctx, db, email, request.ClientID, at)
+		id, err := storage.RecordSuccessfulLogin(ctx, db, email, request.ClientID, at)
+		if err != nil {
+			return 0, fmt.Errorf("%w: %w", errLoginPersistence, err)
+		}
+		return id, nil
 	})
 }
 
@@ -111,10 +122,16 @@ func registerMonitoredLogin(ctx context.Context, db *sql.DB, cfg config.Config, 
 		if err == nil && inventory == nil {
 			err = fmt.Errorf("missing successful mailbox inventory")
 		}
+		if err != nil {
+			err = fmt.Errorf("%w: %w", errLoginInventory, err)
+		}
 		var userPrefs effectiveUserPreferences
 		var clientPrefs map[string]json.RawMessage
 		if err == nil {
 			_, userPrefs, clientPrefs, err = readLoginPreferences(ctx, db, cfg, email, request.ClientID, inventory)
+			if err != nil {
+				err = fmt.Errorf("%w: %w", errLoginPreferences, err)
+			}
 		}
 		if err == nil {
 			err = ctx.Err()
@@ -142,7 +159,13 @@ func registerMonitoredLogin(ctx context.Context, db *sql.DB, cfg config.Config, 
 			}
 			continue
 		}
-		s, token, err := registerAuthenticatedLogin(ctx, db, cfg, registry, email, request, at)
+		// A zero timestamp requests the actual completion time, after any
+		// wait for monitoring recovery and preference resolution.
+		completedAt := at
+		if completedAt.IsZero() {
+			completedAt = time.Now()
+		}
+		s, token, err := registerAuthenticatedLogin(ctx, db, cfg, registry, email, request, completedAt)
 		if err != nil {
 			if created {
 				monitors.Reconcile(email, nil)
