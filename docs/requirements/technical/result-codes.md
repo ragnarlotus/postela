@@ -12,6 +12,9 @@ This catalog indexes stable codes already defined in the technical requirements.
 
 | Code | Type | Operation or context | Meaning | Requirement |
 | --- | --- | --- | --- | --- |
+| `method-not-allowed` | error | HTTPS login (405) | Unsupported login method. | RTCA015 |
+| `https-required` | error | HTTPS login (403) | Public HTTPS scheme cannot be established, directly or through a trusted proxy. | RTCA015, RTCA018 |
+| `origin-not-allowed` | error | HTTPS login (403) | Request Origin is not authorized. | RTCA015, RTCA016 |
 | `invalid-login-request` | error | HTTPS login (400) | Login input violates the contract. | RTCA015 |
 | `invalid-protocol-version` | error | HTTPS login (400) | Protocol revision is absent or not a positive integer. | RTCA028 |
 | `incompatible-protocol` | error | HTTPS login (409) | Valid client protocol revision differs from the server revision. | RTCA028 |

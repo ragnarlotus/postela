@@ -238,6 +238,8 @@ Bearer-mode response structure:
 
 **Failed HTTPS login response:** Return the applicable HTTP error status and a JSON object containing the shared `error` object defined in `RTCA029`, with required `code` and optional structured `details`. Do not include `type`, `operation`, or `message`. Preserve the existing HTTP status codes and error semantics, including `RTCA028`.
 
+**HTTP request boundary:** Before reading the login body or initiating IMAP authentication, enforce the accepted method, the public HTTPS scheme, and the authorized Origin policy. Reject unsupported login methods with HTTP `405 Method Not Allowed`, code `method-not-allowed`, and `Allow: POST`. If the public HTTPS scheme cannot be established, return HTTP `403 Forbidden` with code `https-required`. Accept direct TLS or TLS termination reported by a configured trusted immediate reverse proxy through an unambiguous `X-Forwarded-Proto: https` header; internal HTTP from that proxy does not require a separate TLS connection. Reject unauthorized origins with HTTP `403 Forbidden` and code `origin-not-allowed`. Use the existing HTTPS error envelope without `details` for these rejections. Do not increment the failed-authentication-attempt counter. Cross-origin preflight handling belongs to the HTTP routing layer, not the login operation itself.
+
 If the login request violates its input contract, return HTTP `400 Bad Request` with error code `invalid-login-request`. The optional `details.fields` array identifies invalid fields or missing required fields, for example:
 
 ```json

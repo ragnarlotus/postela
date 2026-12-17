@@ -166,17 +166,25 @@ func TestHTTPSLoginHandlerGuardsAndAbuse(t *testing.T) {
 	defer stop()
 	for _, tc := range []struct {
 		change func(*http.Request)
-		want error
+		status int
+		code string
 	}{
-		{func(r *http.Request){r.Method = http.MethodGet}, errLoginMethod},
-		{func(r *http.Request){r.TLS = nil; r.Header.Set("X-Forwarded-Proto", "https")}, errLoginHTTPS},
-		{func(r *http.Request){r.Header.Set("Origin", "https://untrusted.example.test:8443")}, errLoginOrigin},
+		{func(r *http.Request){r.Method = http.MethodGet}, http.StatusMethodNotAllowed, "method-not-allowed"},
+		{func(r *http.Request){r.TLS = nil; r.Header.Set("X-Forwarded-Proto", "https")}, http.StatusForbidden, "https-required"},
+		{func(r *http.Request){r.TLS = nil; r.RemoteAddr = "127.0.0.1:8080"; r.Header.Set("X-Forwarded-Proto", "http")}, http.StatusForbidden, "https-required"},
+		{func(r *http.Request){r.TLS = nil; r.RemoteAddr = "127.0.0.1:8080"}, http.StatusForbidden, "https-required"},
+		{func(r *http.Request){r.Header.Set("Origin", "https://untrusted.example.test:8443")}, http.StatusForbidden, "origin-not-allowed"},
 	} {
 		req := httpsLoginRequest(validLoginJSON)
 		tc.change(req)
 		req.Body = forbiddenLoginBody{t:t}
-		if _, err := h.serveLogin(httptest.NewRecorder(), req); !errors.Is(err, tc.want) {
+		rec := httptest.NewRecorder()
+		if result, err := h.serveLogin(rec, req); err != nil || result.Session != (session.Session{}) || result.Token != "" {
 			t.Fatalf("transport rejection: %v", err)
+		}
+		assertHTTPSLoginFailure(t, rec, tc.status, tc.code)
+		if tc.status == http.StatusMethodNotAllowed && rec.Header().Get("Allow") != http.MethodPost {
+			t.Fatal("method rejection omitted Allow: POST")
 		}
 	}
 	for _, tc := range []struct{ body, code string; status int }{
@@ -213,6 +221,27 @@ func TestHTTPSLoginHandlerGuardsAndAbuse(t *testing.T) {
 	assertHTTPSLoginFailure(t, rec, 429, "authentication-blocked")
 	if authenticated.Load() != 3 || opened.Load() != 0 || rec.Header().Get("Retry-After") == "" {
 		t.Fatal("login protection not integrated")
+	}
+}
+
+func TestHTTPSLoginHandlerTrustedProxyTLS(t *testing.T) {
+	h, authenticated, opened, stop := testHTTPSLoginHandler(t)
+	defer stop()
+	req := httpsLoginRequest(validLoginJSON)
+	req.TLS = nil
+	req.RemoteAddr = "127.0.0.1:8080"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	req.Header.Set("X-Forwarded-For", "198.51.100.10")
+	req.Header.Set("Origin", "https://mail.example.test:8443")
+	rec := httptest.NewRecorder()
+	result, err := h.serveLogin(rec, req)
+	if err != nil || rec.Code != http.StatusOK || result.Session.AccountID <= 0 ||
+		authenticated.Load() != 1 || opened.Load() != 1 {
+		t.Fatalf("trusted proxy HTTPS login failed: %v", err)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly {
+		t.Fatal("trusted proxy login did not deliver a secure session cookie")
 	}
 }
 

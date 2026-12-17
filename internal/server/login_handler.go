@@ -49,15 +49,6 @@ func newLoginHandler(cfg config.Config, db *sql.DB, protection *loginProtection,
 	}, nil
 }
 
-// Boundary rejections are not assigned new public HTTP error codes here.
-// The future router must handle these internal errors without exposing them
-// as application error codes or executing the login flow.
-var (
-	errLoginMethod = errors.New("login requires POST")
-	errLoginHTTPS = errors.New("login requires HTTPS")
-	errLoginOrigin = errors.New("login origin rejected")
-)
-
 // serveLogin handles the approved application-level login responses. It
 // checks the transport policy before reading any body. The caller must not
 // expose returned errors verbatim, or try to replace an already-started
@@ -66,13 +57,14 @@ var (
 // raw credential has already been delivered to the client.
 func (h *loginHandler) serveLogin(w http.ResponseWriter, r *http.Request) (loginAdmission, error) {
 	if r.Method != http.MethodPost {
-		return loginAdmission{}, errLoginMethod
+		w.Header().Set("Allow", http.MethodPost)
+		return loginAdmission{}, writeLoginFailure(w, loginHTTPError(http.StatusMethodNotAllowed, "method-not-allowed"))
 	}
 	if !h.protection.proxies.IsHTTPS(r) {
-		return loginAdmission{}, errLoginHTTPS
+		return loginAdmission{}, writeLoginFailure(w, loginHTTPError(http.StatusForbidden, "https-required"))
 	}
 	if !h.origins.AllowsRequest(r) {
-		return loginAdmission{}, errLoginOrigin
+		return loginAdmission{}, writeLoginFailure(w, loginHTTPError(http.StatusForbidden, "origin-not-allowed"))
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	request, ip, failure := h.protection.readRequest(w, r)
