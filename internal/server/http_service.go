@@ -67,7 +67,7 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	if err!=nil {return nil,err}
 	ws,err:=newWebSocketHandler(cfg,registry,proxies,origins,connections.run)
 	if err!=nil {return nil,err}
-	router,err:=newHTTPRouter(login,ws,ready)
+	router,err:=newHTTPRouter(login,connections.trackHTTP(ws),ready)
 	if err!=nil {return nil,err}
 	return &httpService{
 		registry:registry,lifecycle:lifecycle,monitors:monitors,protection:protection,

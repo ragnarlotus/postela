@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net"
 	"sync"
 
 	"github.com/coder/websocket"
@@ -19,6 +20,8 @@ type websocketConnections struct {
 	limit config.ResourceLimit
 	active map[session.ID]activeWebSocket
 	shuttingDown bool
+	forcingClose bool
+	transports map[*websocketTransport]net.Conn
 	drained chan struct{}
 	receive func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte)
 }
@@ -36,7 +39,7 @@ func newWebSocketConnections(registry *session.Registry, limit config.ResourceLi
 	if _, err := outboundQueueCapacity(limit); err != nil { return nil,err }
 	return &websocketConnections{
 		registry:registry, limit:limit, active:make(map[session.ID]activeWebSocket), receive:receive,
-		drained:make(chan struct{}),
+		drained:make(chan struct{}), transports:make(map[*websocketTransport]net.Conn),
 	},nil
 }
 
@@ -59,15 +62,16 @@ func (m *websocketConnections) unregister(attachment session.Connection) {
 	defer m.mu.Unlock()
 	if current, ok := m.active[attachment.SessionID]; ok && current.attachment == attachment {
 		delete(m.active,attachment.SessionID)
-		if m.shuttingDown && len(m.active)==0 { close(m.drained) }
+		m.checkDrainedLocked()
 	}
 }
 
 // shutdown closes admission to the transport index, signals all established
 // sockets, and waits for their runners to exit. The caller must stop HTTP
 // admission and drain accepted operations before this finalization step.
-// The caller's deadline bounds the wait, not the library's close handshake.
-// A deadline error must not be interpreted as completed transport cleanup.
+// At the deadline, close tracked underlying transports rather than relying
+// on CloseNow to interrupt an ongoing library close handshake. A deadline
+// error still does not imply that every handler has finished.
 func (m *websocketConnections) shutdown(ctx context.Context) error {
 	if ctx == nil { return fmt.Errorf("shutdown requires a context") }
 	m.mu.Lock()
@@ -76,7 +80,7 @@ func (m *websocketConnections) shutdown(ctx context.Context) error {
 		for _, current := range m.active {
 			current.queue.requestClose(websocket.StatusCode(4003))
 		}
-		if len(m.active)==0 { close(m.drained) }
+		m.checkDrainedLocked()
 	}
 	m.mu.Unlock()
 	select {
@@ -88,6 +92,7 @@ func (m *websocketConnections) shutdown(ctx context.Context) error {
 	case <-m.drained:
 		return nil
 	case <-ctx.Done():
+		m.forceTransportClose()
 		return ctx.Err()
 	}
 }
