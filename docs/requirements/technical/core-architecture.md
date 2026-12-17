@@ -308,6 +308,8 @@ The backend must validate browser WebSocket `Origin` values against explicitly a
 
 The design must not rely on TLS or `SameSite` alone as a substitute for origin checks.
 
+**Login CORS:** Reuse the authorized origins under RTCA042. For a valid login preflight (`OPTIONS` with an authorized `Origin`, requested method `POST` and no requested headers other than `Content-Type`), return HTTP `204 No Content` without invoking login authentication, session admission or the failed-authentication limiter. Apply the public HTTPS and trusted-proxy checks to preflight requests too. Do not grant CORS permission to unauthorized origins or invalid preflights. Use `https-required` or `origin-not-allowed` for the corresponding boundary failures, and the existing `invalid-login-request` for malformed or unsupported preflight method/header requests. Allow credentials and return only the explicit authorized origin, `POST`, and `Content-Type` in the applicable CORS allow headers; do not use wildcards. Include the authorized origin and credentials headers on actual authorized HTTPS login responses, including application errors, with `Vary: Origin` and the relevant preflight request headers in `Vary` for preflights. Make `Retry-After` readable cross-origin only when the existing `expose_block_expiration` option is enabled. Preserve cookie `SameSite` restrictions and the rejection of bearer-mode login with an `Origin` header. No additional administrative configuration is required.
+
 An additional independent CSRF token or per-request token rotation is **not required for the initially agreed login-plus-WebSocket flow**. Any future authenticated HTTP operations must receive an appropriate security review.
 
 #### RTCA017 — Login-abuse protection
