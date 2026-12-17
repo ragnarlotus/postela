@@ -5,12 +5,14 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/ragnarlotus/postela/internal/resources"
 	"github.com/ragnarlotus/postela/internal/storage"
 )
 
@@ -81,6 +83,9 @@ func TestRunValidConfiguration(t *testing.T) {
 	if !containsLog(t, log, "INFO", "initial configuration and logging initialized") {
 		t.Fatal("missing initialization log")
 	}
+	if !containsLog(t, log, "INFO", "runtime resource ceilings detected") {
+		t.Fatal("missing startup resource snapshot")
+	}
 	if strings.Contains(log, "test-secret-not-for-logging") || stderr.Len() != 0 {
 		t.Fatal("unexpected configuration value or stderr output")
 	}
@@ -111,6 +116,9 @@ func TestRunRejectsInvalidConfiguration(t *testing.T) {
 	}
 	if containsLog(t, log, "INFO", "initial configuration and logging initialized") {
 		t.Fatal("initialization was reported as successful")
+	}
+	if containsLog(t, log, "INFO", "runtime resource ceilings detected") {
+		t.Fatal("resource detection ran before configuration validation")
 	}
 }
 
@@ -247,5 +255,37 @@ func TestRunRejectsUnavailableMigrationBackupDirectory(t *testing.T) {
 	var version int
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 0 {
 		t.Fatalf("version=%d, err=%v", version, err)
+	}
+}
+
+func TestLogResourceSnapshot(t *testing.T) {
+	var output bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&output, nil))
+	memory, files := uint64(536870912), uint64(1024)
+	logResourceSnapshot(logger, resources.Snapshot{
+		MemoryBytes: &memory, LogicalCPUs: 4, CPUCapacity: 1.5,
+		GoMaxProcs: 2, OpenFiles: &files,
+		Warnings: []string{"hidden ancestor limit"},
+	})
+	decoder := json.NewDecoder(&output)
+	var info map[string]any
+	if err := decoder.Decode(&info); err != nil { t.Fatal(err) }
+	want := map[string]any{
+		"level": "INFO", "msg": "runtime resource ceilings detected",
+		"subsystem": "resources", "operation": "detect",
+		"memory_bytes": float64(memory), "logical_cpus": float64(4),
+		"cpu_capacity": 1.5, "gomaxprocs": float64(2),
+		"open_files": float64(files), "address_space_bytes": nil,
+	}
+	for key, value := range want {
+		if got, ok := info[key]; !ok || got != value {
+			t.Fatalf("unexpected resource field %s: %v", key, got)
+		}
+	}
+	var warning map[string]any
+	if err := decoder.Decode(&warning); err != nil { t.Fatal(err) }
+	if warning["level"] != "WARN" || warning["msg"] != "runtime resource detection incomplete" ||
+		warning["reason"] != "hidden ancestor limit" {
+		t.Fatalf("unexpected resource warning: %v", warning)
 	}
 }

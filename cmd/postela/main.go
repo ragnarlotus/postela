@@ -9,6 +9,7 @@ import (
 
 	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/logging"
+	"github.com/ragnarlotus/postela/internal/resources"
 	"github.com/ragnarlotus/postela/internal/storage"
 )
 
@@ -52,6 +53,7 @@ func run(defaultPath, overridePath string, stderr io.Writer) (exitCode int) {
 	logger.Info("initial configuration and logging initialized", "subsystem", "startup", "operation", "initialize")
 
 	ctx := context.Background()
+	logResourceSnapshot(logger, resources.Detect(ctx))
 	configDir := filepath.Dir(defaultPath)
 	db, err := storage.Open(ctx, configDir, cfg.Database.Path, cfg.Database.MaxConnections, cfg.Database.BusyTimeoutMS)
 	if err != nil {
@@ -78,4 +80,22 @@ func run(defaultPath, overridePath string, stderr io.Writer) (exitCode int) {
 	// The executable currently stops after resource initialization. Start
 	// the scheduled-backup loop when the long-lived service is implemented.
 	return 0
+}
+
+// logResourceSnapshot records observed ceilings, without treating missing
+// limits as unlimited or selecting an automatic sizing policy.
+func logResourceSnapshot(logger *slog.Logger, snapshot resources.Snapshot) {
+	logger.Info("runtime resource ceilings detected",
+		"subsystem", "resources", "operation", "detect",
+		"memory_bytes", snapshot.MemoryBytes,
+		"logical_cpus", snapshot.LogicalCPUs,
+		"cpu_capacity", snapshot.CPUCapacity,
+		"gomaxprocs", snapshot.GoMaxProcs,
+		"open_files", snapshot.OpenFiles,
+		"address_space_bytes", snapshot.AddressSpaceBytes,
+	)
+	for _, warning := range snapshot.Warnings {
+		logger.Warn("runtime resource detection incomplete",
+			"subsystem", "resources", "operation", "detect", "reason", warning)
+	}
 }
