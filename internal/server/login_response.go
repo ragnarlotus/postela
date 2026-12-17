@@ -2,6 +2,8 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"fmt"
 	"net/http"
 
@@ -96,6 +98,21 @@ func writeLoginSuccess(w http.ResponseWriter, identity session.Identity, token s
 		http.SetCookie(w, sessionCookie(token))
 	}
 	w.WriteHeader(http.StatusOK)
-	_, err = w.Write(body)
-	return err
+	return writeStartedLoginBody(w, body)
+}
+
+// A write error after the final status has been selected cannot be replaced
+// with another HTTP response. Preserve the underlying cause for revocation,
+// tests and safe logging without using a ResponseWriter wrapper.
+var errLoginResponseStarted = errors.New("login response already started")
+
+func writeStartedLoginBody(w http.ResponseWriter, body []byte) error {
+	n, err := w.Write(body)
+	if err == nil && n != len(body) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errLoginResponseStarted, err)
+	}
+	return nil
 }

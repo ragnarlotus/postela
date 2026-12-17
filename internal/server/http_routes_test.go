@@ -95,12 +95,7 @@ func TestHTTPRouterLoginEntryPoint(t *testing.T) {
 	h, authenticated, opened, stop := testHTTPSLoginHandler(t)
 	defer stop()
 	configureTestLoginCORS(t, h)
-	login := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := h.serveLoginHTTP(w, r); err != nil {
-			t.Errorf("login HTTP error: %v", err)
-		}
-	})
-	router, err := newHTTPRouter(login, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	router, err := newHTTPRouter(h, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Error("login request reached WebSocket route")
 	}), func() bool { return true })
 	if err != nil { t.Fatal(err) }

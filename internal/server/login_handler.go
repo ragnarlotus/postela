@@ -3,10 +3,10 @@ package server
 import (
 	"context"
 	"database/sql"
-	"log/slog"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -134,7 +134,9 @@ func (h *loginHandler) serveLogin(w http.ResponseWriter, r *http.Request) (login
 	}
 	if err != nil {
 		_, revokeErr := invalidateMonitoredSession(context.WithoutCancel(ctx), s.registry, s.lifecycle, s.monitors, admission.Session)
-		h.protection.logger.Error("login response delivery failed", "subsystem", "authentication", "operation", "login")
+		if revokeErr != nil {
+			h.protection.logger.Error("login session revocation failed", "subsystem", "authentication", "operation", "login")
+		}
 		return loginAdmission{}, errors.Join(err, revokeErr)
 	}
 	admission.Token = ""
@@ -173,8 +175,6 @@ func loginPrerequisiteFailure(err error) *protocol.HTTPError {
 func (h *loginHandler) fail(w http.ResponseWriter, err error) error {
 	failure := loginPrerequisiteFailure(err)
 	if failure == nil {
-		h.protection.logger.Error("unclassified login failure", "subsystem", "authentication", "operation", "login",
-			"error_type", fmt.Sprintf("%T", err))
 		return err
 	}
 	// Raw errors can contain server response text or sensitive values. Log
@@ -196,6 +196,5 @@ func writeLoginFailure(w http.ResponseWriter, failure *protocol.HTTPError) error
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(failure.Status)
-	_, err = w.Write(body)
-	return err
+	return writeStartedLoginBody(w, body)
 }

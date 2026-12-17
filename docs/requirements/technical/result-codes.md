@@ -26,6 +26,7 @@ This catalog indexes stable codes already defined in the technical requirements.
 | `global-session-limit-reached` | error | HTTPS login (503) | Global session capacity reached. | RTCA022 |
 | `account-session-limit-reached` | error | HTTPS login (409) | Account session capacity reached. | RTCA022 |
 | `login-persistence-failed` | error | HTTPS login (500) | Account registration or login metadata transaction failed. | RTCA015 |
+| `internal-error` | error | HTTPS login (500) | Unexpected internal failure without an applicable specific error code. | RTCA015 |
 
 ## WebSocket protocol and execution
 

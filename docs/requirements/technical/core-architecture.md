@@ -276,6 +276,8 @@ If a later login prerequisite fails, reject the HTTPS login using the applicable
 
 These failures must not leave a new valid session, issue a session token, or increment the failed-authentication-attempt counter under RTCA017. Keep technical diagnostic details in backend logs. A successfully retrieved mailbox inventory with an unavailable special-folder role is governed by RTGS015–RTGS016 and is not an inventory retrieval failure.
 
+**Residual internal login failures:** If an unexpected internal failure has no applicable specific error code and the final HTTP response has not started, return HTTP `500 Internal Server Error` with code `internal-error`, using the existing envelope without `details`. Never substitute this fallback for a defined specific failure. Log safe diagnostics internally; do not increment the failed-authentication-attempt counter for an internal failure. If a failure is detected after the final response starts, abort the HTTP response rather than attempting to send a second response (close the HTTP/1.x connection or reset the affected HTTP/2 stream). Revoke any newly admitted session whose response delivery fails and reconcile its monitoring resources.
+
 Example (HTTP `409 Conflict` for an incompatible protocol revision):
 
 ```json

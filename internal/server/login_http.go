@@ -1,9 +1,36 @@
 package server
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 )
+
+// ServeHTTP adapts the login entry point to net/http. Specific protocol
+// errors have already been written by the underlying handler. The future
+// WebSocket integration still needs to retain initial preference diagnostics
+// at session admission, before the successful login response is delivered.
+func (h *loginHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, err := h.serveLoginHTTP(w, r)
+	if err == nil {
+		return
+	}
+	if errors.Is(err, errLoginResponseStarted) {
+		h.protection.logger.Error("login HTTP delivery failed", "subsystem", "authentication", "operation", "login",
+			"error_type", fmt.Sprintf("%T", err))
+		panic(http.ErrAbortHandler)
+	}
+	h.protection.logger.Error("unexpected login failure", "subsystem", "authentication", "operation", "login",
+		"code", "internal-error", "error_type", fmt.Sprintf("%T", err))
+	// No final response has started. Never carry a session credential into
+	// the fallback response. Existing authorized CORS headers remain intact.
+	w.Header().Del("Set-Cookie")
+	if err := writeLoginFailure(w, loginHTTPError(http.StatusInternalServerError, "internal-error")); err != nil {
+		h.protection.logger.Error("login fallback delivery failed", "subsystem", "authentication", "operation", "login")
+		panic(http.ErrAbortHandler)
+	}
+}
 
 // serveLoginHTTP is the HTTP routing entry point for login. CORS preflights
 // are resolved here and never enter authentication or session admission.
