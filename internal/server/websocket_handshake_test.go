@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
 )
@@ -37,7 +39,7 @@ func TestSessionWebSocketHandshake(t *testing.T) {
 	attached := make(chan session.Session, 8)
 	detached := make(chan session.Connection, 8)
 	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		conn, who, attachment, err := acceptSessionWebSocket(w,r,registry,proxies,origins)
+		conn, who, attachment, err := acceptSessionWebSocket(w,r,registry,proxies,origins,testLoginConfig())
 		if err != nil {return}
 		defer func(){
 			_ = conn.CloseNow()
@@ -139,7 +141,7 @@ func TestSessionWebSocketTrustedProxy(t *testing.T) {
 	attached:=make(chan error,1)
 	done:=make(chan struct{})
 	s:=httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
-		conn,who,attachment,err:=acceptSessionWebSocket(w,r,registry,proxies,origins)
+		conn,who,attachment,err:=acceptSessionWebSocket(w,r,registry,proxies,origins,testLoginConfig())
 		if err!=nil {return}
 		defer func(){_=conn.CloseNow();registry.Detach(attachment,time.Minute);close(done)}()
 		if who!=identity {attached<-fmt.Errorf("wrong session");return}
@@ -166,4 +168,81 @@ func TestSessionWebSocketTrustedProxy(t *testing.T) {
 	}
 	_=c.CloseNow()
 	select{case <-done:case <-ctx.Done():t.Fatal(ctx.Err())}
+}
+
+func TestSessionWebSocketDerivedReadLimit(t *testing.T) {
+	registry, err := session.NewRegistry(1)
+	if err != nil { t.Fatal(err) }
+	identity, token, err := registry.Register(session.Identity{Email:"user@example.com",Transport:session.TransportBearer,ProtocolVersion:protocol.Version},"password",1,time.Minute,func()(int64,error){return 1,nil})
+	if err != nil { t.Fatal(err) }
+	proxies, err := NewTrustedProxies(nil)
+	if err != nil { t.Fatal(err) }
+	origins, err := NewAllowedOrigins("https://mail.example.test:8443",nil)
+	if err != nil { t.Fatal(err) }
+	cfg := testLoginConfig()
+	cfg.Composition.MaxMessageSize = config.ResourceLimit{Value:51} // ceil(63.75) = 64
+	finished := make(chan error, 2)
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		conn, who, attachment, err := acceptSessionWebSocket(w,r,registry,proxies,origins,cfg)
+		if err != nil { finished <- err; return }
+		defer func(){ _=conn.CloseNow(); registry.Detach(attachment,time.Minute) }()
+		ctx,cancel:=context.WithTimeout(context.Background(),5*time.Second)
+		defer cancel()
+		typ, data, err := conn.Read(ctx)
+		if err != nil || who != identity || typ != websocket.MessageText || len(data) != 64 {
+			finished <- fmt.Errorf("message at exact limit rejected: %d bytes, %v",len(data),err)
+			return
+		}
+		_,_,err = conn.Read(ctx)
+		if err == nil { finished <- fmt.Errorf("oversized message accepted"); return }
+		// The library sends 1009 before returning the read failure.
+		// Detach without revoking the authenticated session.
+		registry.Detach(attachment,time.Minute)
+		finished <- nil
+	}))
+	defer s.Close()
+	ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
+	defer cancel()
+	conn,_,err:=websocket.Dial(ctx,"wss"+strings.TrimPrefix(s.URL,"https"),&websocket.DialOptions{
+		HTTPClient:s.Client(),HTTPHeader:http.Header{"Authorization":{"Bearer "+token}},
+	})
+	if err != nil { t.Fatal(err) }
+	defer conn.CloseNow()
+	if err:=conn.Write(ctx,websocket.MessageText,bytes.Repeat([]byte("x"),64));err!=nil {t.Fatal(err)}
+	if err:=conn.Write(ctx,websocket.MessageText,bytes.Repeat([]byte("x"),65));err!=nil {t.Fatal(err)}
+	_,_,err=conn.Read(ctx)
+	if websocket.CloseStatus(err)!=websocket.StatusMessageTooBig { t.Fatalf("expected 1009: %v",err) }
+	select{
+	case err:=<-finished:if err!=nil {t.Fatal(err)}
+	case <-ctx.Done():t.Fatal(ctx.Err())
+	}
+	if got,err:=registry.Lookup(token,session.TransportBearer,protocol.Version);err!=nil||got!=identity{
+		t.Fatal("oversized message invalidated the session")
+	}
+	_, attachment, err := registry.ReserveAttachment(token,session.TransportBearer,protocol.Version)
+	if err!=nil {t.Fatal("oversized message prevented reconnection",err)}
+	registry.CancelAttachment(attachment)
+}
+
+func TestSessionWebSocketRejectsUnresolvedReadLimit(t *testing.T) {
+	registry,err:=session.NewRegistry(1)
+	if err!=nil {t.Fatal(err)}
+	_,token,err:=registry.Register(session.Identity{Email:"user@example.com",Transport:session.TransportBearer,ProtocolVersion:protocol.Version},"password",1,time.Minute,func()(int64,error){return 1,nil})
+	if err!=nil {t.Fatal(err)}
+	proxies,err:=NewTrustedProxies(nil)
+	if err!=nil {t.Fatal(err)}
+	origins,err:=NewAllowedOrigins("https://mail.example.test:8443",nil)
+	if err!=nil {t.Fatal(err)}
+	cfg:=testLoginConfig()
+	cfg.Composition.MaxMessageSize=config.ResourceLimit{Automatic:true}
+	req:=httptest.NewRequest(http.MethodGet,"https://mail.example.test:8443/ws",nil)
+	req.Header.Set("Authorization","Bearer "+token)
+	rec:=httptest.NewRecorder()
+	conn,_,_,err:=acceptSessionWebSocket(rec,req,registry,proxies,origins,cfg)
+	if err==nil||conn!=nil||rec.Code!=http.StatusInternalServerError {
+		t.Fatal("unresolved read limit accepted")
+	}
+	_,attachment,err:=registry.ReserveAttachment(token,session.TransportBearer,protocol.Version)
+	if err!=nil {t.Fatal("failed limit validation occupied the session",err)}
+	registry.CancelAttachment(attachment)
 }

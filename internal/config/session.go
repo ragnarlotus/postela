@@ -59,3 +59,24 @@ func (c Config) AccountSessionLimit(email string) int64 {
 	}
 	return c.Sessions.MaxSessionsPerAccount
 }
+
+// WebSocketReadLimit derives the maximum incoming message size in bytes
+// from the resolved MIME-message limit (RTCD029). Use integer arithmetic
+// to calculate ceil(n * 1.25) exactly and avoid overflow.
+func (c Config) WebSocketReadLimit() (int64, error) {
+	limit := c.Composition.MaxMessageSize
+	if limit.Automatic || limit.Value <= 0 {
+		return 0, fmt.Errorf("unresolved or invalid composition.max_message_size")
+	}
+	n := limit.Value
+	margin := n / 4
+	if n % 4 != 0 {
+		margin++
+	}
+	// The pinned WebSocket library reads one additional byte to detect
+	// oversized messages. Leave room for that byte as well.
+	if n > math.MaxInt64-1-margin {
+		return 0, fmt.Errorf("derived WebSocket read limit exceeds supported size")
+	}
+	return n + margin, nil
+}

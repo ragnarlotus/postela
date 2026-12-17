@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/coder/websocket"
+	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
 )
@@ -11,10 +12,10 @@ import (
 // acceptSessionWebSocket validates the existing session credential and
 // reserves its single attachment before upgrading. Failed upgrades leave
 // the original session expiry unchanged. The caller owns the established
-// socket, its read limit, connection lifecycle and generation-aware detach.
-// No application messages may be processed until those are initialized.
+// socket, connection lifecycle and generation-aware detach. The effective
+// read limit is enforced before publishing the established attachment.
 func acceptSessionWebSocket(w http.ResponseWriter, r *http.Request, registry *session.Registry,
-	proxies TrustedProxies, origins AllowedOrigins) (*websocket.Conn, session.Session, session.Connection, error) {
+	proxies TrustedProxies, origins AllowedOrigins, cfg config.Config) (*websocket.Conn, session.Session, session.Connection, error) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
@@ -24,6 +25,11 @@ func acceptSessionWebSocket(w http.ResponseWriter, r *http.Request, registry *se
 	token, transport, err := requestSessionCredentials(r, proxies, origins)
 	if err != nil {
 		w.WriteHeader(http.StatusForbidden)
+		return nil, session.Session{}, session.Connection{}, err
+	}
+	readLimit, err := cfg.WebSocketReadLimit()
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
 		return nil, session.Session{}, session.Connection{}, err
 	}
 	identity, attachment, err := registry.ReserveAttachment(token, transport, protocol.Version)
@@ -46,6 +52,7 @@ func acceptSessionWebSocket(w http.ResponseWriter, r *http.Request, registry *se
 	if err != nil {
 		return nil, session.Session{}, session.Connection{}, err
 	}
+	conn.SetReadLimit(readLimit)
 	// The session may have been invalidated or expired while the upgrade
 	// was in progress. Never publish an attached socket in that case.
 	if err := registry.ConfirmAttachment(attachment); err != nil {

@@ -140,3 +140,31 @@ func TestInitialConnectionWindowRejectsInvalidOrOverflowingPolicy(t *testing.T) 
 		t.Fatal("overflowing initial connection window accepted")
 	}
 }
+
+func TestWebSocketReadLimit(t *testing.T) {
+	for _, tc := range []struct {
+		value, want int64
+	}{
+		{1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 7},
+		{50 * 1024 * 1024, 65536000},
+		{9007199254740993, 11258999068426242},
+		{7378697629483820644, math.MaxInt64-1},
+	} {
+		var cfg Config
+		cfg.Composition.MaxMessageSize = ResourceLimit{Value: tc.value}
+		got, err := cfg.WebSocketReadLimit()
+		if err != nil || got != tc.want {
+			t.Fatalf("read limit for %d = %d, %v; want %d", tc.value, got, err, tc.want)
+		}
+	}
+	for _, limit := range []ResourceLimit{
+		{}, {Automatic: true}, {Automatic: true, Value: 50},
+		{Value: -1}, {Value: 7378697629483820645}, {Value: math.MaxInt64},
+	} {
+		var cfg Config
+		cfg.Composition.MaxMessageSize = limit
+		if got, err := cfg.WebSocketReadLimit(); got != 0 || err == nil {
+			t.Fatalf("invalid or unrepresentable read limit accepted: %+v", limit)
+		}
+	}
+}
