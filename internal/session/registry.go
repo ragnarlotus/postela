@@ -402,3 +402,21 @@ func (r *Registry) InvalidateAccount(accountID int64) []Session {
 	}
 	return sessions
 }
+
+// InvalidateAll is terminal service cleanup. The caller must first stop and
+// join admission and other session-producing work. Revoke even expired or
+// disconnected sessions, and release credentials and initial diagnostics.
+func (r *Registry) InvalidateAll() []Session {
+	r.admissionMu.Lock()
+	defer r.admissionMu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	removed := make([]Session, 0, len(r.entries))
+	for id, entry := range r.entries {
+		removed = append(removed, entry.session)
+		entry.password = ""
+		entry.initialPreferences = InitialPreferenceDiagnostics{}
+		delete(r.entries, id)
+	}
+	return removed
+}

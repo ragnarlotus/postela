@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	"fmt"
+	"errors"
 	"sync"
 
 	"github.com/kiliant/go-imap/imapclient"
@@ -216,4 +217,36 @@ func (a *Accounts) CancelRecovery(email string, failed *imapclient.Client) {
 		monitor.Recovering = false
 		a.monitors[email] = monitor
 	}
+}
+
+// CloseAll retires every remaining monitor, including unowned monitors.
+// The service must first stop admission and join recovery workers. Complete
+// outstanding recovery outcomes and remove map entries before transport I/O.
+func (a *Accounts) CloseAll() error {
+	a.mu.Lock()
+	clients := make([]*imapclient.Client, 0, len(a.monitors))
+	for email, monitor := range a.monitors {
+		delete(a.monitors, email)
+		monitor.outcome.finish(mailimap.ErrMonitoringFailed)
+		clients = append(clients, monitor.Client)
+	}
+	a.mu.Unlock()
+	// Close independent transports concurrently; one slow peer must not
+	// delay initiating closure of all the others.
+	var workers sync.WaitGroup
+	results := make(chan error, len(clients))
+	for _, client := range clients {
+		workers.Add(1)
+		go func(client *imapclient.Client) {
+			defer workers.Done()
+			results <- client.Close()
+		}(client)
+	}
+	workers.Wait()
+	close(results)
+	var failures []error
+	for err := range results {
+		if err != nil { failures = append(failures, err) }
+	}
+	return errors.Join(failures...)
 }

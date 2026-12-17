@@ -659,3 +659,24 @@ func TestInitialPreferenceDiagnosticsLifetime(t *testing.T) {
 	r.ExpireAccount(1)
 	if _,ok:=r.entries[expired.ID];ok {t.Fatal("expired diagnostics retained")}
 }
+
+func TestRegistryInvalidateAllReleasesEntryState(t *testing.T) {
+	r:=testRegistry(t,3)
+	now:=time.Now()
+	r.now=func()time.Time{return now}
+	first,token,err:=registerTestSession(r,testIdentity(1),"password",2,time.Hour)
+	if err!=nil {t.Fatal(err)}
+	_,connection,err:=attachTestConnection(r,token,TransportCookie,1)
+	if err!=nil {t.Fatal(err)}
+	second,_,err:=registerTestSession(r,testIdentity(2),"password",2,time.Minute)
+	if err!=nil {t.Fatal(err)}
+	if err:=r.SetInitialPreferenceDiagnostics(second.ID,InitialPreferenceDiagnostics{PageSizeUnavailable:true,UnavailableSpecialFolders:[]string{"archive"}});err!=nil {t.Fatal(err)}
+	old:=[]*registryEntry{r.entries[first.ID],r.entries[second.ID]}
+	now=now.Add(time.Minute)
+	if removed:=r.InvalidateAll();len(removed)!=2||len(r.entries)!=0 {t.Fatal("incomplete revocation")}
+	for _,entry:=range old {
+		if entry.password!=""||entry.initialPreferences.PageSizeUnavailable||len(entry.initialPreferences.UnavailableSpecialFolders)!=0 {t.Fatal("entry state retained")}
+	}
+	if r.Detach(connection,time.Hour){t.Fatal("revoked connection revived session")}
+	if len(r.InvalidateAll())!=0 {t.Fatal("duplicate revocation")}
+}

@@ -53,3 +53,12 @@ func expireMonitoredSessions(ctx context.Context, registry *session.Registry, li
 	}
 	return removed, nil
 }
+
+// finalizeSessions releases the service's remaining session and IMAP state
+// after admission, operation execution, maintenance, WebSocket handlers and
+// monitoring recovery have stopped. The shutdown coordinator must join
+// those workers first. This method does not initiate or await their drain.
+func (s *httpService) finalizeSessions() ([]session.Session, error) {
+	removed := s.registry.InvalidateAll()
+	return removed, s.monitors.CloseAll()
+}
