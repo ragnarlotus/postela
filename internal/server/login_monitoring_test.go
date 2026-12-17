@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"maps"
 	"errors"
 	"fmt"
 	"net"
@@ -11,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	wireimap "github.com/kiliant/go-imap"
 	"github.com/kiliant/go-imap/imapclient"
+	"github.com/ragnarlotus/postela/internal/config"
 	mailimap "github.com/ragnarlotus/postela/internal/mail/imap"
 	"github.com/ragnarlotus/postela/internal/mail/monitoring"
 	"github.com/ragnarlotus/postela/internal/protocol"
@@ -61,7 +65,7 @@ func TestRegisterMonitoredLoginSharedOwnership(t *testing.T) {
 	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 	const email = "user@example.com"
 	login := func() (session.Session, string, error) {
-		return registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
+		return registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 	}
 	first, _, err := login()
 	if err != nil {
@@ -129,7 +133,7 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 	openFailed := func(context.Context) (*imapclient.Client, error) {
 		return nil, mailimap.ErrMonitoringFailed
 	}
-	if _, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), openFailed, nil); !errors.Is(err, mailimap.ErrMonitoringFailed) || token != "" {
+	if _, token, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), openFailed, nil); !errors.Is(err, mailimap.ErrMonitoringFailed) || token != "" {
 		t.Fatal("monitor setup failure did not prevent admission")
 	}
 	assertLoginRows(t, db, 0, "SELECT COUNT(*) FROM accounts")
@@ -142,7 +146,7 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 		opened = client
 		return client, err
 	}
-	if admitted, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil); err == nil || !strings.Contains(err.Error(), "test failure") || token != "" || admitted != (session.Session{}) {
+	if admitted, token, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil); err == nil || !strings.Contains(err.Error(), "test failure") || token != "" || admitted != (session.Session{}) {
 		t.Fatalf("expected simulated persistence failure without admission: %v", err)
 	}
 	if opened == nil {
@@ -160,7 +164,7 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 	if _, err := db.Exec("DROP TRIGGER reject_identity"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil); err != nil {
+	if _, _, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil); err != nil {
 		t.Fatalf("retry failed: %v", err)
 	}
 }
@@ -189,7 +193,7 @@ func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func(email string) {
 			defer wg.Done()
-			_, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
+			_, _, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			results <- err
 		}(email)
 	}
@@ -208,7 +212,7 @@ func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
 	_ = first.Client.Close()
 	waitCtx, stop := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer stop()
-	if _, token, err := registerMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, "a@example.com", req, time.Now(), open, nil); !errors.Is(err, context.DeadlineExceeded) || token != "" || opened.Load() != 2 {
+	if _, token, err := registerTestMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, "a@example.com", req, time.Now(), open, nil); !errors.Is(err, context.DeadlineExceeded) || token != "" || opened.Load() != 2 {
 		t.Fatal("a disconnected monitor was replaced outside its recovery transition")
 	}
 	assertLoginRows(t, db, 2, "SELECT COUNT(*) FROM accounts")
@@ -232,7 +236,7 @@ func TestExpireMonitoredSessions(t *testing.T) {
 	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 	login := func(email string) (session.Session, string) {
 		t.Helper()
-		s, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
+		s, token, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -309,4 +313,24 @@ func TestExpireMonitoredSessions(t *testing.T) {
 	if removed, err := expireMonitoredSessions(ctx, registry, &lifecycle, &monitors); err != nil || len(removed) != 0 {
 		t.Fatal("repeat expiry was not idempotent")
 	}
+}
+
+// Existing lifecycle tests exercise admission with a successful empty LIST
+// and valid preference defaults. The real preference tests supply their own
+// inventory and database fixtures.
+func registerTestMonitoredLogin(ctx context.Context, db *sql.DB, cfg config.Config, registry *session.Registry,
+	lifecycle *session.AccountLifecycle, monitors *monitoring.Accounts, email string, req protocol.LoginRequest,
+	at time.Time, open func(context.Context) (*imapclient.Client, error), supervisor *monitorSupervisor) (session.Session, string, error) {
+	_, domain, _ := strings.Cut(email, "@")
+	cfg.Mail.Domains = maps.Clone(cfg.Mail.Domains)
+	cfg.Mail.Domains[domain] = config.MailDomain{}
+	cfg.AccountPreferences.PageSize = 50
+	cfg.AccountPreferences.MessageFormat = "html"
+	cfg.AccountPreferences.Sort.By = "date"
+	cfg.AccountPreferences.Sort.Direction = "desc"
+	got, err := registerMonitoredLogin(ctx, db, cfg, registry, lifecycle, monitors, email, req, at, open,
+		func(context.Context) ([]*wireimap.ListData, error) {
+			return []*wireimap.ListData{}, nil
+		}, supervisor)
+	return got.Session, got.Token, err
 }

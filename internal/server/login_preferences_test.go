@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"reflect"
@@ -11,7 +12,10 @@ import (
 	"time"
 
 	wireimap "github.com/kiliant/go-imap"
+	"github.com/kiliant/go-imap/imapclient"
 	"github.com/ragnarlotus/postela/internal/config"
+	"github.com/ragnarlotus/postela/internal/mail/monitoring"
+	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
 	"github.com/ragnarlotus/postela/internal/storage"
 )
@@ -144,4 +148,91 @@ func TestReadLoginPreferencesFailure(t *testing.T) {
 	if _, _, _, err := readLoginPreferences(ctx, db, cfg, "user@private.example.test", "", nil); err == nil {
 		t.Fatal("database read failure treated as missing preferences")
 	}
+}
+
+func TestMonitoredLoginResolvesPreferencesBeforeAdmission(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	db := openLoginTestDB(t)
+	cfg := testLoginConfig()
+	cfg.Sessions.MaxSessionsPerAccount = 3
+	cfg.AccountPreferences.PageSize = 50
+	cfg.AccountPreferences.MessageFormat = "html"
+	cfg.AccountPreferences.Sort.By = "date"
+	cfg.AccountPreferences.Sort.Direction = "desc"
+	cfg.Mail.Domains["example.com"] = config.MailDomain{}
+	registry, err := session.NewRegistry(4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lifecycle session.AccountLifecycle
+	var monitors monitoring.Accounts
+	const email = "user@example.com"
+	req := protocol.LoginRequest{Password: "password", ClientID: "Web", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
+	var opened *imapclient.Client
+	open := func(ctx context.Context) (*imapclient.Client, error) {
+		c, err := loginTestMonitor(t, ctx)
+		opened = c
+		return c, err
+	}
+	failedInventory := errors.New("test LIST failure")
+	readFailed := func(context.Context) ([]*wireimap.ListData, error) {
+		return nil, failedInventory
+	}
+	got, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.UnixMilli(1000), open, readFailed, nil)
+	if !errors.Is(err, failedInventory) || got.Token != "" || got.Session != (session.Session{}) {
+		t.Fatalf("inventory failure did not prevent admission: %v", err)
+	}
+	if _, ok := monitors.Snapshot(email); ok || opened == nil {
+		t.Fatal("inventory failure leaked or failed to open the initial monitor")
+	}
+	select {
+	case <-opened.Done():
+	case <-ctx.Done():
+		t.Fatal("failed inventory left its initial monitor open")
+	}
+	assertLoginRows(t, db, 0, "SELECT COUNT(*) FROM accounts")
+
+	inventory := func(context.Context) ([]*wireimap.ListData, error) {
+		if monitor, ok := monitors.Snapshot(email); !ok || monitor.Unavailable() {
+			t.Error("inventory was read without an operational monitor")
+		}
+		return []*wireimap.ListData{{Mailbox: "Sent", Attrs: []wireimap.MailboxAttr{`\Sent`}}}, nil
+	}
+	first, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.UnixMilli(2000), open, inventory, nil)
+	if err != nil || first.Token == "" || first.Session.AccountID <= 0 {
+		t.Fatalf("first admission failed: %v", err)
+	}
+	if string(first.UserPreferences.Values["page_size"]) != "50" ||
+		string(first.UserPreferences.Values["special_folders"]) != `{"archive":null,"drafts":null,"junk":null,"sent":"Sent","trash":null}` ||
+		first.ClientPreferences == nil || len(first.ClientPreferences) != 0 ||
+		first.ServerConfig.PageSizeMin != cfg.Pagination.MinPageSize {
+		t.Fatal("first admission returned incorrect effective preferences")
+	}
+	assertLoginRows(t, db, 0, "SELECT COUNT(*) FROM client_preferences")
+	if _, err := db.Exec("INSERT INTO client_preferences(account_id, client_id, preferences, last_login_at) VALUES (?, 'Web', '{\"theme\":\"dark\"}', 2000)", first.Session.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO user_preferences(account_id, preferences) VALUES (?, '{\"page_size\":75}')", first.Session.AccountID); err != nil {
+		t.Fatal(err)
+	}
+	original, _ := monitors.Snapshot(email)
+	got, err = registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.UnixMilli(3000), open, readFailed, nil)
+	if !errors.Is(err, failedInventory) || got.Token != "" {
+		t.Fatalf("additional login ignored inventory failure: %v", err)
+	}
+	if current, ok := monitors.Snapshot(email); !ok || current != original {
+		t.Fatal("additional login failure affected existing monitoring")
+	}
+	assertLoginRows(t, db, 1, "SELECT COUNT(*) FROM accounts WHERE id = ? AND last_login_at = 2000", first.Session.AccountID)
+	assertLoginRows(t, db, 1, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND last_login_at = 2000", first.Session.AccountID)
+	second, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.UnixMilli(4000), open, inventory, nil)
+	if err != nil || second.Token == "" || second.Session.AccountID != first.Session.AccountID {
+		t.Fatalf("additional admission failed: %v", err)
+	}
+	if string(second.UserPreferences.Values["page_size"]) != "75" || string(second.ClientPreferences["theme"]) != `"dark"` {
+		t.Fatal("stored preferences were not included in additional admission")
+	}
+	assertLoginRows(t, db, 1, "SELECT COUNT(*) FROM accounts WHERE id = ? AND last_login_at = 4000", first.Session.AccountID)
+	assertLoginRows(t, db, 1, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND last_login_at = 4000", first.Session.AccountID)
 }

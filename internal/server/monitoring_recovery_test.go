@@ -38,16 +38,16 @@ func TestRecoverMonitoredAccount(t *testing.T) {
 			}
 			req := protocol.LoginRequest{Password: "first-password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 			const email = "user@example.com"
-			first, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
+			first, _, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			req.Password = "second-password"
-			second, token, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
+			second, token, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			other, otherToken, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "other@example.com", req, time.Now(), open, nil)
+			other, otherToken, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "other@example.com", req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -150,7 +150,7 @@ func TestLoginWaitsForExistingMonitoringRecovery(t *testing.T) {
 			}
 			req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 			const email = "user@example.com"
-			first, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
+			first, _, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -171,7 +171,7 @@ func TestLoginWaitsForExistingMonitoringRecovery(t *testing.T) {
 			}
 			results := make(chan result, 1)
 			go func() {
-				s, token, err := registerMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
+				s, token, err := registerTestMonitoredLogin(waitCtx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, nil)
 				results <- result{s, token, err}
 			}()
 			select {

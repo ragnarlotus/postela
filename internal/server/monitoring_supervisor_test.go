@@ -48,11 +48,11 @@ func TestMonitorSupervisorTracksRestoredConnection(t *testing.T) {
 	defer func() { cancel(); supervisor.workers.Wait() }()
 	open := func(ctx context.Context) (*imapclient.Client, error) { return loginTestMonitor(t, ctx) }
 	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
-	first, firstToken, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, supervisor)
+	first, firstToken, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, supervisor)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, secondToken, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, supervisor)
+	second, secondToken, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, email, req, time.Now(), open, supervisor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestMonitorSupervisorIntentionalClosure(t *testing.T) {
 	defer func() { cancel(); supervisor.workers.Wait() }()
 	req := protocol.LoginRequest{Password: "password", SessionTransport: "bearer", ProtocolVersion: protocol.Version}
 	open := func(ctx context.Context) (*imapclient.Client, error) { return loginTestMonitor(t, ctx) }
-	s, _, err := registerMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "user@example.com", req, time.Now(), open, supervisor)
+	s, _, err := registerTestMonitoredLogin(ctx, db, cfg, registry, &lifecycle, &monitors, "user@example.com", req, time.Now(), open, supervisor)
 	if err != nil {
 		t.Fatal(err)
 	}
