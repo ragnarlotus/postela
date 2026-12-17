@@ -67,6 +67,7 @@ type registryEntry struct {
 	attaching   bool
 	generation  uint64
 	initialPreferences InitialPreferenceDiagnostics
+	expirationTimer *time.Timer
 }
 
 // Registry manages process-local session state independently of the HTTP
@@ -79,6 +80,9 @@ type Registry struct {
 	entries     map[ID]*registryEntry
 	globalLimit int64
 	now         func() time.Time
+	onExpiration func(Session, time.Time)
+	expirationStopped bool
+	expirationWorkers sync.WaitGroup
 }
 
 func NewRegistry(globalLimit int64) (*Registry, error) {
@@ -161,10 +165,12 @@ func (r *Registry) Register(identity Identity, password string, accountLimit int
 	s := Session{ID: id, Identity: identity}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.entries[id] = &registryEntry{
+	entry := &registryEntry{
 		session: s, password: password,
 		expiresAt: r.now().Add(initialWindow),
 	}
+	r.entries[id] = entry
+	r.scheduleExpiration(entry)
 	return s, token, nil
 }
 
@@ -200,7 +206,7 @@ func (r *Registry) TakeInitialPreferenceDiagnostics(connection Connection) (Init
 }
 
 // Lookup validates the token, its bound transport and the current protocol
-// revision. Expired sessions are never returned even before maintenance runs.
+// revision. Expired sessions are never returned even before their timer callback runs.
 func (r *Registry) Lookup(token string, transport Transport, protocolVersion int64) (Session, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -244,6 +250,7 @@ func (r *Registry) ConfirmAttachment(connection Connection) error {
 	entry.attaching = false
 	entry.connected = true
 	entry.expiresAt = time.Time{}
+	r.cancelExpiration(entry)
 	return nil
 }
 
@@ -284,6 +291,7 @@ func (r *Registry) Detach(connection Connection, retention time.Duration) bool {
 	}
 	entry.connected = false
 	entry.expiresAt = r.now().Add(retention)
+	r.scheduleExpiration(entry)
 	return true
 }
 
@@ -308,43 +316,81 @@ func (r *Registry) Invalidate(id ID) (Session, bool) {
 	if entry == nil {
 		return Session{}, false
 	}
-	delete(r.entries, id)
-	entry.password = ""
+	r.removeEntry(id, entry)
 	return entry.session, true
 }
 
-// ExpiredSessions returns credential-free candidates for maintenance without
-// removing entries. The service acquires the corresponding account lifecycle
-// lease before expiring an account; validity is checked again at removal.
-func (r *Registry) ExpiredSessions() []Session {
+// StartExpiration installs the service's expiration callback before admission.
+// The callback must coordinate the account lifecycle and call Expire with
+// the supplied deadline. It runs outside the registry lock.
+func (r *Registry) StartExpiration(callback func(Session, time.Time)) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	now := r.now()
-	var expired []Session
-	for _, entry := range r.entries {
-		if !entry.validAt(now) {
-			expired = append(expired, entry.session)
-		}
+	if callback == nil || r.onExpiration != nil || r.expirationStopped || len(r.entries) != 0 {
+		return fmt.Errorf("invalid session expiration startup")
 	}
-	return expired
+	r.onExpiration = callback
+	return nil
 }
 
-// ExpireAccount removes only expired sessions of the specified account.
-// The service must hold its account lifecycle lease across this operation
-// and the subsequent monitor ownership and resource reconciliation.
-func (r *Registry) ExpireAccount(accountID int64) []Session {
+// scheduleExpiration and cancelExpiration require the registry lock.
+func (r *Registry) scheduleExpiration(entry *registryEntry) {
+	r.cancelExpiration(entry)
+	if r.onExpiration == nil || r.expirationStopped {
+		return
+	}
+	s, deadline, callback := entry.session, entry.expiresAt, r.onExpiration
+	r.expirationWorkers.Add(1)
+	entry.expirationTimer = time.AfterFunc(deadline.Sub(r.now()), func() {
+		defer r.expirationWorkers.Done()
+		callback(s, deadline)
+	})
+}
+
+func (r *Registry) cancelExpiration(entry *registryEntry) {
+	if entry.expirationTimer != nil {
+		if entry.expirationTimer.Stop() {
+			r.expirationWorkers.Done()
+		}
+		entry.expirationTimer = nil
+	}
+}
+
+// StopExpiration prevents further scheduling and cancels outstanding timers.
+// Call WaitExpiration afterwards to join callbacks already running. A
+// shutdown must stop admission and join callbacks before finalizing resources.
+func (r *Registry) StopExpiration() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	now := r.now()
-	var expired []Session
-	for id, entry := range r.entries {
-		if entry.session.AccountID == accountID && !entry.validAt(now) {
-			delete(r.entries, id)
-			entry.password = ""
-			expired = append(expired, entry.session)
-		}
+	r.expirationStopped = true
+	for _, entry := range r.entries {
+		r.cancelExpiration(entry)
 	}
-	return expired
+}
+
+func (r *Registry) WaitExpiration() {
+	r.expirationWorkers.Wait()
+}
+
+// Expire removes only the still-expired session at the supplied deadline.
+// A confirmed attachment, a newer deadline, or prior invalidation makes
+// a late timer harmless. The service holds the corresponding account lease.
+func (r *Registry) Expire(id ID, deadline time.Time) (Session, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[id]
+	if entry == nil || !entry.expiresAt.Equal(deadline) || entry.validAt(r.now()) {
+		return Session{}, false
+	}
+	r.removeEntry(id, entry)
+	return entry.session, true
+}
+
+func (r *Registry) removeEntry(id ID, entry *registryEntry) {
+	r.cancelExpiration(entry)
+	entry.password = ""
+	entry.initialPreferences = InitialPreferenceDiagnostics{}
+	delete(r.entries, id)
 }
 
 func (r *Registry) lookup(token string, transport Transport, protocolVersion int64, now time.Time) *registryEntry {
@@ -366,7 +412,7 @@ func (entry *registryEntry) validAt(now time.Time) bool {
 
 // AccountSessions returns a credential-free snapshot of all currently valid
 // sessions for one account, including sessions awaiting a first connection
-// or a reconnection. Expired entries remain available for cleanup by ExpireAccount.
+// or a reconnection. Expired entries remain available for their expiry callback.
 // The caller must coordinate account lifecycle changes around any decision
 // based on this snapshot, including monitoring and preference transactions.
 func (r *Registry) AccountSessions(accountID int64) []Session {
@@ -396,8 +442,7 @@ func (r *Registry) InvalidateAccount(accountID int64) []Session {
 		if entry.session.AccountID != accountID {
 			continue
 		}
-		delete(r.entries, id)
-		entry.password = ""
+		r.removeEntry(id, entry)
 		sessions = append(sessions, entry.session)
 	}
 	return sessions
@@ -414,9 +459,7 @@ func (r *Registry) InvalidateAll() []Session {
 	removed := make([]Session, 0, len(r.entries))
 	for id, entry := range r.entries {
 		removed = append(removed, entry.session)
-		entry.password = ""
-		entry.initialPreferences = InitialPreferenceDiagnostics{}
-		delete(r.entries, id)
+		r.removeEntry(id, entry)
 	}
 	return removed
 }

@@ -22,7 +22,7 @@ const maxLoginBodyBytes = 16 * 1024
 
 // loginProtection owns the process-wide IP-based login limiter. The HTTP
 // endpoint must enforce HTTPS, method and Origin before calling readRequest,
-// and the service lifecycle must periodically prune obsolete limiter entries.
+// and the independent login pruning worker releases obsolete limiter entries.
 type loginProtection struct {
 	proxies TrustedProxies
 	limiter *session.LoginLimiter
@@ -129,7 +129,7 @@ func (p *loginProtection) recordFailure(ip netip.Addr, failure error) error {
 	return nil
 }
 
-// Prune is called by the service's maintenance lifecycle.
+// Prune releases obsolete IP records independently of session expiry.
 func (p *loginProtection) Prune() {
 	p.limiter.Prune()
 }

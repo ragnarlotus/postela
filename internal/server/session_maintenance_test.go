@@ -14,7 +14,7 @@ import (
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
-func TestSessionMaintenanceReleasesExpiredSessions(t *testing.T) {
+func TestSessionExpirationReleasesExpiredSessions(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	cfg := testHTTPServiceConfig()
@@ -25,7 +25,9 @@ func TestSessionMaintenanceReleasesExpiredSessions(t *testing.T) {
 		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
 		func()bool{return false})
 	if err != nil {t.Fatal(err)}
-	defer func(){cancel();s.supervisor.workers.Wait()}()
+	defer func(){cancel();s.registry.StopExpiration();s.registry.WaitExpiration();s.supervisor.workers.Wait()}()
+	expired:=make(chan []session.Session,4)
+	if err:=s.startRuntimeMaintenance(func(items []session.Session){expired<-items});err!=nil {t.Fatal(err)}
 	req:=protocol.LoginRequest{Password:"password",SessionTransport:"bearer",ProtocolVersion:protocol.Version}
 	login:=func(email string)(session.Session,string){
 		t.Helper()
@@ -50,10 +52,6 @@ func TestSessionMaintenanceReleasesExpiredSessions(t *testing.T) {
 		if !s.registry.Detach(a,time.Nanosecond){t.Fatal("detach failed")}
 	}
 	expire(firstToken)
-	expired:=make(chan []session.Session,4)
-	done:=make(chan error,1)
-	go func(){done<-s.runSessionMaintenance(ctx,time.Millisecond,func(items []session.Session){expired<-items})}()
-	defer func(){cancel(); select{case <-done:case <-time.After(time.Second):t.Error("maintenance failed to stop")}}()
 	waitExpired:=func(want session.Session){
 		t.Helper()
 		select {
@@ -76,12 +74,11 @@ func TestSessionMaintenanceReleasesExpiredSessions(t *testing.T) {
 	}
 }
 
-func TestSessionMaintenanceRejectsInvalidPolicy(t *testing.T) {
-	s:=&httpService{}
-	callback:=func([]session.Session){}
-	if err:=s.runSessionMaintenance(context.Background(),0,callback);err==nil{t.Fatal("zero interval accepted")}
-	if err:=s.runSessionMaintenance(context.Background(),time.Second,nil);err==nil{t.Fatal("missing cleanup callback accepted")}
+func TestLoginPruneInterval(t *testing.T) {
+	if loginPruneInterval != 10*time.Minute { t.Fatal("unexpected login cleanup interval") }
 	ctx,cancel:=context.WithCancel(context.Background())
 	cancel()
-	if err:=s.runSessionMaintenance(ctx,time.Second,callback);!errors.Is(err,context.Canceled){t.Fatal("cancelled worker did not stop")}
+	done:=make(chan struct{})
+	go func(){defer close(done); (&loginProtection{}).runPruning(ctx,time.Hour)}()
+	select {case <-done:case <-time.After(time.Second):t.Fatal("pruning did not stop")}
 }

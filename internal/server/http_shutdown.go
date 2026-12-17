@@ -66,6 +66,7 @@ func (s *httpService) shutdown(server *http.Server, stopOperations func(),
 	err:=s.shutdownHTTP(ctx,server,stopOperations,drainOperations)
 	// Cancel maintenance/recovery even if transport or operation drain failed.
 	s.cancelWorkers()
+	s.registry.StopExpiration()
 	if err!=nil {return err}
 
 	// HTTP admission is now closed and every admitted login has completed,
@@ -76,6 +77,7 @@ func (s *httpService) shutdown(server *http.Server, stopOperations func(),
 	workersDone:=make(chan struct{})
 	go func(){
 		if maintenanceDone!=nil {<-maintenanceDone}
+		s.registry.WaitExpiration()
 		s.supervisor.workers.Wait()
 		close(workersDone)
 	}()

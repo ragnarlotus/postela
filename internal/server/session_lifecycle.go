@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"time"
 
 	"github.com/ragnarlotus/postela/internal/mail/monitoring"
 	"github.com/ragnarlotus/postela/internal/session"
@@ -26,32 +27,24 @@ func invalidateMonitoredSession(ctx context.Context, registry *session.Registry,
 	return true, nil
 }
 
-// expireMonitoredSessions performs one maintenance pass. Discovery does not
-// mutate registry state. Recheck expiry under the account lease, and reconcile
-// only accounts for which entries were actually removed. An older candidate
-// must not affect a replacement account with the same email. A cancelled
-// pass returns the identities already removed; a later pass can resume.
-func expireMonitoredSessions(ctx context.Context, registry *session.Registry, lifecycle *session.AccountLifecycle,
-	monitors *monitoring.Accounts) ([]session.Session, error) {
-	seen := make(map[int64]bool)
-	var removed []session.Session
-	for _, candidate := range registry.ExpiredSessions() {
-		if seen[candidate.AccountID] {
-			continue
-		}
-		seen[candidate.AccountID] = true
-		release, err := lifecycle.Acquire(ctx, candidate.Email)
-		if err != nil {
-			return removed, err
-		}
-		expired := registry.ExpireAccount(candidate.AccountID)
-		if len(expired) != 0 {
-			monitors.Reconcile(candidate.Email, registry.AccountSessions(candidate.AccountID))
-			removed = append(removed, expired...)
-		}
-		release()
+// expireMonitoredSession processes the exact deadline supplied by the
+// registry timer. Serialize removal and monitor reconciliation with account
+// admission and recovery; an outdated callback cannot revoke a valid session.
+func expireMonitoredSession(ctx context.Context, registry *session.Registry, lifecycle *session.AccountLifecycle,
+	monitors *monitoring.Accounts, candidate session.Session, deadline time.Time) (session.Session, bool) {
+	release, err := lifecycle.Acquire(ctx, candidate.Email)
+	if err != nil {
+		return session.Session{}, false
 	}
-	return removed, nil
+	defer release()
+	if ctx.Err() != nil {
+		return session.Session{}, false
+	}
+	removed, ok := registry.Expire(candidate.ID, deadline)
+	if ok {
+		monitors.Reconcile(removed.Email, registry.AccountSessions(removed.AccountID))
+	}
+	return removed, ok
 }
 
 // finalizeSessions releases the service's remaining session and IMAP state

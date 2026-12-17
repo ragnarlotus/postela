@@ -32,14 +32,14 @@ func TestServiceShutdownFinalizesOnlyAfterDrain(t *testing.T) {
 				func()bool{return true})
 			if err!=nil {t.Fatal(err)}
 			defer func(){s.cancelWorkers();s.supervisor.workers.Wait()}()
+			if err:=s.startRuntimeMaintenance(func([]session.Session){});err!=nil {t.Fatal(err)}
+			if err:=s.startRuntimeMaintenance(func([]session.Session){});err==nil {t.Fatal("duplicate maintenance accepted")}
 			req:=protocol.LoginRequest{Password:"password",SessionTransport:"bearer",ProtocolVersion:protocol.Version}
 			who,token,err:=registerTestMonitoredLogin(parent,db,cfg,s.registry,s.lifecycle,s.monitors,"user@example.com",req,time.Now(),
 				func(ctx context.Context)(*imapclient.Client,error){return loginTestMonitor(t,ctx)},s.supervisor)
 			if err!=nil {t.Fatal(err)}
 			monitor,ok:=s.monitors.Snapshot(who.Email)
 			if !ok {t.Fatal("missing monitor")}
-			if err:=s.startSessionMaintenance(time.Millisecond,func([]session.Session){});err!=nil {t.Fatal(err)}
-			if err:=s.startSessionMaintenance(time.Millisecond,func([]session.Session){});err==nil {t.Fatal("duplicate maintenance accepted")}
 			stopped:=false
 			err=s.shutdown(&http.Server{Handler:s.router},func(){stopped=true},func(ctx context.Context)error{
 				if !stopped {t.Error("operation admission not stopped")}
@@ -49,13 +49,14 @@ func TestServiceShutdownFinalizesOnlyAfterDrain(t *testing.T) {
 			})
 			if !errors.Is(s.workerCtx.Err(),context.Canceled){t.Fatal("workers not cancelled")}
 			select {case <-s.maintenanceDone:case <-parent.Done():t.Fatal("maintenance did not stop")}
-			if err:=s.startSessionMaintenance(time.Millisecond,func([]session.Session){});err==nil {t.Fatal("maintenance restarted after shutdown")}
+			if err:=s.startRuntimeMaintenance(func([]session.Session){});err==nil {t.Fatal("maintenance restarted after shutdown")}
 			if fail {
 				if !errors.Is(err,context.DeadlineExceeded){t.Fatalf("expected deadline, got %v",err)}
 				if _,err:=s.registry.Lookup(token,session.TransportBearer,protocol.Version);err!=nil {t.Fatal("failed drain finalized sessions")}
 				if _,ok:=s.monitors.Snapshot(who.Email);!ok {t.Fatal("failed drain closed monitor")}
 				// The simulated operation has returned. Explicit test cleanup
 				// can now safely release the remaining resources.
+				s.registry.WaitExpiration()
 				s.supervisor.workers.Wait()
 				if _,err:=s.finalizeSessions();err!=nil {t.Fatal(err)}
 			} else {

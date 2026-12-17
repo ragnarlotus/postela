@@ -87,7 +87,7 @@ func (l *LoginLimiter) RecordFailure(ip netip.Addr) (time.Time, error) {
 }
 
 // Prune releases expired blocks and obsolete failure histories for IPs that
-// no longer make requests. The service lifecycle owns periodic invocation.
+// no longer make requests. The login pruning worker owns periodic invocation.
 func (l *LoginLimiter) Prune() {
 	l.mu.Lock()
 	defer l.mu.Unlock()

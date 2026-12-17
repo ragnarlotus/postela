@@ -8,53 +8,50 @@ import (
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
-// runSessionMaintenance owns the periodic session and authentication cleanup.
-// Run once per service, using its lifetime context, and join the worker
-// before releasing shared resources. The caller supplies the maintenance
-// cadence and a prompt callback for additional expired-session cleanup.
-// This is not a new administrator setting or a session expiry extension.
-func (s *httpService) runSessionMaintenance(ctx context.Context, interval time.Duration,
-	onExpired func([]session.Session)) error {
-	if ctx == nil || interval <= 0 || onExpired == nil {
-		return fmt.Errorf("invalid session maintenance policy")
+const loginPruneInterval = 10 * time.Minute
+
+// startRuntimeMaintenance installs session deadline callbacks and starts
+// the independent, low-frequency login IP cleanup before accepting requests.
+// No periodic session scan is performed.
+func (s *httpService) startRuntimeMaintenance(onExpired func([]session.Session)) error {
+	if onExpired == nil {
+		return fmt.Errorf("missing expired-session cleanup callback")
 	}
+	s.maintenanceMu.Lock()
+	defer s.maintenanceMu.Unlock()
+	if err := s.workerCtx.Err(); err != nil {
+		return err
+	}
+	if s.maintenanceDone != nil {
+		return fmt.Errorf("runtime maintenance already started")
+	}
+	if err := s.registry.StartExpiration(func(candidate session.Session, deadline time.Time) {
+		if removed, ok := expireMonitoredSession(s.workerCtx, s.registry, s.lifecycle, s.monitors, candidate, deadline); ok {
+			onExpired([]session.Session{removed})
+		}
+	}); err != nil {
+		return err
+	}
+	done := make(chan struct{})
+	s.maintenanceDone = done
+	go func() {
+		defer close(done)
+		s.protection.runPruning(s.workerCtx, loginPruneInterval)
+	}()
+	return nil
+}
+
+// runPruning only releases stale IP records that may never be accessed
+// again. The limiter independently enforces expiry on each request.
+func (p *loginProtection) runPruning(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		s.protection.Prune()
-		expired, err := expireMonitoredSessions(ctx, s.registry, s.lifecycle, s.monitors)
-		// A cancelled pass may have removed some sessions before it
-		// encountered cancellation. Never lose their cleanup callback.
-		if len(expired) != 0 {
-			onExpired(expired)
-		}
-		if err != nil {
-			return err
-		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return
 		case <-ticker.C:
+			p.Prune()
 		}
 	}
-}
-
-// startSessionMaintenance starts the single service-owned periodic worker.
-// The caller supplies the tested cadence before opening the listener.
-func (s *httpService) startSessionMaintenance(interval time.Duration,onExpired func([]session.Session)) error {
-	if interval<=0 || onExpired==nil {return fmt.Errorf("invalid session maintenance policy")}
-	s.maintenanceMu.Lock()
-	defer s.maintenanceMu.Unlock()
-	if err:=s.workerCtx.Err();err!=nil {return err}
-	if s.maintenanceDone!=nil {return fmt.Errorf("session maintenance already started")}
-	done:=make(chan struct{})
-	s.maintenanceDone=done
-	go func(){
-		defer close(done)
-		_ = s.runSessionMaintenance(s.workerCtx,interval,onExpired)
-	}()
-	return nil
 }
