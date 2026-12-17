@@ -218,7 +218,7 @@ func TestRegisterMonitoredLoginConcurrent(t *testing.T) {
 	assertLoginRows(t, db, 2, "SELECT COUNT(*) FROM accounts")
 }
 
-func TestExpireMonitoredSessions(t *testing.T) {
+func TestExpireMonitoredSession(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	db := openLoginTestDB(t)
@@ -228,6 +228,15 @@ func TestExpireMonitoredSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type expiration struct {
+		session session.Session
+		deadline time.Time
+	}
+	events := make(chan expiration, 4)
+	if err := registry.StartExpiration(func(s session.Session, deadline time.Time) {
+		events <- expiration{s, deadline}
+	}); err != nil { t.Fatal(err) }
+	defer func() { registry.StopExpiration(); registry.WaitExpiration() }()
 	var lifecycle session.AccountLifecycle
 	var monitors monitoring.Accounts
 	open := func(ctx context.Context) (*imapclient.Client, error) {
@@ -253,7 +262,7 @@ func TestExpireMonitoredSessions(t *testing.T) {
 
 	// A one-nanosecond retention exercises real expiry without waiting for
 	// the application reconnect budget or changing production defaults.
-	expire := func(token string) {
+	expire := func(token string, want session.Session) expiration {
 		t.Helper()
 		_, connection, err := registry.ReserveAttachment(token, session.TransportBearer, protocol.Version)
 		if err != nil {
@@ -265,36 +274,33 @@ func TestExpireMonitoredSessions(t *testing.T) {
 		if !registry.Detach(connection, time.Nanosecond) {
 			t.Fatal("could not detach session")
 		}
-		for {
-			if _, err := registry.Lookup(token, session.TransportBearer, protocol.Version); errors.Is(err, session.ErrInvalidSession) {
-				return
-			}
-			select {
-			case <-ctx.Done():
-				t.Fatal("session did not expire")
-			default:
-				time.Sleep(time.Millisecond)
-			}
+		select {
+		case event := <-events:
+			if event.session != want { t.Fatal("wrong expiration event") }
+			return event
+		case <-ctx.Done():
+			t.Fatal("session did not expire")
+			return expiration{}
 		}
 	}
-	expire(firstToken)
+	firstEvent := expire(firstToken, first)
 	cancelled, stop := context.WithCancel(ctx)
 	stop()
-	if removed, err := expireMonitoredSessions(cancelled, registry, &lifecycle, &monitors); len(removed) != 0 || !errors.Is(err, context.Canceled) {
-		t.Fatal("cancelled expiry pass modified registry state")
+	if _, ok := expireMonitoredSession(cancelled, registry, &lifecycle, &monitors, firstEvent.session, firstEvent.deadline); ok {
+		t.Fatal("cancelled expiry modified registry state")
 	}
-	removed, err := expireMonitoredSessions(ctx, registry, &lifecycle, &monitors)
-	if err != nil || len(removed) != 1 || removed[0] != first {
-		t.Fatalf("unexpected first expiry: %v", err)
+	removed, ok := expireMonitoredSession(ctx, registry, &lifecycle, &monitors, firstEvent.session, firstEvent.deadline)
+	if !ok || removed != first {
+		t.Fatal("unexpected first expiry")
 	}
 	current, ok := monitors.Snapshot(email)
 	if !ok || current.Client != initial.Client || current.Owner != second.ID {
 		t.Fatal("expiry failed to transfer ownership to the retained session")
 	}
-	expire(secondToken)
-	removed, err = expireMonitoredSessions(ctx, registry, &lifecycle, &monitors)
-	if err != nil || len(removed) != 1 || removed[0] != second {
-		t.Fatalf("unexpected second expiry: %v", err)
+	secondEvent := expire(secondToken, second)
+	removed, ok = expireMonitoredSession(ctx, registry, &lifecycle, &monitors, secondEvent.session, secondEvent.deadline)
+	if !ok || removed != second {
+		t.Fatal("unexpected second expiry")
 	}
 	if _, ok := monitors.Snapshot(email); ok {
 		t.Fatal("expired final session retained its monitor")
@@ -310,7 +316,7 @@ func TestExpireMonitoredSessions(t *testing.T) {
 	if monitor, ok := monitors.Snapshot(other.Email); !ok || monitor.Owner != other.ID {
 		t.Fatal("expiry affected another account's monitor")
 	}
-	if removed, err := expireMonitoredSessions(ctx, registry, &lifecycle, &monitors); err != nil || len(removed) != 0 {
+	if _, ok := expireMonitoredSession(ctx, registry, &lifecycle, &monitors, secondEvent.session, secondEvent.deadline); ok {
 		t.Fatal("repeat expiry was not idempotent")
 	}
 }
