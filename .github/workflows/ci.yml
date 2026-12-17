@@ -37,3 +37,26 @@ jobs:
         run: |
           go build -mod=readonly github.com/kiliant/go-imap/imapclient
           GOOS=freebsd GOARCH=amd64 go build -mod=readonly github.com/kiliant/go-imap/imapclient
+
+      - name: WebSocket dependency compatibility probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          before="$(go list -m -f '{{.GoVersion}}')"
+          go list -m -f '{{.Path}} {{.Version}} {{if .Replace}}{{.Replace.Path}} {{.Replace.Version}}{{end}}' all | sort > "$RUNNER_TEMP/modules-before"
+          go get github.com/coder/websocket@latest
+          go list -m -json github.com/coder/websocket
+          go mod download -json github.com/coder/websocket
+          test "$(go list -m -f '{{.GoVersion}}')" = "$before"
+          go list -m -f '{{.Path}} {{.Version}} {{if .Replace}}{{.Replace.Path}} {{.Replace.Version}}{{end}}' all | sort > "$RUNNER_TEMP/modules-after"
+          comm -23 "$RUNNER_TEMP/modules-before" "$RUNNER_TEMP/modules-after" > "$RUNNER_TEMP/changed-modules"
+          if test -s "$RUNNER_TEMP/changed-modules"; then
+            cat "$RUNNER_TEMP/changed-modules"
+            exit 1
+          fi
+          go test -mod=readonly ./internal/server/testdata/websocketprobe -count=1 -timeout=90s -v
+          go test -mod=readonly ./...
+          go vet -mod=readonly ./...
+          go build -mod=readonly github.com/coder/websocket
+          GOOS=freebsd GOARCH=amd64 go build -mod=readonly github.com/coder/websocket
+          GOOS=freebsd GOARCH=amd64 go test -mod=readonly -c -o "$RUNNER_TEMP/websocket-probe-freebsd.test" ./internal/server/testdata/websocketprobe

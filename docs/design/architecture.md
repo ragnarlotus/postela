@@ -152,6 +152,12 @@ Both goroutines belong to the lifetime of the WebSocket connection, not the auth
 
 Related requirements: RTCA019–RTCA020, RTCA027, RTCA030–RTCA035, RTSN007–RTSN009, RTSN014–RTSN017.
 
+## WebSocket library evaluation
+
+The candidate `github.com/coder/websocket` is authorized conditionally on compatibility and transport capability verification. The inspected v1.8.16 API and source provide HTTP upgrade, context-aware text I/O, concurrent reader/writer, configurable per-message read limits with automatic 1009 closure, and private close codes 4001–4003 plus 1011. Its go.mod declares Go 1.26 and no required dependencies. Its OriginPatterns supports scheme and host matching, but does not replace Postela's exact approved Origin and trusted-proxy checks or pre-upgrade session authentication. Its Close handshake has fixed internal five-second write and receive timeouts; the service's overall shutdown deadline and forceful termination require explicit integration and tests. Session retention, queue policy, reconnect state and derived size limits remain application responsibilities. No claim is made that the library alone implements those requirements.
+
+A temporary CI probe resolves the latest stable Go module, checks that the current module graph and Go minimum remain unchanged, exercises TLS handshake rejection, bidirectional text, close codes, the exact message-size boundary and cancellation, and builds without CGO for Linux and FreeBSD amd64. Dependency pinning is pending the result. The checked-in go.mod and go.sum remain unchanged.
+
 ## IMAP library evaluation
 
 Historical selection and validation evidence (2026-11-14): `github.com/kiliant/go-imap` v1.3.1 was selected for practical evaluation after comparing the available Go IMAP clients. The decisive requirement was support for NOTIFY PERSONAL, CONDSTORE and unsolicited STATUS and LIST responses for non-selected mailboxes. At that time, emersion/go-imap v1 lacked the necessary support; the evaluated v2 release and development branch had incomplete support, and the alternative CaffeinatedTech fork offered no identified advantage. These are historical evaluation findings, not assertions about later library releases.
