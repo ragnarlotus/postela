@@ -44,3 +44,8 @@ jobs:
           go build -mod=readonly github.com/coder/websocket
           GOOS=freebsd GOARCH=amd64 go build -mod=readonly github.com/coder/websocket
           GOOS=freebsd GOARCH=amd64 go test -mod=readonly -c -o "$RUNNER_TEMP/websocket-probe-freebsd.test" ./internal/server/testdata/websocketprobe
+
+      - name: Runtime resource detection
+        run: |
+          go test -mod=readonly -v ./internal/resources
+          GOOS=freebsd GOARCH=amd64 go test -mod=readonly -c -o "$RUNNER_TEMP/resources-freebsd.test" ./internal/resources
