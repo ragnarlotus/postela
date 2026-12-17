@@ -22,6 +22,7 @@ This catalog indexes stable codes already defined in the technical requirements.
 | `imap-monitoring-failed` | error | HTTPS login (503) | Required CONDSTORE or NOTIFY monitoring setup fails. | RTCA015 |
 | `global-session-limit-reached` | error | HTTPS login (503) | Global session capacity reached. | RTCA022 |
 | `account-session-limit-reached` | error | HTTPS login (409) | Account session capacity reached. | RTCA022 |
+| `login-persistence-failed` | error | HTTPS login (500) | Account registration or login metadata transaction failed. | RTCA015 |
 
 ## WebSocket protocol and execution
 
@@ -72,7 +73,7 @@ This catalog indexes stable codes already defined in the technical requirements.
 | `unknown-preference` | Item error | set_user_preferences | Account-wide preference is unrecognized. | RTDS038 |
 | `invalid-type` | Item error | set_user_preferences; invalid-contact field details | Value has incorrect type. | RTDS038, RTDS014 |
 | `invalid-value` | Item error | set_user_preferences; invalid-contact field details | Value violates its validation rules. | RTDS038, RTDS014, RTGS018 |
-| `preferences-read-failed` | error | get_user_preferences, get_client_preferences | Preferences could not be retrieved. | RTDS038 |
+| `preferences-read-failed` | error | HTTPS login (500); get_user_preferences, get_client_preferences | Required preferences could not be retrieved or resolved. | RTCA015, RTDS038 |
 | `preferences-write-failed` | error | set_user_preferences, set_client_preferences, reset_user_preferences | Changes could not be persisted. | RTDS038 |
 | `preferences-limit-reached` | error / item error | set_client_preferences | Submitted-key or stored-key quota exceeded. | RTDS038 |
 | `client-id-required` | error | get_client_preferences, set_client_preferences | No session-bound client identifier. | RTDS038 |
@@ -87,7 +88,7 @@ This catalog indexes stable codes already defined in the technical requirements.
 | Code | Type | Operation or context | Meaning | Requirement |
 | --- | --- | --- | --- | --- |
 | `folder-status-incomplete` | warning | get_folder_tree; automatic refresh | Complete hierarchy obtained but some STATUS queries failed. | RTRM001, RTSN005 |
-| `folder-tree-retrieval-failed` | error | get_folder_tree; automatic refresh | Complete hierarchy cannot be retrieved. | RTRM001 |
+| `folder-tree-retrieval-failed` | error | HTTPS login (503); get_folder_tree; automatic refresh | Required mailbox inventory or complete hierarchy cannot be retrieved. | RTCA015, RTRM001 |
 | `quota-retrieval-failed` | error | get_quota; automatic refresh | Quota retrieval failed. | RTRM002 |
 | `invalid-folder-name` | error | create_folder, rename_folder, move_folder (where name supplied) | Invalid folder name. | RTRM003–RTRM004 |
 | `folder-parent-not-found` | error | create_folder, rename_folder, move_folder | Requested parent does not exist. | RTRM003–RTRM004 |
