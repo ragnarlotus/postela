@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/coder/websocket"
 	"github.com/ragnarlotus/postela/internal/config"
 )
 
@@ -15,7 +16,7 @@ type outboundQueue struct {
 	messages chan []byte
 	stopped chan struct{}
 	closed bool
-	saturated bool
+	closeCode websocket.StatusCode
 }
 
 type outboundEnqueueResult uint8
@@ -26,12 +27,18 @@ const (
 	outboundSaturated
 )
 
-func newOutboundQueue(limit config.ResourceLimit) (*outboundQueue, error) {
+func outboundQueueCapacity(limit config.ResourceLimit) (int,error) {
 	if limit.Automatic || limit.Value <= 0 || uint64(limit.Value) > uint64(^uint(0)>>1) {
-		return nil, fmt.Errorf("unresolved or invalid queues.max_pending_responses")
+		return 0, fmt.Errorf("unresolved or invalid queues.max_pending_responses")
 	}
+	return int(limit.Value),nil
+}
+
+func newOutboundQueue(limit config.ResourceLimit) (*outboundQueue, error) {
+	capacity,err:=outboundQueueCapacity(limit)
+	if err!=nil { return nil,err }
 	return &outboundQueue{
-		messages: make(chan []byte, int(limit.Value)),
+		messages: make(chan []byte, capacity),
 		stopped: make(chan struct{}),
 	}, nil
 }
@@ -49,7 +56,7 @@ func (q *outboundQueue) enqueue(message []byte) outboundEnqueueResult {
 	case q.messages <- message:
 		return outboundAccepted
 	default:
-		q.stopLocked(true)
+		q.stopLocked(websocket.StatusInternalError)
 		return outboundSaturated
 	}
 }
@@ -57,22 +64,29 @@ func (q *outboundQueue) enqueue(message []byte) outboundEnqueueResult {
 func (q *outboundQueue) stop() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.stopLocked(false)
+	q.stopLocked(0)
 }
 
-func (q *outboundQueue) stopLocked(saturated bool) {
+func (q *outboundQueue) requestClose(code websocket.StatusCode) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed { return false }
+	q.stopLocked(code)
+	return true
+}
+
+func (q *outboundQueue) stopLocked(code websocket.StatusCode) {
 	if q.closed {
 		return
 	}
 	q.closed = true
-	q.saturated = saturated
+	q.closeCode = code
 	close(q.stopped)
 }
 
-// saturatedClose reports whether the runner must initiate the approved
-// 1011 close. The queue retains this reason across repeated stop calls.
-func (q *outboundQueue) saturatedClose() bool {
+// closeStatus retains the first terminal reason across repeated stop calls.
+func (q *outboundQueue) closeStatus() websocket.StatusCode {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return q.saturated
+	return q.closeCode
 }

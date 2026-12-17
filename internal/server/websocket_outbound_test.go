@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/coder/websocket"
 	"github.com/ragnarlotus/postela/internal/config"
 )
 
@@ -29,15 +30,15 @@ func TestOutboundQueueCapacityAndIsolation(t *testing.T) {
 	default:
 		t.Fatal("runner was not signalled")
 	}
-	if !a.saturatedClose() || a.enqueue([]byte("later")) != outboundUnavailable {
+	if a.closeStatus() != websocket.StatusInternalError || a.enqueue([]byte("later")) != outboundUnavailable {
 		t.Fatal("saturated queue continued accepting messages")
 	}
 	if b.enqueue([]byte("unrelated")) != outboundAccepted ||
-		string(<-b.messages) != "unrelated" || b.saturatedClose() {
+		string(<-b.messages) != "unrelated" || b.closeStatus() != 0 {
 		t.Fatal("one queue affected another")
 	}
 	a.stop()
-	if !a.saturatedClose() { t.Fatal("stop lost saturation reason") }
+	if a.closeStatus() != websocket.StatusInternalError { t.Fatal("stop lost saturation reason") }
 }
 
 func TestOutboundQueueFIFOAndStop(t *testing.T) {
@@ -53,7 +54,7 @@ func TestOutboundQueueFIFOAndStop(t *testing.T) {
 	}
 	q.stop()
 	q.stop()
-	if q.enqueue([]byte("d")) != outboundUnavailable || q.saturatedClose() {
+	if q.enqueue([]byte("d")) != outboundUnavailable || q.closeStatus() != 0 {
 		t.Fatal("ordinary close became saturation")
 	}
 }
@@ -72,7 +73,7 @@ func TestOutboundQueueConcurrentProducers(t *testing.T) {
 	counts := map[outboundEnqueueResult]int{}
 	for result := range results { counts[result]++ }
 	if counts[outboundAccepted]!=4 || counts[outboundSaturated]!=1 ||
-		counts[outboundUnavailable]!=27 || !q.saturatedClose(){
+		counts[outboundUnavailable]!=27 || q.closeStatus() != websocket.StatusInternalError{
 		t.Fatalf("unexpected concurrent results: %v",counts)
 	}
 }

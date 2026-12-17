@@ -221,6 +221,14 @@ func (r *Registry) CancelAttachment(connection Connection) bool {
 	return true
 }
 
+// IsAttached reports whether this exact established attachment remains valid.
+func (r *Registry) IsAttached(connection Connection) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[connection.SessionID]
+	return entry != nil && entry.connected && entry.generation == connection.Generation
+}
+
 // Detach preserves the session for the caller's resolved reconnection budget.
 // It does not extend an existing disconnected session or resurrect a revoked
 // session. A stale connection handle has no effect.

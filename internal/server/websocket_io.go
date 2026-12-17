@@ -69,12 +69,12 @@ func runWebSocketIO(conn *websocket.Conn, queue *outboundQueue,
 	}()
 
 	<-queue.stopped
-	if queue.saturatedClose() {
+	if code := queue.closeStatus(); code != 0 {
 		// In coder/websocket, cancelling an active Read or Write context
-		// closes the transport. Attempt the 1011 handshake first, while
+		// closes the transport. Attempt the selected close handshake first, while
 		// control-frame I/O is still possible. The library bounds its
 		// close attempt; delivery to an unresponsive peer is best effort.
-		_ = conn.Close(websocket.StatusInternalError, "")
+		_ = conn.Close(code, "")
 	}
 	_ = conn.CloseNow()
 	cancel()
