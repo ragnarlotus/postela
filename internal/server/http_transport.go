@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/tls"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"time"
@@ -60,4 +61,19 @@ func restrictPlaintextPeers(proxies TrustedProxies, next http.Handler) http.Hand
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// bindHTTPTransport prepares the real service router and opens the configured
+// TCP listener. No requests are dispatched here. The runtime owner starts
+// maintenance and serving, and closes the listener if startup cannot finish.
+func (s *httpService) bindHTTPTransport() (*http.Server, net.Listener, error) {
+	server, err := newHTTPServer(s.login.cfg, s.router)
+	if err != nil {
+		return nil, nil, err
+	}
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return nil, nil, fmt.Errorf("server.listen_address: %w", err)
+	}
+	return server, listener, nil
 }

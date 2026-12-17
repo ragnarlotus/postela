@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -133,4 +134,90 @@ func TestHTTPServiceRejectsUnresolvedPolicy(t *testing.T) {
 			func()bool{return false})
 		if err==nil||service!=nil {t.Fatal("unresolved configuration accepted")}
 	}
+}
+
+func TestHTTPServiceBindTransport(t *testing.T) {
+	for _, directTLS := range []bool{false,true} {
+		name := "proxy"
+		if directTLS { name = "direct TLS" }
+		t.Run(name,func(t *testing.T){
+			ctx,cancel:=context.WithTimeout(context.Background(),10*time.Second)
+			defer cancel()
+			cfg:=testHTTPServiceConfig()
+			// Ephemeral port is for testing only; deployment validation
+			// continues to require a nonzero configured port.
+			cfg.Server.ListenAddress="127.0.0.1:0"
+			cfg.Server.TLS.Enabled=directTLS
+			cfg.Server.ReadHeaderTimeoutSeconds=5
+			cfg.Server.ReadTimeoutSeconds=10
+			cfg.Server.IdleTimeoutSeconds=60
+			cfg.Server.ShutdownTimeoutSeconds=3
+			client:=&http.Client{Timeout:3*time.Second}
+			if directTLS {
+				cert,key,roots:=testTransportCertificate(t)
+				cfg.Server.TLS.CertFile, cfg.Server.TLS.KeyFile=cert,key
+				client.Transport=&http.Transport{TLSClientConfig: &tls.Config{RootCAs:roots}}
+			}
+			defer client.CloseIdleConnections()
+			var ready atomic.Bool
+			s,err:=newHTTPService(ctx,cfg,openLoginTestDB(t),slog.New(slog.NewJSONHandler(io.Discard,nil)),
+				func(context.Context,string,string)(*imapclient.Client,error){t.Error("unexpected IMAP access");return nil,errors.New("unexpected IMAP access")},
+				func(session.Session,*imapclient.Client){},
+				func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+				ready.Load)
+			if err!=nil {t.Fatal(err)}
+			defer s.cancelWorkers()
+			server,listener,err:=s.bindHTTPTransport()
+			if err!=nil {t.Fatal(err)}
+			t.Cleanup(func(){_ = listener.Close()})
+			// The actual bound address cannot be bound again.
+			s.login.cfg.Server.ListenAddress=listener.Addr().String()
+			if other,duplicate,err:=s.bindHTTPTransport();err==nil {
+				if duplicate!=nil {_=duplicate.Close()}
+				t.Fatalf("duplicate listener accepted: %v",other)
+			}
+			if err:=s.startRuntimeMaintenance(func([]session.Session){});err!=nil {t.Fatal(err)}
+			done:=make(chan error,1)
+			go func(){
+				if directTLS {done<-server.ServeTLS(listener,"","")} else {done<-server.Serve(listener)}
+			}()
+			t.Cleanup(func(){_ = server.Close()})
+			scheme:="http"
+			if directTLS {scheme="https"}
+			check:=func(path string,want int){
+				t.Helper()
+				response,err:=client.Get(scheme+"://"+listener.Addr().String()+path)
+				if err!=nil {t.Fatal(err)}
+				defer response.Body.Close()
+				if response.StatusCode!=want {t.Fatalf("%s status=%d, want %d",path,response.StatusCode,want)}
+			}
+			check("/health/live",http.StatusOK)
+			check("/health/ready",http.StatusServiceUnavailable)
+			ready.Store(true)
+			check("/health/ready",http.StatusOK)
+			if err:=s.shutdown(server,func(){},func(context.Context)error{return nil});err!=nil {t.Fatal(err)}
+			select {
+			case err:=<-done:
+				if !errors.Is(err,http.ErrServerClosed){t.Fatal(err)}
+			case <-ctx.Done():t.Fatal("HTTP transport failed to stop")
+			}
+		})
+	}
+}
+
+func TestHTTPServiceBindFailure(t *testing.T) {
+	cfg:=testHTTPServiceConfig()
+	cfg.Server.ListenAddress="127.0.0.1:0"
+	cfg.Server.TLS.Enabled=true
+	cfg.Server.TLS.CertFile="missing-test-certificate.pem"
+	cfg.Server.TLS.KeyFile="missing-test-key.pem"
+	s,err:=newHTTPService(context.Background(),cfg,openLoginTestDB(t),slog.New(slog.NewJSONHandler(io.Discard,nil)),
+		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected IMAP access")},
+		func(session.Session,*imapclient.Client){},
+		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+		func()bool{return false})
+	if err!=nil {t.Fatal(err)}
+	defer s.cancelWorkers()
+	server,listener,err:=s.bindHTTPTransport()
+	if err==nil || server!=nil || listener!=nil {t.Fatal("invalid TLS setup did not prevent binding")}
 }
