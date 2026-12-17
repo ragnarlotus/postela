@@ -107,6 +107,12 @@ func (m *websocketConnections) run(conn *websocket.Conn, identity session.Sessio
 		return
 	}
 	defer m.unregister(attachment)
+	diagnostics,err:=m.registry.TakeInitialPreferenceDiagnostics(attachment)
+	if err!=nil {
+		queue.requestClose(websocket.StatusCode(4001))
+	} else if err:=enqueueInitialPreferenceWarnings(queue,diagnostics);err!=nil {
+		queue.requestClose(websocket.StatusInternalError)
+	}
 	runWebSocketIO(conn,queue,func(ctx context.Context,kind websocket.MessageType,data []byte){
 		m.receive(ctx,identity,attachment,kind,data)
 	})
