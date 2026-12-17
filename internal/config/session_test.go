@@ -148,7 +148,7 @@ func TestWebSocketReadLimit(t *testing.T) {
 		{1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 7},
 		{50 * 1024 * 1024, 65536000},
 		{9007199254740993, 11258999068426242},
-		{7378697629483820644, math.MaxInt64-1},
+		{7378697629483820644, math.MaxInt64-2},
 	} {
 		var cfg Config
 		cfg.Composition.MaxMessageSize = ResourceLimit{Value: tc.value}
