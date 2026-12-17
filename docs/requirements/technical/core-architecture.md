@@ -934,6 +934,18 @@ The backend must accept forwarded headers such as `X-Forwarded-For` and `X-Forwa
 
 Its public external URL must be explicitly configurable, **including any dedicated external port**, and the proxy must support the WebSocket upgrade handshake.
 
+**Fixed initial HTTP routes:** The backend exposes the following fixed paths relative to its HTTP listener. Do not add a path configuration setting or a protocol-version prefix; compatibility is negotiated by `protocol_version` during login.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/login` | HTTPS authentication (RTCA015) |
+| OPTIONS | `/login` | CORS preflight (RTCA016) |
+| GET | `/ws` | Authenticated WebSocket handshake (RTCA014) |
+| GET | `/health/live` | Liveness (RTCA041) |
+| GET | `/health/ready` | Readiness (RTCA041) |
+
+Health checks use minimal status-only responses: HTTP 200 when the corresponding check succeeds, or HTTP 503 when readiness is false. They have no response body, require no credentials and must not consult external mail servers. The existing network restrictions of this requirement apply. The login endpoint retains its own structured method-rejection and preflight policies. Other HTTP operations will be added when their respective contracts are implemented.
+
 Use the following administrative TOML defaults for network configuration:
 
 ```toml
