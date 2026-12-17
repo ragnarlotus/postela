@@ -241,7 +241,7 @@ func TestHTTPTransportReadAndIdleDeadlines(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil { t.Fatal(err) }
-	defer listener.Close()
+	t.Cleanup(func() { _ = listener.Close() })
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	t.Cleanup(func() {
