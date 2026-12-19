@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"crypto/tls"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -176,12 +177,31 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 				if duplicate!=nil {_=duplicate.Close()}
 				t.Fatalf("duplicate listener accepted: %v",other)
 			}
-			if err:=s.startRuntimeMaintenance(func([]session.Session){});err!=nil {t.Fatal(err)}
-			done:=make(chan error,1)
-			go func(){
-				if directTLS {done<-server.ServeTLS(listener,"","")} else {done<-server.Serve(listener)}
+			stop, requestStop := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			var runErr error
+			stopped := false
+			drained := false
+			go func() {
+				defer close(done)
+				runErr = s.runHTTPTransport(stop, server, listener,
+					func([]session.Session) {},
+					func() { stopped = true },
+					func(context.Context) error {
+						if !stopped { return errors.New("operation admission not stopped") }
+						if s.workerCtx.Err() != nil { return errors.New("workers cancelled before operation drain") }
+						drained = true
+						return nil
+					})
 			}()
-			t.Cleanup(func(){_ = server.Close()})
+			t.Cleanup(func() {
+				requestStop()
+				select {
+				case <-done:
+				case <-ctx.Done():
+					_ = server.Close()
+				}
+			})
 			scheme:="http"
 			if directTLS {scheme="https"}
 			check:=func(path string,want int){
@@ -195,10 +215,17 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 			check("/health/ready",http.StatusServiceUnavailable)
 			ready.Store(true)
 			check("/health/ready",http.StatusOK)
-			if err:=s.shutdown(server,func(){},func(context.Context)error{return nil});err!=nil {t.Fatal(err)}
+			requestStop()
 			select {
-			case err:=<-done:
-				if !errors.Is(err,http.ErrServerClosed){t.Fatal(err)}
+			case <-done:
+				if runErr != nil { t.Fatal(runErr) }
+				if !stopped || !drained { t.Fatal("operation shutdown callbacks not completed") }
+				if s.workerCtx.Err() == nil { t.Fatal("workers still running") }
+				if s.maintenanceDone == nil { t.Fatal("maintenance did not start") }
+				select {
+				case <-s.maintenanceDone:
+				default: t.Fatal("maintenance still running")
+				}
 			case <-ctx.Done():t.Fatal("HTTP transport failed to stop")
 			}
 		})
@@ -220,4 +247,59 @@ func TestHTTPServiceBindFailure(t *testing.T) {
 	defer s.cancelWorkers()
 	server,listener,err:=s.bindHTTPTransport()
 	if err==nil || server!=nil || listener!=nil {t.Fatal("invalid TLS setup did not prevent binding")}
+}
+
+func TestHTTPServiceRunTransportFailure(t *testing.T) {
+	for _, failure := range []string{"maintenance", "listener"} {
+		t.Run(failure, func(t *testing.T) {
+			cfg := testHTTPServiceConfig()
+			cfg.Server.ListenAddress = "127.0.0.1:0"
+			cfg.Server.TLS.Enabled = false
+			cfg.Server.ShutdownTimeoutSeconds = 3
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s, err := newHTTPService(ctx, cfg, openLoginTestDB(t), slog.New(slog.NewJSONHandler(io.Discard, nil)),
+				func(context.Context, string, string) (*imapclient.Client, error) {
+					return nil, errors.New("unexpected IMAP access")
+				},
+				func(session.Session, *imapclient.Client) {},
+				func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+				func() bool { return true })
+			if err != nil { t.Fatal(err) }
+			defer s.cancelWorkers()
+			server, listener, err := s.bindHTTPTransport()
+			if err != nil { t.Fatal(err) }
+			defer listener.Close()
+			addr := listener.Addr().String()
+			onExpired := func([]session.Session) {}
+			if failure == "maintenance" {
+				onExpired = nil
+			} else if err := listener.Close(); err != nil {
+				t.Fatal(err)
+			}
+			stopped, drained := false, false
+			err = s.runHTTPTransport(ctx, server, listener, onExpired,
+				func() { stopped = true },
+				func(context.Context) error { drained = true; return nil })
+			if err == nil { t.Fatal("transport failure reported as success") }
+			if failure == "maintenance" {
+				if stopped || drained || s.maintenanceDone != nil {
+					t.Fatal("started runtime after failed maintenance initialization")
+				}
+			} else {
+				if !errors.Is(err, net.ErrClosed) { t.Fatalf("listener failure not preserved: %v", err) }
+				if !stopped || !drained || s.workerCtx.Err() == nil {
+					t.Fatal("listener failure did not shut down the service")
+				}
+				select {
+				case <-s.maintenanceDone:
+				default: t.Fatal("maintenance still running")
+				}
+			}
+			if conn, err := net.DialTimeout("tcp", addr, time.Second); err == nil {
+				conn.Close()
+				t.Fatal("listener remained open after failure")
+			}
+		})
+	}
 }

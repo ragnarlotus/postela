@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ragnarlotus/postela/internal/config"
+	"github.com/ragnarlotus/postela/internal/session"
 )
 
 // newHTTPServer prepares the transport after configuration validation.
@@ -76,4 +79,50 @@ func (s *httpService) bindHTTPTransport() (*http.Server, net.Listener, error) {
 		return nil, nil, fmt.Errorf("server.listen_address: %w", err)
 	}
 	return server, listener, nil
+}
+
+// runHTTPTransport owns a previously bound listener for one service lifetime.
+// The stop context signals intentional shutdown; it must be separate from
+// the worker lifetime so that admitted operations and recovery can finish
+// under the existing coordinated shutdown deadline.
+func (s *httpService) runHTTPTransport(stop context.Context, server *http.Server, listener net.Listener,
+	onExpired func([]session.Session), stopOperations func(), drainOperations func(context.Context) error) error {
+	if listener == nil {
+		return fmt.Errorf("HTTP transport requires a listener")
+	}
+	defer listener.Close()
+	if stop == nil || server == nil || stopOperations == nil || drainOperations == nil {
+		return fmt.Errorf("invalid HTTP runtime dependencies")
+	}
+	if err := stop.Err(); err != nil {
+		return err
+	}
+	if err := s.startRuntimeMaintenance(onExpired); err != nil {
+		return err
+	}
+
+	served := make(chan error, 1)
+	go func() {
+		if s.login.cfg.Server.TLS.Enabled {
+			served <- server.ServeTLS(listener, "", "")
+		} else {
+			served <- server.Serve(listener)
+		}
+	}()
+
+	select {
+	case err := <-served:
+		// An unsolicited listener failure is not an intentional shutdown.
+		// Still drain the already accepted work and finalize owned resources.
+		return errors.Join(fmt.Errorf("HTTP transport stopped unexpectedly: %w", err),
+			s.shutdown(server, stopOperations, drainOperations))
+	case <-stop.Done():
+		if err := s.shutdown(server, stopOperations, drainOperations); err != nil {
+			return err
+		}
+		if err := <-served; !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("HTTP transport stopped unexpectedly: %w", err)
+		}
+		return nil
+	}
 }
