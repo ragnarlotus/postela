@@ -2,9 +2,13 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +39,7 @@ func TestSessionExpirationReleasesExpiredSessions(t *testing.T) {
 		if s.maintenanceDone != nil { <-s.maintenanceDone }
 	}()
 	expired:=make(chan []session.Session,4)
-	if err:=s.startRuntimeMaintenance(func(items []session.Session){expired<-items});err!=nil {t.Fatal(err)}
+	if err:=s.startRuntimeMaintenance(testRuntimeBackups(t, db), 24*time.Hour, func(items []session.Session){expired<-items});err!=nil {t.Fatal(err)}
 	req:=protocol.LoginRequest{Password:"password",SessionTransport:"bearer",ProtocolVersion:protocol.Version}
 	login:=func(email string)(session.Session,string){
 		t.Helper()
@@ -331,10 +335,85 @@ func TestRuntimeMaintenanceRejectsInvalidInactivityRetention(t *testing.T) {
 			func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
 			func() bool { return false })
 		if err != nil { t.Fatal(err) }
-		err = s.startRuntimeMaintenance(func([]session.Session) {})
+		err = s.startRuntimeMaintenance(testRuntimeBackups(t, db), 24*time.Hour, func([]session.Session) {})
 		s.cancelWorkers()
 		if err == nil || !strings.Contains(err.Error(), "client_preferences.inactivity_retention_days") || s.maintenanceDone != nil {
 			t.Fatalf("invalid retention %d did not fail before starting workers: %v", days, err)
 		}
+	}
+}
+
+func testRuntimeBackups(t *testing.T, db *sql.DB) *storage.Backups {
+	t.Helper()
+	backups, err := storage.NewBackups(db, t.TempDir(), "automatic", "migration", 7)
+	if err != nil { t.Fatal(err) }
+	return backups
+}
+
+func TestRuntimeMaintenanceSchedulesAndJoinsSQLiteBackups(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cfg := testHTTPServiceConfig()
+	cfg.Server.ShutdownTimeoutSeconds = 3
+	db := openLoginTestDB(t)
+	logs := make(maintenanceLogSink, 32)
+	s, err := newHTTPService(ctx, cfg, db, slog.New(slog.NewJSONHandler(logs, nil)),
+		func(context.Context, string, string) (*imapclient.Client, error) {
+			return nil, errors.New("unexpected IMAP access")
+		},
+		func(session.Session, *imapclient.Client) {},
+		func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+		func() bool { return false })
+	if err != nil { t.Fatal(err) }
+	defer func() {
+		s.cancelWorkers()
+		s.registry.StopExpiration()
+		s.registry.WaitExpiration()
+		if s.maintenanceDone != nil { <-s.maintenanceDone }
+	}()
+	dir := t.TempDir()
+	backups, err := storage.NewBackups(db, dir, "automatic", "migration", 1)
+	if err != nil { t.Fatal(err) }
+	recovery, err := backups.Create(ctx, true)
+	if err != nil { t.Fatal(err) }
+	if _, err := storage.RecordSuccessfulLogin(ctx, db, "user@example.com", "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.startRuntimeMaintenance(backups, 20*time.Millisecond, func([]session.Session) {}); err != nil {
+		t.Fatal(err)
+	}
+	// The production path supplies the validated TOML interval in hours;
+	// this test shortens only the internal interval to exercise an actual
+	// published SQLite snapshot without waiting hours.
+	backedUp := false
+	for !backedUp {
+		select {
+		case logged := <-logs:
+			backedUp = strings.Contains(logged, "scheduled database backup completed")
+		case <-ctx.Done():
+			t.Fatal("automatic backup did not complete")
+		}
+	}
+	if err := s.shutdown(&http.Server{Handler: s.router}, func() {}, func(context.Context) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.maintenanceDone:
+	default: t.Fatal("backup worker was not joined")
+	}
+	if _, err := os.Stat(recovery); err != nil { t.Fatalf("migration recovery point lost: %v", err) }
+	entries, err := os.ReadDir(filepath.Join(dir, "automatic"))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("unexpected automatic backup files: %v, %v", entries, err)
+	}
+	if !strings.HasPrefix(entries[0].Name(), "postela-backup-") {
+		t.Fatalf("unexpected automatic backup name: %s", entries[0].Name())
+	}
+	snapshot, err := sql.Open("sqlite", filepath.Join(dir, "automatic", entries[0].Name()))
+	if err != nil { t.Fatal(err) }
+	defer snapshot.Close()
+	var email string
+	if err := snapshot.QueryRow("SELECT email FROM accounts").Scan(&email); err != nil || email != "user@example.com" {
+		t.Fatalf("unexpected snapshot: %q, %v", email, err)
 	}
 }

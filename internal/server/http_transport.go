@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/session"
+	"github.com/ragnarlotus/postela/internal/storage"
 )
 
 // newHTTPServer prepares the transport after configuration validation.
@@ -84,9 +86,10 @@ func (s *httpService) bindHTTPTransport() (*http.Server, net.Listener, error) {
 // runHTTPTransport owns a previously bound listener for one service lifetime.
 // The stop context signals intentional shutdown; it must be separate from
 // the worker lifetime so that admitted operations and recovery can finish
-// under the existing coordinated shutdown deadline.
+// under the existing coordinated shutdown deadline. Pass the same backup
+// manager initialized for the database and completed startup migrations.
 func (s *httpService) runHTTPTransport(stop context.Context, server *http.Server, listener net.Listener,
-	onExpired func([]session.Session), stopOperations func(), drainOperations func(context.Context) error) error {
+	backups *storage.Backups, onExpired func([]session.Session), stopOperations func(), drainOperations func(context.Context) error) error {
 	if listener == nil {
 		return fmt.Errorf("HTTP transport requires a listener")
 	}
@@ -97,7 +100,11 @@ func (s *httpService) runHTTPTransport(stop context.Context, server *http.Server
 	if err := stop.Err(); err != nil {
 		return err
 	}
-	if err := s.startRuntimeMaintenance(onExpired); err != nil {
+	hours := s.login.cfg.Database.Backup.IntervalHours
+	if hours <= 0 || hours > math.MaxInt64/int64(time.Hour) {
+		return fmt.Errorf("invalid database.backup.interval_hours")
+	}
+	if err := s.startRuntimeMaintenance(backups, time.Duration(hours)*time.Hour, onExpired); err != nil {
 		return err
 	}
 

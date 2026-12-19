@@ -36,6 +36,7 @@ func testHTTPServiceConfig() config.Config {
 	cfg.IMAP.LoginTimeoutMS=&loginTimeout
 	cfg.IMAP.ReconnectIntervalMS=&interval
 	cfg.IMAP.ReconnectTimeoutMS=&timeout
+	cfg.Database.Backup.IntervalHours=24
 	cfg.ClientPreferences.InactivityRetentionDays=30
 	cfg.AccountPreferences.PageSize=50
 	cfg.AccountPreferences.MessageFormat="html"
@@ -178,6 +179,7 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 				if duplicate!=nil {_=duplicate.Close()}
 				t.Fatalf("duplicate listener accepted: %v",other)
 			}
+			backups := testRuntimeBackups(t, s.login.db)
 			stop, requestStop := context.WithCancel(context.Background())
 			done := make(chan struct{})
 			var runErr error
@@ -185,7 +187,7 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 			drained := false
 			go func() {
 				defer close(done)
-				runErr = s.runHTTPTransport(stop, server, listener,
+				runErr = s.runHTTPTransport(stop, server, listener, backups,
 					func([]session.Session) {},
 					func() { stopped = true },
 					func(context.Context) error {
@@ -251,7 +253,7 @@ func TestHTTPServiceBindFailure(t *testing.T) {
 }
 
 func TestHTTPServiceRunTransportFailure(t *testing.T) {
-	for _, failure := range []string{"maintenance", "listener"} {
+	for _, failure := range []string{"maintenance", "backup-manager", "backup-interval", "listener"} {
 		t.Run(failure, func(t *testing.T) {
 			cfg := testHTTPServiceConfig()
 			cfg.Server.ListenAddress = "127.0.0.1:0"
@@ -273,17 +275,23 @@ func TestHTTPServiceRunTransportFailure(t *testing.T) {
 			defer listener.Close()
 			addr := listener.Addr().String()
 			onExpired := func([]session.Session) {}
-			if failure == "maintenance" {
+			backups := testRuntimeBackups(t, s.login.db)
+			switch failure {
+			case "maintenance":
 				onExpired = nil
-			} else if err := listener.Close(); err != nil {
-				t.Fatal(err)
+			case "backup-manager":
+				backups = nil
+			case "backup-interval":
+				s.login.cfg.Database.Backup.IntervalHours = 2562048
+			case "listener":
+				if err := listener.Close(); err != nil { t.Fatal(err) }
 			}
 			stopped, drained := false, false
-			err = s.runHTTPTransport(ctx, server, listener, onExpired,
+			err = s.runHTTPTransport(ctx, server, listener, backups, onExpired,
 				func() { stopped = true },
 				func(context.Context) error { drained = true; return nil })
 			if err == nil { t.Fatal("transport failure reported as success") }
-			if failure == "maintenance" {
+			if failure != "listener" {
 				if stopped || drained || s.maintenanceDone != nil {
 					t.Fatal("started runtime after failed maintenance initialization")
 				}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/ragnarlotus/postela/internal/session"
@@ -18,11 +19,16 @@ const (
 )
 
 // startRuntimeMaintenance installs session deadline callbacks and starts
-// independent login IP and client preference cleanup before accepting
-// requests. No periodic session scan is performed.
-func (s *httpService) startRuntimeMaintenance(onExpired func([]session.Session)) error {
+// independent login IP and client preference cleanup and scheduled SQLite
+// backups before accepting requests. The initialized backup manager shares
+// the service's database pool. No periodic session scan is performed.
+func (s *httpService) startRuntimeMaintenance(backups *storage.Backups, backupInterval time.Duration,
+	onExpired func([]session.Session)) error {
 	if onExpired == nil {
 		return fmt.Errorf("missing expired-session cleanup callback")
+	}
+	if backups == nil || backupInterval <= 0 {
+		return fmt.Errorf("scheduled backups require an initialized manager and positive interval")
 	}
 	s.maintenanceMu.Lock()
 	defer s.maintenanceMu.Unlock()
@@ -48,13 +54,21 @@ func (s *httpService) startRuntimeMaintenance(onExpired func([]session.Session))
 	s.maintenanceDone = done
 	go func() {
 		defer close(done)
-		pruningDone := make(chan struct{})
+		var workers sync.WaitGroup
+		workers.Add(2)
 		go func() {
-			defer close(pruningDone)
+			defer workers.Done()
 			s.protection.runPruning(s.workerCtx, loginPruneInterval)
 		}()
-		s.runInactiveClientPreferenceCleanup(s.workerCtx, clientPreferenceCleanupInterval, retention)
-		<-pruningDone
+		go func() {
+			defer workers.Done()
+			s.runInactiveClientPreferenceCleanup(s.workerCtx, clientPreferenceCleanupInterval, retention)
+		}()
+		if err := backups.Run(s.workerCtx, backupInterval, s.protection.logger); err != nil {
+			s.protection.logger.Error("scheduled database backup worker stopped",
+				"subsystem", "storage", "operation", "backup", "error", err.Error())
+		}
+		workers.Wait()
 	}()
 	return nil
 }

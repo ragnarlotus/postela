@@ -32,8 +32,9 @@ func TestServiceShutdownFinalizesOnlyAfterDrain(t *testing.T) {
 				func()bool{return true})
 			if err!=nil {t.Fatal(err)}
 			defer func(){s.cancelWorkers();s.supervisor.workers.Wait()}()
-			if err:=s.startRuntimeMaintenance(func([]session.Session){});err!=nil {t.Fatal(err)}
-			if err:=s.startRuntimeMaintenance(func([]session.Session){});err==nil {t.Fatal("duplicate maintenance accepted")}
+			backups := testRuntimeBackups(t, db)
+			if err:=s.startRuntimeMaintenance(backups, 24*time.Hour, func([]session.Session){});err!=nil {t.Fatal(err)}
+			if err:=s.startRuntimeMaintenance(backups, 24*time.Hour, func([]session.Session){});err==nil {t.Fatal("duplicate maintenance accepted")}
 			req:=protocol.LoginRequest{Password:"password",SessionTransport:"bearer",ProtocolVersion:protocol.Version}
 			who,token,err:=registerTestMonitoredLogin(parent,db,cfg,s.registry,s.lifecycle,s.monitors,"user@example.com",req,time.Now(),
 				func(ctx context.Context)(*imapclient.Client,error){return loginTestMonitor(t,ctx)},s.supervisor)
@@ -49,7 +50,7 @@ func TestServiceShutdownFinalizesOnlyAfterDrain(t *testing.T) {
 			})
 			if !errors.Is(s.workerCtx.Err(),context.Canceled){t.Fatal("workers not cancelled")}
 			select {case <-s.maintenanceDone:case <-parent.Done():t.Fatal("maintenance did not stop")}
-			if err:=s.startRuntimeMaintenance(func([]session.Session){});err==nil {t.Fatal("maintenance restarted after shutdown")}
+			if err:=s.startRuntimeMaintenance(backups, 24*time.Hour, func([]session.Session){});err==nil {t.Fatal("maintenance restarted after shutdown")}
 			if fail {
 				if !errors.Is(err,context.DeadlineExceeded){t.Fatalf("expected deadline, got %v",err)}
 				if _,err:=s.registry.Lookup(token,session.TransportBearer,protocol.Version);err!=nil {t.Fatal("failed drain finalized sessions")}
