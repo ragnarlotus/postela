@@ -5,17 +5,21 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/ragnarlotus/postela/internal/session"
 	"github.com/ragnarlotus/postela/internal/storage"
 )
 
-const loginPruneInterval = 10 * time.Minute
+const (
+	loginPruneInterval = 10 * time.Minute
+	clientPreferenceCleanupInterval = 24 * time.Hour
+)
 
 // startRuntimeMaintenance installs session deadline callbacks and starts
-// the independent, low-frequency login IP cleanup before accepting requests.
-// No periodic session scan is performed.
+// independent login IP and client preference cleanup before accepting
+// requests. No periodic session scan is performed.
 func (s *httpService) startRuntimeMaintenance(onExpired func([]session.Session)) error {
 	if onExpired == nil {
 		return fmt.Errorf("missing expired-session cleanup callback")
@@ -28,6 +32,11 @@ func (s *httpService) startRuntimeMaintenance(onExpired func([]session.Session))
 	if s.maintenanceDone != nil {
 		return fmt.Errorf("runtime maintenance already started")
 	}
+	days := s.login.cfg.ClientPreferences.InactivityRetentionDays
+	if days <= 0 || days > math.MaxInt64/int64(24*time.Hour) {
+		return fmt.Errorf("invalid client_preferences.inactivity_retention_days")
+	}
+	retention := time.Duration(days) * 24 * time.Hour
 	if err := s.registry.StartExpiration(func(candidate session.Session, deadline time.Time) {
 		if removed, ok := expireMonitoredSession(s.workerCtx, s.registry, s.lifecycle, s.monitors, candidate, deadline); ok {
 			onExpired([]session.Session{removed})
@@ -39,7 +48,13 @@ func (s *httpService) startRuntimeMaintenance(onExpired func([]session.Session))
 	s.maintenanceDone = done
 	go func() {
 		defer close(done)
-		s.protection.runPruning(s.workerCtx, loginPruneInterval)
+		pruningDone := make(chan struct{})
+		go func() {
+			defer close(pruningDone)
+			s.protection.runPruning(s.workerCtx, loginPruneInterval)
+		}()
+		s.runInactiveClientPreferenceCleanup(s.workerCtx, clientPreferenceCleanupInterval, retention)
+		<-pruningDone
 	}()
 	return nil
 }
@@ -95,4 +110,35 @@ func cleanupInactiveClientPreferences(ctx context.Context, db *sql.DB, registry 
 		}
 	}
 	return total, failures
+}
+
+// runInactiveClientPreferenceCleanup performs the daily RTDS040 pass on a
+// separate worker. The interval stays internal; the administrator configures
+// only the retention period. The first pass is due after one interval.
+func (s *httpService) runInactiveClientPreferenceCleanup(ctx context.Context, interval, retention time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if ctx.Err() != nil {
+				return
+			}
+			deleted, err := cleanupInactiveClientPreferences(ctx, s.login.db, s.registry, s.lifecycle,
+				time.Now().UTC().Add(-retention))
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil {
+				s.protection.logger.Error("inactive client preference cleanup failed",
+					"subsystem", "storage", "operation", "client-preference-cleanup",
+					"deleted", deleted, "error", err.Error())
+				continue
+			}
+			s.protection.logger.Info("inactive client preference cleanup completed",
+				"subsystem", "storage", "operation", "client-preference-cleanup", "deleted", deleted)
+		}
+	}
 }

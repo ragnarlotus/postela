@@ -36,6 +36,7 @@ func testHTTPServiceConfig() config.Config {
 	cfg.IMAP.LoginTimeoutMS=&loginTimeout
 	cfg.IMAP.ReconnectIntervalMS=&interval
 	cfg.IMAP.ReconnectTimeoutMS=&timeout
+	cfg.ClientPreferences.InactivityRetentionDays=30
 	cfg.AccountPreferences.PageSize=50
 	cfg.AccountPreferences.MessageFormat="html"
 	cfg.AccountPreferences.Sort.By="date"

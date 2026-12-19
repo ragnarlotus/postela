@@ -56,6 +56,9 @@ func (c Config) Validate() error {
 	if c.Database.BusyTimeoutMS > math.MaxInt32 {
 		return fmt.Errorf("database.busy_timeout_ms: exceeds the supported integer range")
 	}
+	if c.ClientPreferences.InactivityRetentionDays > math.MaxInt64/int64(24*time.Hour) {
+		return fmt.Errorf("client_preferences.inactivity_retention_days: exceeds the supported duration range")
+	}
 
 	limits := []struct {
 		key   string

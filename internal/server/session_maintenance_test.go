@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,7 +27,13 @@ func TestSessionExpirationReleasesExpiredSessions(t *testing.T) {
 		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
 		func()bool{return false})
 	if err != nil {t.Fatal(err)}
-	defer func(){cancel();s.registry.StopExpiration();s.registry.WaitExpiration();s.supervisor.workers.Wait()}()
+	defer func() {
+		cancel()
+		s.registry.StopExpiration()
+		s.registry.WaitExpiration()
+		s.supervisor.workers.Wait()
+		if s.maintenanceDone != nil { <-s.maintenanceDone }
+	}()
 	expired:=make(chan []session.Session,4)
 	if err:=s.startRuntimeMaintenance(func(items []session.Session){expired<-items});err!=nil {t.Fatal(err)}
 	req:=protocol.LoginRequest{Password:"password",SessionTransport:"bearer",ProtocolVersion:protocol.Version}
@@ -212,5 +219,122 @@ func TestInactiveClientPreferenceMaintenanceIsolatesDeletionFailure(t *testing.T
 	var remaining string
 	if err := db.QueryRowContext(ctx, "SELECT client_id FROM client_preferences").Scan(&remaining); err != nil || remaining != "fail" {
 		t.Fatalf("remaining registration = %q: %v", remaining, err)
+	}
+}
+
+// maintenanceLogSink captures complete slog records without an unsynchronized
+// buffer read while the scheduler is running.
+type maintenanceLogSink chan string
+
+func (sink maintenanceLogSink) Write(p []byte) (int, error) {
+	select {
+	case sink <- string(p):
+	default:
+	}
+	return len(p), nil
+}
+
+func TestInactiveClientPreferenceDailyWorker(t *testing.T) {
+	if clientPreferenceCleanupInterval != 24*time.Hour {
+		t.Fatal("unexpected inactivity cleanup cadence")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cfg := testHTTPServiceConfig()
+	cfg.ClientPreferences.InactivityRetentionDays = 2
+	db := openLoginTestDB(t)
+	logs := make(maintenanceLogSink, 32)
+	s, err := newHTTPService(ctx, cfg, db, slog.New(slog.NewJSONHandler(logs, nil)),
+		func(context.Context, string, string) (*imapclient.Client, error) {
+			return nil, errors.New("unexpected IMAP access")
+		},
+		func(session.Session, *imapclient.Client) {},
+		func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+		func() bool { return false })
+	if err != nil { t.Fatal(err) }
+	defer s.cancelWorkers()
+	now := time.Now().UTC()
+	old := now.Add(-72 * time.Hour)
+	recent := now.Add(-24 * time.Hour)
+	for _, item := range []struct {
+		email, client string
+		lastLogin time.Time
+	}{
+		{"first@example.com", "fail", old},
+		{"second@example.com", "remove", old},
+		{"second@example.com", "retain", recent},
+	} {
+		account, err := storage.RecordSuccessfulLogin(ctx, db, item.email, "", now)
+		if err != nil { t.Fatal(err) }
+		if _, err := db.ExecContext(ctx, "INSERT INTO client_preferences VALUES (?, ?, '{}', ?)",
+			account, item.client, item.lastLogin.UnixMilli()); err != nil { t.Fatal(err) }
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TRIGGER reject_cleanup BEFORE DELETE ON client_preferences
+		WHEN OLD.client_id = 'fail' BEGIN SELECT RAISE(ABORT, 'test failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.runInactiveClientPreferenceCleanup(ctx, 20*time.Millisecond,
+			time.Duration(cfg.ClientPreferences.InactivityRetentionDays)*24*time.Hour)
+	}()
+	defer func() { cancel(); <-done }()
+	waitRemoved := func(id string) {
+		t.Helper()
+		for {
+			var count int
+			if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM client_preferences WHERE client_id = ?", id).Scan(&count); err != nil {
+				t.Fatal(err)
+			}
+			if count == 0 { return }
+			select {
+			case <-ctx.Done(): t.Fatal("cleanup did not remove eligible client", id)
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+	}
+	// The first pass logs the failed delete but still removes the eligible
+	// registration on the other account. Later ticks retry the failed one.
+	waitRemoved("remove")
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER reject_cleanup"); err != nil { t.Fatal(err) }
+	waitRemoved("fail")
+	var failureLogged, successLogged bool
+	for !failureLogged || !successLogged {
+		select {
+		case logged := <-logs:
+			failureLogged = failureLogged || strings.Contains(logged, "inactive client preference cleanup failed")
+			successLogged = successLogged || strings.Contains(logged, "inactive client preference cleanup completed")
+		case <-ctx.Done():
+			t.Fatal("missing scheduler logs")
+		}
+	}
+	cancel()
+	<-done
+	var remaining string
+	if err := db.QueryRow("SELECT client_id FROM client_preferences").Scan(&remaining); err != nil || remaining != "retain" {
+		t.Fatalf("remaining registration = %q: %v", remaining, err)
+	}
+}
+
+func TestRuntimeMaintenanceRejectsInvalidInactivityRetention(t *testing.T) {
+	ctx := context.Background()
+	db := openLoginTestDB(t)
+	for _, days := range []int64{0, -1, 106752} {
+		cfg := testHTTPServiceConfig()
+		cfg.ClientPreferences.InactivityRetentionDays = days
+		s, err := newHTTPService(ctx, cfg, db, slog.New(slog.NewJSONHandler(io.Discard, nil)),
+			func(context.Context, string, string) (*imapclient.Client, error) {
+				return nil, errors.New("unexpected IMAP access")
+			},
+			func(session.Session, *imapclient.Client) {},
+			func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+			func() bool { return false })
+		if err != nil { t.Fatal(err) }
+		err = s.startRuntimeMaintenance(func([]session.Session) {})
+		s.cancelWorkers()
+		if err == nil || !strings.Contains(err.Error(), "client_preferences.inactivity_retention_days") || s.maintenanceDone != nil {
+			t.Fatalf("invalid retention %d did not fail before starting workers: %v", days, err)
+		}
 	}
 }

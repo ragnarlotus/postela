@@ -52,6 +52,9 @@ func TestValidateDeployment(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	if cfg.ClientPreferences.InactivityRetentionDays != 30 {
+		t.Fatal("unexpected client inactivity retention default")
+	}
 	if cfg.Server.ReadHeaderTimeoutSeconds != 5 || cfg.Server.ReadTimeoutSeconds != 10 || cfg.Server.IdleTimeoutSeconds != 60 {
 		t.Fatal("unexpected HTTP transport timeout defaults")
 	}
@@ -103,6 +106,8 @@ func TestValidateRejectsInvalidSettings(t *testing.T) {
 		{"logging level", "[logging]\nlevel = \"TRACE\"", "logging.level"},
 		{"log retention", "[logging]\nmax_files = 0", "logging.max_files"},
 		{"client limit", "[client_preferences]\nmax_key_chars = -1", "client_preferences.max_key_chars"},
+		{"client inactivity retention zero", "[client_preferences]\ninactivity_retention_days = 0", "client_preferences.inactivity_retention_days"},
+		{"client inactivity retention overflow", "[client_preferences]\ninactivity_retention_days = 106752", "client_preferences.inactivity_retention_days"},
 		{"retry limit", "[websocket]\nreconnect_attempts = 4", "websocket.reconnect_attempts"},
 		{"retry timeout", "[imap]\nreconnect_timeout_ms = 0", "imap.reconnect_timeout_ms"},
 		{"login timeout zero", "[imap]\nlogin_timeout_ms = 0", "imap.login_timeout_ms"},
