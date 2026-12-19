@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/mail/monitoring"
+	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
@@ -69,6 +70,14 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	lifecycle:=new(session.AccountLifecycle)
 	monitors:=new(monitoring.Accounts)
 	workerCtx,cancelWorkers:=context.WithCancel(ctx)
+	connections.initialCapabilities = func(identity session.Session) (protocol.SessionCapabilities, error) {
+		capabilities, err := readSessionCapabilities(workerCtx, db, cfg, monitors, identity)
+		if err != nil {
+			logger.Error("session capability resolution failed", "subsystem", "websocket", "operation", "session_capabilities",
+				"error_type", fmt.Sprintf("%T", err))
+		}
+		return capabilities, err
+	}
 	initialized:=false
 	defer func(){if !initialized {cancelWorkers()}}()
 	supervisor,err:=newMonitorSupervisor(workerCtx,registry,lifecycle,monitors,interval,timeout,

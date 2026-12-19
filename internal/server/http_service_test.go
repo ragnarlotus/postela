@@ -21,6 +21,7 @@ import (
 	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
+	"github.com/ragnarlotus/postela/internal/storage"
 )
 
 func testHTTPServiceConfig() config.Config {
@@ -59,7 +60,7 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	service,err=newHTTPService(ctx,cfg,db,logger,
 		func(ctx context.Context,_ string,_ string)(*imapclient.Client,error){
 			opened.Add(1)
-			return loginTestMonitor(t,ctx)
+			return loginTestMonitorWithCapabilities(t,ctx,"IMAP4rev1","NOTIFY","CONDSTORE","ENABLE","SORT","SORT=DISPLAY","THREAD=REFS","MOVE")
 		},
 		func(session.Session,*imapclient.Client){},
 		func(_ context.Context,_ session.Session,a session.Connection,_ websocket.MessageType,_ []byte){
@@ -91,13 +92,38 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	var login protocol.LoginResponse
 	if err:=json.Unmarshal(rec.Body.Bytes(),&login);err!=nil||login.Token=="" {t.Fatal("missing credential",err)}
 	if opened.Load()!=1 {t.Fatal("login did not use shared supervisor")}
-	server:=httptest.NewTLSServer(service.router)
+	ended := make(chan struct{}, 2)
+	server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		service.router.ServeHTTP(w,r)
+		ended <- struct{}{}
+	}))
 	defer server.Close()
-	conn,_,err:=websocket.Dial(ctx,"wss"+strings.TrimPrefix(server.URL,"https")+"/ws",&websocket.DialOptions{
-		HTTPClient:server.Client(),HTTPHeader:http.Header{"Authorization":{"Bearer "+login.Token}},
-	})
-	if err!=nil {t.Fatal(err)}
+	connect := func() *websocket.Conn {
+		t.Helper()
+		conn,_,err:=websocket.Dial(ctx,"wss"+strings.TrimPrefix(server.URL,"https")+"/ws",&websocket.DialOptions{
+			HTTPClient:server.Client(),HTTPHeader:http.Header{"Authorization":{"Bearer "+login.Token}},
+		})
+		if err!=nil {t.Fatal(err)}
+		t.Cleanup(func(){_ = conn.CloseNow()})
+		return conn
+	}
+	readCapabilities := func(conn *websocket.Conn) protocol.SessionCapabilities {
+		t.Helper()
+		_,data,err := conn.Read(ctx)
+		if err != nil {t.Fatal(err)}
+		var event protocol.SessionCapabilitiesEvent
+		if err := json.Unmarshal(data,&event); err != nil || event.Type != "session_capabilities" {
+			t.Fatalf("missing initial capabilities: %s (%v)",data,err)
+		}
+		return event.Data
+	}
+	conn := connect()
 	defer conn.CloseNow()
+	capabilities := readCapabilities(conn)
+	if !capabilities.MessagesList.Threading || !capabilities.Messages.Move || capabilities.Messages.PermanentDelete ||
+		capabilities.MessagesList.Sort.Default == nil || *capabilities.MessagesList.Sort.Default != (protocol.SortPreference{By:"date",Direction:"desc"}) {
+		t.Fatal("initial capability projection does not reflect the authenticated monitor and default preferences")
+	}
 	_,data,err:=conn.Read(ctx)
 	if err!=nil||!strings.Contains(string(data),`"code":"special-folder-unavailable"`) {t.Fatalf("missing initial warning: %s %v",data,err)}
 	if err:=conn.Write(ctx,websocket.MessageText,[]byte("probe"));err!=nil {t.Fatal(err)}
@@ -105,6 +131,36 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	if err!=nil||string(data)!="probe" {t.Fatalf("dispatch callback: %s %v",data,err)}
 	s,err:=service.registry.Lookup(login.Token,session.TransportBearer,protocol.Version)
 	if err!=nil {t.Fatal(err)}
+	_ = conn.CloseNow()
+	select {
+	case <-ended:
+	case <-ctx.Done(): t.Fatal("previous attachment did not finish")
+	}
+	// A later authenticated observation and stored preference update must be
+	// reflected on reconnection, without replaying the old payload or warning.
+	if !service.monitors.ObserveCapabilities(s.Email,time.Now(),map[string]bool{"NOTIFY":true,"CONDSTORE":true,"ENABLE":true,"SORT":true,"UIDPLUS":true}) {
+		t.Fatal("capability change was not recorded")
+	}
+	_, err = storage.UpdateUserPreferenceOverrides(ctx,db,s.AccountID,func(overrides map[string]json.RawMessage) error {
+		overrides["sort"] = json.RawMessage(`{"by":"sender_name","direction":"asc"}`)
+		return nil
+	})
+	if err != nil {t.Fatal(err)}
+	conn = connect()
+	defer conn.CloseNow()
+	capabilities = readCapabilities(conn)
+	if capabilities.MessagesList.Threading || !capabilities.Messages.Move || !capabilities.Messages.PermanentDelete ||
+		capabilities.MessagesList.Sort.Default == nil || *capabilities.MessagesList.Sort.Default != (protocol.SortPreference{By:"sender_email",Direction:"asc"}) {
+		t.Fatal("reconnection did not project the current cache and saved sort fallback")
+	}
+	if err := conn.Write(ctx,websocket.MessageText,[]byte("probe")); err != nil {t.Fatal(err)}
+	_,data,err=conn.Read(ctx)
+	if err!=nil||string(data)!="probe" {t.Fatalf("old warning replayed or dispatch failed: %s %v",data,err)}
+	overrides,err:=storage.GetUserPreferenceOverrides(ctx,db,s.AccountID)
+	if err!=nil || string(overrides["sort"])!=`{"by":"sender_name","direction":"asc"}` {
+		t.Fatalf("effective fallback changed saved preference: %v %v",overrides,err)
+	}
+	if opened.Load()!=1 {t.Fatal("WebSocket attachment reopened the monitor")}
 	removed,err:=invalidateMonitoredSession(ctx,service.registry,service.lifecycle,service.monitors,s)
 	if err!=nil||!removed {t.Fatal("session invalidation failed",err)}
 	if !service.connections.closeSession(s.ID,4001) {t.Fatal("connection not registered")}

@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"sync"
 
 	"github.com/coder/websocket"
 	"github.com/ragnarlotus/postela/internal/config"
+	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
@@ -24,6 +26,8 @@ type websocketConnections struct {
 	transports map[*websocketTransport]net.Conn
 	drained chan struct{}
 	receive func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte)
+	// Configured during HTTP service assembly before starting admission.
+	initialCapabilities func(session.Session) (protocol.SessionCapabilities, error)
 }
 
 type activeWebSocket struct {
@@ -152,11 +156,28 @@ func (m *websocketConnections) run(conn *websocket.Conn, identity session.Sessio
 		return
 	}
 	defer m.unregister(attachment)
-	diagnostics,err:=m.registry.TakeInitialPreferenceDiagnostics(attachment)
-	if err!=nil {
-		queue.requestClose(websocket.StatusCode(4001))
-	} else if err:=enqueueInitialPreferenceWarnings(queue,diagnostics);err!=nil {
-		queue.requestClose(websocket.StatusInternalError)
+	// The production service resolves and enqueues the current capability
+	// state for every attachment, before dispatch can produce any results.
+	initialized := true
+	if m.initialCapabilities != nil {
+		capabilities, err := m.initialCapabilities(identity)
+		if err != nil {
+			queue.requestClose(websocket.StatusInternalError)
+			initialized = false
+		} else if body, err := json.Marshal(capabilities.Event(false)); err != nil {
+			queue.requestClose(websocket.StatusInternalError)
+			initialized = false
+		} else {
+			initialized = queue.enqueue(body) == outboundAccepted
+		}
+	}
+	if initialized {
+		diagnostics,err:=m.registry.TakeInitialPreferenceDiagnostics(attachment)
+		if err!=nil {
+			queue.requestClose(websocket.StatusCode(4001))
+		} else if err:=enqueueInitialPreferenceWarnings(queue,diagnostics);err!=nil {
+			queue.requestClose(websocket.StatusInternalError)
+		}
 	}
 	runWebSocketIO(conn,queue,func(ctx context.Context,kind websocket.MessageType,data []byte){
 		m.receive(ctx,identity,attachment,kind,data)

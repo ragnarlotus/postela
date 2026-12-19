@@ -1,11 +1,43 @@
 package server
 
 import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
 	"slices"
 
 	"github.com/ragnarlotus/postela/internal/config"
+	"github.com/ragnarlotus/postela/internal/mail/monitoring"
 	"github.com/ragnarlotus/postela/internal/protocol"
+	"github.com/ragnarlotus/postela/internal/session"
+	"github.com/ragnarlotus/postela/internal/storage"
 )
+
+// readSessionCapabilities resolves a fresh projection for an authenticated
+// account. A reconnect uses the current stored overrides and advertised cache
+// rather than login-time preferences or an old WebSocket payload. No mailbox
+// discovery, IMAP command or preference write is needed.
+func readSessionCapabilities(ctx context.Context, db *sql.DB, cfg config.Config,
+	monitors *monitoring.Accounts, identity session.Session) (protocol.SessionCapabilities, error) {
+	overrides, err := storage.GetUserPreferenceOverrides(ctx, db, identity.AccountID)
+	if err != nil {
+		return protocol.SessionCapabilities{}, err
+	}
+	effective, _, err := resolveGeneralPreferences(cfg, overrides)
+	if err != nil {
+		return protocol.SessionCapabilities{}, err
+	}
+	var sort protocol.SortPreference
+	if err := json.Unmarshal(effective["sort"], &sort); err != nil {
+		return protocol.SessionCapabilities{}, fmt.Errorf("decode effective listing sort: %w", err)
+	}
+	advertised, ok := monitors.Capabilities(identity.Email)
+	if !ok {
+		return protocol.SessionCapabilities{}, fmt.Errorf("account capability cache unavailable")
+	}
+	return sessionCapabilities(cfg, advertised, sort), nil
+}
 
 // sessionCapabilities projects the authenticated account's advertised
 // capabilities and effective preferences into RTCA043's public contract.
