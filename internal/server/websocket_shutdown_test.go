@@ -81,7 +81,7 @@ func TestWebSocketShutdownDeadlineDoesNotClaimCompletion(t *testing.T) {
 	if err!=nil {t.Fatal(err)}
 	q,err:=newOutboundQueue(config.ResourceLimit{Value:1})
 	if err!=nil {t.Fatal(err)}
-	if !m.register(attachment,q){t.Fatal("attachment not registered")}
+	if !m.register(&activeWebSocket{identity:s,attachment:attachment,queue:q}){t.Fatal("attachment not registered")}
 	ctx,cancel:=context.WithCancel(context.Background())
 	cancel()
 	if err:=m.shutdown(ctx);!errors.Is(err,context.Canceled){t.Fatal("unfinished shutdown reported as complete")}

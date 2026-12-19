@@ -89,5 +89,5 @@ func TestWebSocketConnectionsRejectRevokedAttachment(t *testing.T) {
 	if err!=nil {t.Fatal(err)}
 	q,err:=newOutboundQueue(config.ResourceLimit{Value:1})
 	if err!=nil {t.Fatal(err)}
-	if manager.register(attachment,q) {t.Fatal("revoked attachment published")}
+	if manager.register(&activeWebSocket{identity:s,attachment:attachment,queue:q}) {t.Fatal("revoked attachment published")}
 }

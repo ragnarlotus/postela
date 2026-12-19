@@ -33,7 +33,7 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	// This fixture deliberately registers a session without IMAP admission
 	// to isolate transport shutdown. Capability bootstrap is covered by the
 	// complete login-and-WebSocket service assembly test.
-	s.connections.initialCapabilities = nil
+	s.connections.resolveCapabilities = nil
 	_,token,err:=s.registry.Register(session.Identity{Email:"user@example.com",Transport:session.TransportBearer,ProtocolVersion:protocol.Version},"password",1,time.Minute,func()(int64,error){return 1,nil})
 	if err!=nil {t.Fatal(err)}
 	server:=httptest.NewTLSServer(s.router)
@@ -86,7 +86,7 @@ func TestHTTPShutdownSharesDeadline(t *testing.T) {
 	// This fixture deliberately registers a session without IMAP admission
 	// to isolate transport shutdown. Capability bootstrap is covered by the
 	// complete login-and-WebSocket service assembly test.
-	s.connections.initialCapabilities = nil
+	s.connections.resolveCapabilities = nil
 	_,token,err:=s.registry.Register(session.Identity{Email:"user@example.com",Transport:session.TransportBearer,ProtocolVersion:protocol.Version},"password",1,time.Minute,func()(int64,error){return 1,nil})
 	if err!=nil {t.Fatal(err)}
 	server:=httptest.NewTLSServer(s.router)

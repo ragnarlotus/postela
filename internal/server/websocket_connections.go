@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"reflect"
 	"sync"
 
 	"github.com/coder/websocket"
@@ -20,19 +21,26 @@ type websocketConnections struct {
 	mu sync.Mutex
 	registry *session.Registry
 	limit config.ResourceLimit
-	active map[session.ID]activeWebSocket
+	active map[session.ID]*activeWebSocket
 	shuttingDown bool
 	forcingClose bool
 	transports map[*websocketTransport]net.Conn
 	drained chan struct{}
 	receive func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte)
 	// Configured during HTTP service assembly before starting admission.
-	initialCapabilities func(session.Session) (protocol.SessionCapabilities, error)
+	resolveCapabilities func(session.Session) (protocol.SessionCapabilities, error)
 }
 
 type activeWebSocket struct {
+	identity session.Session
 	attachment session.Connection
 	queue *outboundQueue
+
+	// Serialize the initial projection and subsequent publications for this
+	// exact attachment, without holding the shared transport index during
+	// preference reads or waiting for another socket's queue.
+	capabilitiesMu sync.Mutex
+	lastCapabilities *protocol.SessionCapabilities
 }
 
 func newWebSocketConnections(registry *session.Registry, limit config.ResourceLimit,
@@ -42,7 +50,7 @@ func newWebSocketConnections(registry *session.Registry, limit config.ResourceLi
 	}
 	if _, err := outboundQueueCapacity(limit); err != nil { return nil,err }
 	return &websocketConnections{
-		registry:registry, limit:limit, active:make(map[session.ID]activeWebSocket), receive:receive,
+		registry:registry, limit:limit, active:make(map[session.ID]*activeWebSocket), receive:receive,
 		drained:make(chan struct{}), transports:make(map[*websocketTransport]net.Conn),
 	},nil
 }
@@ -51,13 +59,14 @@ func newWebSocketConnections(registry *session.Registry, limit config.ResourceLi
 // must run after releasing the session registry lock. Checking validity while
 // holding the transport index lock prevents missing a concurrent revocation
 // callback between validation and publication.
-func (m *websocketConnections) register(attachment session.Connection, queue *outboundQueue) bool {
+func (m *websocketConnections) register(current *activeWebSocket) bool {
+	attachment := current.attachment
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, exists := m.active[attachment.SessionID]; m.shuttingDown || exists || !m.registry.IsAttached(attachment) {
 		return false
 	}
-	m.active[attachment.SessionID] = activeWebSocket{attachment:attachment,queue:queue}
+	m.active[attachment.SessionID] = current
 	return true
 }
 
@@ -143,6 +152,67 @@ func (m *websocketConnections) closeMonitoringFailures(revoked []session.Session
 	}
 }
 
+// refreshCapabilities publishes the current effective account capability state
+// only to its established attachments. There is no socket I/O here. An
+// attachment still initializing will send the current snapshot itself.
+func (m *websocketConnections) refreshCapabilities(email string) {
+	m.mu.Lock()
+	var targets []*activeWebSocket
+	for _, current := range m.active {
+		if current.identity.Email == email {
+			targets = append(targets, current)
+		}
+	}
+	m.mu.Unlock()
+	for _, current := range targets {
+		m.publishCapabilities(current, false)
+	}
+}
+
+// publishCapabilities resolves live state while holding only the attachment's
+// publication lock. An initial event precedes all changed events; competing
+// notifications resolve the latest state instead of replaying old snapshots.
+// Retain the last successfully enqueued projection, not raw IMAP capabilities.
+// The queue is tied to this generation and never redirects to a replacement.
+func (m *websocketConnections) publishCapabilities(current *activeWebSocket, initial bool) bool {
+	current.capabilitiesMu.Lock()
+	defer current.capabilitiesMu.Unlock()
+	if m.resolveCapabilities == nil || (!initial && current.lastCapabilities == nil) {
+		return true
+	}
+	select {
+	case <-current.queue.stopped:
+		return false
+	default:
+	}
+	if !m.registry.IsAttached(current.attachment) {
+		if initial { current.queue.requestClose(websocket.StatusCode(4001)) }
+		return false
+	}
+	capabilities, err := m.resolveCapabilities(current.identity)
+	if err != nil {
+		current.queue.requestClose(websocket.StatusInternalError)
+		return false
+	}
+	if !initial && reflect.DeepEqual(*current.lastCapabilities, capabilities) {
+		return true
+	}
+	body, err := json.Marshal(capabilities.Event(!initial))
+	if err != nil {
+		current.queue.requestClose(websocket.StatusInternalError)
+		return false
+	}
+	if !m.registry.IsAttached(current.attachment) {
+		if initial { current.queue.requestClose(websocket.StatusCode(4001)) }
+		return false
+	}
+	if current.queue.enqueue(body) != outboundAccepted {
+		return false
+	}
+	current.lastCapabilities = &capabilities
+	return true
+}
+
 // run is the established-connection callback used by websocketHandler.
 // Neither the HTTP request context nor a previous attachment's queue survives.
 func (m *websocketConnections) run(conn *websocket.Conn, identity session.Session, attachment session.Connection) {
@@ -151,26 +221,15 @@ func (m *websocketConnections) run(conn *websocket.Conn, identity session.Sessio
 		_ = conn.Close(websocket.StatusInternalError,"")
 		return
 	}
-	if !m.register(attachment,queue) {
+	current := &activeWebSocket{identity: identity, attachment: attachment, queue: queue}
+	if !m.register(current) {
 		_ = conn.Close(m.rejectedAttachmentCode(),"")
 		return
 	}
 	defer m.unregister(attachment)
 	// The production service resolves and enqueues the current capability
 	// state for every attachment, before dispatch can produce any results.
-	initialized := true
-	if m.initialCapabilities != nil {
-		capabilities, err := m.initialCapabilities(identity)
-		if err != nil {
-			queue.requestClose(websocket.StatusInternalError)
-			initialized = false
-		} else if body, err := json.Marshal(capabilities.Event(false)); err != nil {
-			queue.requestClose(websocket.StatusInternalError)
-			initialized = false
-		} else {
-			initialized = queue.enqueue(body) == outboundAccepted
-		}
-	}
+	initialized := m.publishCapabilities(current, true)
 	if initialized {
 		diagnostics,err:=m.registry.TakeInitialPreferenceDiagnostics(attachment)
 		if err!=nil {

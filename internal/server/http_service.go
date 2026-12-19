@@ -44,7 +44,7 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	onRestored func(session.Session,*imapclient.Client),
 	receive func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte),
 	ready func()bool) (*httpService,error) {
-	if ctx==nil || db==nil || logger==nil || ready==nil {
+	if ctx==nil || db==nil || logger==nil || ready==nil || onRestored==nil {
 		return nil,fmt.Errorf("invalid HTTP service dependencies")
 	}
 	if err:=ctx.Err();err!=nil {return nil,err}
@@ -70,7 +70,7 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	lifecycle:=new(session.AccountLifecycle)
 	monitors:=new(monitoring.Accounts)
 	workerCtx,cancelWorkers:=context.WithCancel(ctx)
-	connections.initialCapabilities = func(identity session.Session) (protocol.SessionCapabilities, error) {
+	connections.resolveCapabilities = func(identity session.Session) (protocol.SessionCapabilities, error) {
 		capabilities, err := readSessionCapabilities(workerCtx, db, cfg, monitors, identity)
 		if err != nil {
 			logger.Error("session capability resolution failed", "subsystem", "websocket", "operation", "session_capabilities",
@@ -81,10 +81,18 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	initialized:=false
 	defer func(){if !initialized {cancelWorkers()}}()
 	supervisor,err:=newMonitorSupervisor(workerCtx,registry,lifecycle,monitors,interval,timeout,
-		openMonitor,onRestored,connections.closeMonitoringFailures)
+		openMonitor,func(identity session.Session, restored *imapclient.Client) {
+			// A successful restore has already updated the account cache.
+			// Ignore a completion that no longer belongs to its monitor.
+			if current, ok := monitors.Snapshot(identity.Email); ok && current.Client == restored {
+				connections.refreshCapabilities(identity.Email)
+			}
+			onRestored(identity, restored)
+		},connections.closeMonitoringFailures)
 	if err!=nil {return nil,err}
 	login,err:=newLoginHandler(cfg,db,protection,origins,supervisor,imapTimeout)
 	if err!=nil {return nil,err}
+	login.onCapabilitiesChanged = connections.refreshCapabilities
 	ws,err:=newWebSocketHandler(cfg,registry,proxies,origins,connections.run)
 	if err!=nil {return nil,err}
 	admission:=newHTTPAdmission()

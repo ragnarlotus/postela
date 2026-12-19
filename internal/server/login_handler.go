@@ -31,6 +31,8 @@ type loginHandler struct {
 	authenticate func(context.Context, config.ResolvedMailServer, string, *imapclient.UnilateralDataHandler) (*imapclient.Client, error)
 	validateCapabilities func(*imapclient.Client) error
 	listInventory func(context.Context, *imapclient.Client) ([]*wireimap.ListData, error)
+	// Configured during HTTP service assembly before starting admission.
+	onCapabilitiesChanged func(string)
 }
 
 func newLoginHandler(cfg config.Config, db *sql.DB, protection *loginProtection,
@@ -108,7 +110,9 @@ func (h *loginHandler) serveLogin(w http.ResponseWriter, r *http.Request) (login
 	// account before monitored admission or issuing another IMAP command.
 	s := h.supervisor
 	observedAt := time.Now()
-	s.monitors.ObserveCapabilities(account.Email, observedAt, client.Capabilities())
+	if s.monitors.ObserveCapabilities(account.Email, observedAt, client.Capabilities()) && h.onCapabilitiesChanged != nil {
+		h.onCapabilitiesChanged(account.Email)
+	}
 	if err := h.validateCapabilities(client); err != nil {
 		return loginAdmission{}, h.fail(w, err)
 	}
