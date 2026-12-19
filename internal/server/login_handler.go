@@ -103,11 +103,16 @@ func (h *loginHandler) serveLogin(w http.ResponseWriter, r *http.Request) (login
 		return loginAdmission{}, fmt.Errorf("authentication returned no IMAP client")
 	}
 	defer client.Close()
+	// Authentication has refreshed CAPABILITY already. Record its advertised
+	// set even if a later login prerequisite fails, without creating an
+	// account before monitored admission or issuing another IMAP command.
+	s := h.supervisor
+	observedAt := time.Now()
+	s.monitors.ObserveCapabilities(account.Email, observedAt, client.Capabilities())
 	if err := h.validateCapabilities(client); err != nil {
 		return loginAdmission{}, h.fail(w, err)
 	}
 
-	s := h.supervisor
 	admission, err := registerMonitoredLogin(ctx, h.db, h.cfg, s.registry,
 		s.lifecycle, s.monitors, account.Email, request, time.Time{},
 		func(parent context.Context) (*imapclient.Client, error) {

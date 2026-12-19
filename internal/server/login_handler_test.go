@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -159,6 +160,63 @@ func TestHTTPSLoginHandlerSuccessfulTransports(t *testing.T) {
 	assertHTTPSLoginFailure(t, rec, http.StatusConflict, "account-session-limit-reached")
 	assertLoginRows(t, h.db, 1, "SELECT COUNT(*) FROM accounts")
 	assertLoginRows(t, h.db, 0, "SELECT COUNT(*) FROM client_preferences")
+}
+
+func TestHTTPSLoginHandlerCapabilityObservations(t *testing.T) {
+	h, authenticated, opened, stop := testHTTPSLoginHandler(t)
+	defer stop()
+	h.validateCapabilities = mailimap.ValidateRequiredCapabilities
+	h.supervisor.open = func(ctx context.Context, _, _ string) (*imapclient.Client, error) {
+		opened.Add(1)
+		return loginTestMonitorWithCapabilities(t, ctx, "IMAP4rev1", "NOTIFY", "CONDSTORE", "ENABLE", "MOVE")
+	}
+	h.authenticate = func(ctx context.Context, _ config.ResolvedMailServer, _ string, _ *imapclient.UnilateralDataHandler) (*imapclient.Client, error) {
+		switch authenticated.Add(1) {
+		case 1:
+			return loginTestMonitorWithCapabilities(t, ctx, "IMAP4rev1", "NOTIFY", "CONDSTORE", "ENABLE", "SORT")
+		case 2:
+			return loginTestMonitorWithCapabilities(t, ctx, "IMAP4rev1", "NOTIFY", "CONDSTORE", "ENABLE", "UIDPLUS")
+		case 3:
+			return loginTestMonitorWithCapabilities(t, ctx, "IMAP4rev1", "NOTIFY", "CONDSTORE", "UIDPLUS")
+		default:
+			return nil, mailimap.ErrInvalidCredentials
+		}
+	}
+	check := func(want map[string]bool) {
+		t.Helper()
+		got, ok := h.supervisor.monitors.Capabilities("user@example.com")
+		if !ok || !maps.Equal(got, want) {
+			t.Fatalf("account capabilities = %v, present=%v; want %v", got, ok, want)
+		}
+	}
+	for i, want := range []map[string]bool{
+		{"IMAP4REV1": true, "NOTIFY": true, "CONDSTORE": true, "ENABLE": true, "MOVE": true},
+		{"IMAP4REV1": true, "NOTIFY": true, "CONDSTORE": true, "ENABLE": true, "UIDPLUS": true},
+	} {
+		rec := httptest.NewRecorder()
+		if result, err := h.serveLogin(rec, httpsLoginRequest(validLoginJSON)); err != nil || result.Session.AccountID <= 0 || rec.Code != http.StatusOK {
+			t.Fatalf("login %d failed: %v", i, err)
+		}
+		check(want)
+	}
+	// The third connection authenticated successfully, but failed a required
+	// capability check. Its advertisement still describes the same account.
+	rec := httptest.NewRecorder()
+	if result, err := h.serveLogin(rec, httpsLoginRequest(validLoginJSON)); err != nil || result.Session != (session.Session{}) {
+		t.Fatalf("missing capability rejection: %v", err)
+	}
+	assertHTTPSLoginFailure(t, rec, http.StatusServiceUnavailable, "imap-unsupported-capabilities")
+	want := map[string]bool{"IMAP4REV1": true, "NOTIFY": true, "CONDSTORE": true, "UIDPLUS": true}
+	check(want)
+	rec = httptest.NewRecorder()
+	if _, err := h.serveLogin(rec, httpsLoginRequest(validLoginJSON)); err != nil {
+		t.Fatal(err)
+	}
+	assertHTTPSLoginFailure(t, rec, http.StatusForbidden, "invalid-credentials")
+	check(want)
+	if opened.Load() != 1 {
+		t.Fatal("independent observations reopened the shared monitor")
+	}
 }
 
 func TestHTTPSLoginHandlerGuardsAndAbuse(t *testing.T) {

@@ -76,6 +76,22 @@ func TestAccountCapabilityLifetime(t *testing.T) {
 	}
 	check(email, initial)
 	check(other, otherCaps)
+	// A later unchanged observation must also supersede older observations.
+	observation := before.capabilitiesObservedAt.Add(time.Nanosecond)
+	if !accounts.ObserveCapabilities(email, observation, next) {
+		t.Fatal("fresh independent authentication did not update the cache")
+	}
+	if accounts.ObserveCapabilities(email, observation.Add(time.Nanosecond), next) {
+		t.Fatal("unchanged advertisement reported as changed")
+	}
+	if accounts.ObserveCapabilities(email, observation, initial) {
+		t.Fatal("older observation replaced newer unchanged advertisement")
+	}
+	check(email, next)
+	check(other, otherCaps)
+	if !accounts.ObserveCapabilities(email, observation.Add(2*time.Nanosecond), initial) {
+		t.Fatal("subsequent independent authentication did not restore capabilities")
+	}
 	snapshot, _ := accounts.Capabilities(email)
 	delete(snapshot, "MOVE")
 	check(email, initial)
@@ -107,8 +123,15 @@ func TestAccountCapabilityLifetime(t *testing.T) {
 	}
 	check(email, next)
 	check(other, otherCaps)
+	if accounts.ObserveCapabilities(email, observation, initial) {
+		t.Fatal("pre-recovery authentication overwrote the restored cache")
+	}
+	check(email, next)
 
 	accounts.Reconcile(email, nil)
+	if accounts.ObserveCapabilities(email, time.Now(), initial) {
+		t.Fatal("independent authentication recreated a retired account")
+	}
 	if _, ok := accounts.Capabilities(email); ok {
 		t.Fatal("last session left the account capability cache accessible")
 	}
@@ -117,6 +140,10 @@ func TestAccountCapabilityLifetime(t *testing.T) {
 	fresh, _ := accounts.Snapshot(email)
 	if fresh.capabilities == before.capabilities {
 		t.Fatal("fresh account lifetime reused its previous cache")
+	}
+	check(email, initial)
+	if accounts.ObserveCapabilities(email, restored.capabilitiesObservedAt, next) {
+		t.Fatal("old account lifetime overwrote a newly admitted account")
 	}
 	check(email, initial)
 	if err := accounts.CloseAll(); err != nil {

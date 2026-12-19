@@ -26,6 +26,11 @@ import (
 // authentication and subscription are tested in the IMAP package.
 func loginTestMonitor(t *testing.T, ctx context.Context) (*imapclient.Client, error) {
 	t.Helper()
+	return loginTestMonitorWithCapabilities(t, ctx)
+}
+
+func loginTestMonitorWithCapabilities(t *testing.T, ctx context.Context, advertised ...string) (*imapclient.Client, error) {
+	t.Helper()
 	local, remote := net.Pipe()
 	t.Cleanup(func() { _ = remote.Close() })
 	c := imapclient.NewClient(local, nil)
@@ -34,7 +39,11 @@ func loginTestMonitor(t *testing.T, ctx context.Context) (*imapclient.Client, er
 		_ = c.Close()
 		return nil, err
 	}
-	if _, err := fmt.Fprint(remote, "* PREAUTH ready\r\n"); err != nil {
+	greeting := "* PREAUTH ready\r\n"
+	if len(advertised) > 0 {
+		greeting = "* PREAUTH [CAPABILITY " + strings.Join(advertised, " ") + "] ready\r\n"
+	}
+	if _, err := fmt.Fprint(remote, greeting); err != nil {
 		_ = c.Close()
 		return nil, err
 	}

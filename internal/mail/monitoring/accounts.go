@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/kiliant/go-imap/imapclient"
 	mailimap "github.com/ragnarlotus/postela/internal/mail/imap"
@@ -13,8 +14,9 @@ import (
 
 // Accounts owns the persistent monitoring connections and authenticated
 // capability caches by resolved email.
-// All transitions for an email must be coordinated with the service's
-// AccountLifecycle lease. The mutex only protects the shared map; unrelated
+// Admission, ownership and recovery transitions for an email require the
+// service's AccountLifecycle lease. Capability observations affect only
+// existing cache entries and are serialized by the map mutex. Unrelated
 // accounts never wait for each other's IMAP commands or transport closure.
 // The zero value is usable. Do not copy after first use.
 type Accounts struct {
@@ -30,6 +32,7 @@ type Account struct {
 	Recovering bool
 	outcome *recoveryOutcome
 	capabilities *mailimap.CapabilityCache
+	capabilitiesObservedAt time.Time
 }
 
 // A connection generation carries its own completion signal. The outcome is
@@ -98,6 +101,27 @@ func (a *Accounts) Capabilities(email string) (map[string]bool, bool) {
 	return monitor.capabilities.Snapshot(), true
 }
 
+// ObserveCapabilities records an independently authenticated connection's
+// advertised set for an existing account. The caller captures observedAt
+// immediately before reading the authenticated client's capabilities. Ignore
+// late observations that predate newer information or a new account lifetime.
+// This never creates an account or affects monitoring/session ownership, so
+// independent authentication need not wait for an account lifecycle lease.
+// Return true only if the advertised set changed.
+func (a *Accounts) ObserveCapabilities(email string, observedAt time.Time, advertised map[string]bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	monitor, ok := a.monitors[email]
+	if !ok || !observedAt.After(monitor.capabilitiesObservedAt) {
+		return false
+	}
+	changed := monitor.capabilities.Update(advertised)
+	// Advance the observation time even when the advertised set is unchanged.
+	monitor.capabilitiesObservedAt = observedAt
+	a.monitors[email] = monitor
+	return changed
+}
+
 // Ensure reuses an operational monitor or opens the first one for an account.
 // open must establish the authenticated CONDSTORE/NOTIFY subscription and
 // return an owned client only on success. A disconnected existing monitor is
@@ -134,13 +158,14 @@ func (a *Accounts) Ensure(ctx context.Context, email string, open func(context.C
 		_ = client.Close()
 		return false, mailimap.ErrMonitoringFailed
 	}
-	capabilities := &mailimap.CapabilityCache{}
-	capabilities.Update(client.Capabilities())
 	a.mu.Lock()
+	capabilities := &mailimap.CapabilityCache{}
+	observedAt := time.Now()
+	capabilities.Update(client.Capabilities())
 	if a.monitors == nil {
 		a.monitors = make(map[string]Account)
 	}
-	a.monitors[email] = Account{Client: client, outcome: newRecoveryOutcome(), capabilities: capabilities}
+	a.monitors[email] = Account{Client: client, outcome: newRecoveryOutcome(), capabilities: capabilities, capabilitiesObservedAt: observedAt}
 	a.mu.Unlock()
 	return true, nil
 }
@@ -215,6 +240,7 @@ func (a *Accounts) Restore(email string, failed, next *imapclient.Client) bool {
 	}
 	// The account survives recovery, so replace the advertised set in the
 	// same cache before waking admission waiters for this generation.
+	monitor.capabilitiesObservedAt = time.Now()
 	monitor.capabilities.Update(next.Capabilities())
 	monitor.outcome.finish(nil)
 	monitor.Client = next
