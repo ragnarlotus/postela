@@ -11,7 +11,8 @@ import (
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
-// Accounts owns the persistent monitoring connections by resolved email.
+// Accounts owns the persistent monitoring connections and authenticated
+// capability caches by resolved email.
 // All transitions for an email must be coordinated with the service's
 // AccountLifecycle lease. The mutex only protects the shared map; unrelated
 // accounts never wait for each other's IMAP commands or transport closure.
@@ -28,6 +29,7 @@ type Account struct {
 	Owner  session.ID
 	Recovering bool
 	outcome *recoveryOutcome
+	capabilities *mailimap.CapabilityCache
 }
 
 // A connection generation carries its own completion signal. The outcome is
@@ -82,6 +84,20 @@ func (a *Accounts) Snapshot(email string) (Account, bool) {
 	return monitor, ok
 }
 
+// Capabilities returns the last authenticated capability snapshot for the
+// account, including while its monitor is recovering. The map is independent
+// of the cache and does not require an IMAP command. The caller must enforce
+// session validity before accessing account state.
+func (a *Accounts) Capabilities(email string) (map[string]bool, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	monitor, ok := a.monitors[email]
+	if !ok {
+		return nil, false
+	}
+	return monitor.capabilities.Snapshot(), true
+}
+
 // Ensure reuses an operational monitor or opens the first one for an account.
 // open must establish the authenticated CONDSTORE/NOTIFY subscription and
 // return an owned client only on success. A disconnected existing monitor is
@@ -118,11 +134,13 @@ func (a *Accounts) Ensure(ctx context.Context, email string, open func(context.C
 		_ = client.Close()
 		return false, mailimap.ErrMonitoringFailed
 	}
+	capabilities := &mailimap.CapabilityCache{}
+	capabilities.Update(client.Capabilities())
 	a.mu.Lock()
 	if a.monitors == nil {
 		a.monitors = make(map[string]Account)
 	}
-	a.monitors[email] = Account{Client: client, outcome: newRecoveryOutcome()}
+	a.monitors[email] = Account{Client: client, outcome: newRecoveryOutcome(), capabilities: capabilities}
 	a.mu.Unlock()
 	return true, nil
 }
@@ -195,6 +213,9 @@ func (a *Accounts) Restore(email string, failed, next *imapclient.Client) bool {
 	if !ok || monitor.Client != failed || !monitor.Recovering || next == nil || next.State() != imapclient.StateAuthenticated {
 		return false
 	}
+	// The account survives recovery, so replace the advertised set in the
+	// same cache before waking admission waiters for this generation.
+	monitor.capabilities.Update(next.Capabilities())
 	monitor.outcome.finish(nil)
 	monitor.Client = next
 	monitor.outcome = newRecoveryOutcome()

@@ -109,6 +109,9 @@ func TestRegisterMonitoredLoginSharedOwnership(t *testing.T) {
 	if _, ok := monitors.Snapshot(email); ok {
 		t.Fatal("last session left a monitor in the account map")
 	}
+	if _, ok := monitors.Capabilities(email); ok {
+		t.Fatal("last session left the account capability cache")
+	}
 	select {
 	case <-initial.Client.Done():
 	case <-ctx.Done():
@@ -154,6 +157,9 @@ func TestRegisterMonitoredLoginFailureCleanup(t *testing.T) {
 	}
 	if _, ok := monitors.Snapshot(email); ok {
 		t.Fatal("failed admission left a monitor in the map")
+	}
+	if _, ok := monitors.Capabilities(email); ok {
+		t.Fatal("failed admission left an account capability cache")
 	}
 	select {
 	case <-opened.Done():
@@ -304,6 +310,9 @@ func TestExpireMonitoredSession(t *testing.T) {
 	}
 	if _, ok := monitors.Snapshot(email); ok {
 		t.Fatal("expired final session retained its monitor")
+	}
+	if _, ok := monitors.Capabilities(email); ok {
+		t.Fatal("expired final session retained its account capability cache")
 	}
 	select {
 	case <-initial.Client.Done():
