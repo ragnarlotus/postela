@@ -2,10 +2,13 @@ package server
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/ragnarlotus/postela/internal/session"
+	"github.com/ragnarlotus/postela/internal/storage"
 )
 
 const loginPruneInterval = 10 * time.Minute
@@ -54,4 +57,42 @@ func (p *loginProtection) runPruning(ctx context.Context, interval time.Duration
 			p.Prune()
 		}
 	}
+}
+
+// cleanupInactiveClientPreferences executes one RTDS040 maintenance pass.
+// The initial scan is only a list of candidates. Take the exact account
+// lifecycle lease before reading valid sessions and keep it through deletion,
+// just as login and preference writes must do. Never hold multiple leases.
+func cleanupInactiveClientPreferences(ctx context.Context, db *sql.DB, registry *session.Registry,
+	lifecycle *session.AccountLifecycle, cutoff time.Time) (int64, error) {
+	accounts, err := storage.InactiveClientPreferenceAccounts(ctx, db, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	var failures error
+	for _, account := range accounts {
+		release, err := lifecycle.Acquire(ctx, account.Email)
+		if err != nil {
+			return total, errors.Join(failures, err)
+		}
+		protected := make(map[string]bool)
+		for _, current := range registry.AccountSessions(account.ID) {
+			if current.Email == account.Email && current.ClientID != "" {
+				protected[current.ClientID] = true
+			}
+		}
+		deleted, err := storage.DeleteInactiveClientPreferences(ctx, db, account, cutoff, protected)
+		release()
+		total += deleted
+		// Independent accounts need not lose their cleanup opportunity when
+		// a different account's deletion fails. Cancellation stops the pass.
+		if err != nil {
+			failures = errors.Join(failures, err)
+		}
+		if err := ctx.Err(); err != nil {
+			return total, errors.Join(failures, err)
+		}
+	}
+	return total, failures
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/kiliant/go-imap/imapclient"
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
+	"github.com/ragnarlotus/postela/internal/storage"
 )
 
 func TestSessionExpirationReleasesExpiredSessions(t *testing.T) {
@@ -81,4 +82,135 @@ func TestLoginPruneInterval(t *testing.T) {
 	done:=make(chan struct{})
 	go func(){defer close(done); (&loginProtection{}).runPruning(ctx,time.Hour)}()
 	select {case <-done:case <-time.After(time.Second):t.Fatal("pruning did not stop")}
+}
+
+func TestInactiveClientPreferenceMaintenanceProtectsValidSessions(t *testing.T) {
+	ctx := context.Background()
+	db := openLoginTestDB(t)
+	registry, err := session.NewRegistry(10)
+	if err != nil { t.Fatal(err) }
+	lifecycle := new(session.AccountLifecycle)
+	at := time.UnixMilli(1000)
+	cutoff := time.UnixMilli(5000)
+	first, err := storage.RecordSuccessfulLogin(ctx, db, "first@example.com", "", at)
+	if err != nil { t.Fatal(err) }
+	other, err := storage.RecordSuccessfulLogin(ctx, db, "second@example.com", "", at)
+	if err != nil { t.Fatal(err) }
+	add := func(account int64, id string, stamp int64) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, "INSERT INTO client_preferences VALUES (?, ?, '{}', ?)", account, id, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"active", "retained", "expired", "unprotected", "Active", "pending"} {
+		add(first, id, 1000)
+	}
+	add(first, "recent", 5001)
+	add(first, "boundary", 5000)
+	add(other, "active", 1000)
+	register := func(id string) string {
+		t.Helper()
+		release, err := lifecycle.Acquire(ctx, "first@example.com")
+		if err != nil { t.Fatal(err) }
+		defer release()
+		_, token, err := registry.Register(session.Identity{
+			Email: "first@example.com", ClientID: id, Transport: session.TransportBearer,
+			ProtocolVersion: protocol.Version,
+		}, "password", 10, time.Hour, func() (int64, error) {
+			return storage.RecordSuccessfulLogin(ctx, db, "first@example.com", id, at)
+		})
+		if err != nil { t.Fatal(err) }
+		return token
+	}
+	attach := func(token string) session.Connection {
+		t.Helper()
+		_, attachment, err := registry.ReserveAttachment(token, session.TransportBearer, protocol.Version)
+		if err != nil { t.Fatal(err) }
+		if err := registry.ConfirmAttachment(attachment); err != nil { t.Fatal(err) }
+		return attachment
+	}
+	attach(register("active"))
+	if !registry.Detach(attach(register("retained")), time.Hour) { t.Fatal("detach retained session") }
+	expired := register("expired")
+	if !registry.Detach(attach(expired), time.Nanosecond) { t.Fatal("detach expired session") }
+	if _, err := registry.Lookup(expired, session.TransportBearer, protocol.Version); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatal("expected expired session")
+	}
+	register("pending")
+	deleted, err := cleanupInactiveClientPreferences(ctx, db, registry, lifecycle, cutoff)
+	if err != nil || deleted != 4 { t.Fatalf("cleanup: %d, %v", deleted, err) }
+
+	check := func(account int64, id string, want int) {
+		t.Helper()
+		var count int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ? AND client_id = ?", account, id).Scan(&count); err != nil || count != want {
+			t.Fatalf("registration %d/%s = %d, want %d: %v", account, id, count, want, err)
+		}
+	}
+	for _, id := range []string{"active", "retained", "pending", "recent", "boundary"} {
+		check(first, id, 1)
+	}
+	for _, id := range []string{"expired", "unprotected", "Active"} {
+		check(first, id, 0)
+	}
+	check(other, "active", 0)
+
+	// A later pass may reclaim the preferences after their sessions end.
+	registry.InvalidateAccount(first)
+	deleted, err = cleanupInactiveClientPreferences(ctx, db, registry, lifecycle, cutoff)
+	if err != nil || deleted != 3 { t.Fatalf("second cleanup: %d, %v", deleted, err) }
+}
+
+func TestInactiveClientPreferenceMaintenanceWaitsForAccountLease(t *testing.T) {
+	ctx := context.Background()
+	db := openLoginTestDB(t)
+	registry, err := session.NewRegistry(1)
+	if err != nil { t.Fatal(err) }
+	lifecycle := new(session.AccountLifecycle)
+	account, err := storage.RecordSuccessfulLogin(ctx, db, "user@example.com", "", time.UnixMilli(1000))
+	if err != nil { t.Fatal(err) }
+	if _, err := db.ExecContext(ctx, "INSERT INTO client_preferences VALUES (?, 'app', '{}', 1000)", account); err != nil {
+		t.Fatal(err)
+	}
+	release, err := lifecycle.Acquire(ctx, "user@example.com")
+	if err != nil { t.Fatal(err) }
+	defer release()
+	wait, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	deleted, err := cleanupInactiveClientPreferences(wait, db, registry, lifecycle, time.UnixMilli(5000))
+	if deleted != 0 || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("cleanup while lease held: %d, %v", deleted, err)
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM client_preferences WHERE account_id = ?", account).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("registration lost while lease held: %d, %v", count, err)
+	}
+	release()
+	deleted, err = cleanupInactiveClientPreferences(ctx, db, registry, lifecycle, time.UnixMilli(5000))
+	if err != nil || deleted != 1 { t.Fatalf("cleanup after release: %d, %v", deleted, err) }
+}
+
+func TestInactiveClientPreferenceMaintenanceIsolatesDeletionFailure(t *testing.T) {
+	ctx := context.Background()
+	db := openLoginTestDB(t)
+	registry, err := session.NewRegistry(1)
+	if err != nil { t.Fatal(err) }
+	lifecycle := new(session.AccountLifecycle)
+	for _, item := range []struct{ email, client string }{
+		{"first@example.com", "fail"}, {"second@example.com", "remove"},
+	} {
+		account, err := storage.RecordSuccessfulLogin(ctx, db, item.email, "", time.UnixMilli(1000))
+		if err != nil { t.Fatal(err) }
+		if _, err := db.ExecContext(ctx, "INSERT INTO client_preferences VALUES (?, ?, '{}', 1000)", account, item.client); err != nil { t.Fatal(err) }
+	}
+	if _, err := db.ExecContext(ctx, `CREATE TRIGGER reject_cleanup BEFORE DELETE ON client_preferences
+		WHEN OLD.client_id = 'fail' BEGIN SELECT RAISE(ABORT, 'test failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	deleted, err := cleanupInactiveClientPreferences(ctx, db, registry, lifecycle, time.UnixMilli(5000))
+	if err == nil || deleted != 1 { t.Fatalf("cleanup: %d, %v", deleted, err) }
+	var remaining string
+	if err := db.QueryRowContext(ctx, "SELECT client_id FROM client_preferences").Scan(&remaining); err != nil || remaining != "fail" {
+		t.Fatalf("remaining registration = %q: %v", remaining, err)
+	}
 }
