@@ -18,6 +18,18 @@ The SQLite schema, preference transactions, and persistence guarantees belong to
 
 **Message sorting, IMAP pagination, conversation discovery, cache invalidation, and on-demand regeneration belong to Technical Reading and Management (`RTRM`)**. This document specifies associated administrator-controlled cache capacities and preferences, not the IMAP operation algorithms.
 
+
+## Contents
+
+- [Account-wide settings and configuration](#account-wide-settings-and-configuration)
+- [Folder-list page size and sorting preference](#folder-list-page-size-and-sorting-preference)
+- [Time zones and message presentation](#time-zones-and-message-presentation)
+- [IMAP special folders](#imap-special-folders)
+- [Deletion and conversation settings](#deletion-and-conversation-settings)
+- [Advanced search sorting defaults](#advanced-search-sorting-defaults)
+- [Administrator folder-deletion safeguards](#administrator-folder-deletion-safeguards)
+- [Advanced-search processing limits](#advanced-search-processing-limits)
+
 ## Technical requirements
 
 ### Account-wide settings and configuration

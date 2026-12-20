@@ -14,6 +14,18 @@ It describes the **technical implementation** of behaviors established in `RFDS`
 
 Postela must **never persist email messages, mail-server passwords, session tokens, or session state**. Email messages remain on the IMAP server. The database is reserved for Postela's own account records, sender identities, contacts, trusted senders, account-wide preference overrides, registered client applications, and client-specific preferences.
 
+
+## Contents
+
+- [Storage engine and database access](#storage-engine-and-database-access)
+- [Account and identity schema](#account-and-identity-schema)
+- [Contacts schema](#contacts-schema)
+- [Trusted senders and preferences schema](#trusted-senders-and-preferences-schema)
+- [Schema versioning and migrations](#schema-versioning-and-migrations)
+- [Scheduled backups and retention](#scheduled-backups-and-retention)
+- [Storage location and permissions](#storage-location-and-permissions)
+- [Registered applications and generic client preferences](#registered-applications-and-generic-client-preferences)
+
 ## Technical requirements
 
 ### Storage engine and database access

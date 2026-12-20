@@ -4,7 +4,17 @@
 
 **Numbering:** `RTCD001`, `RTCD002`, `RTCD003`…
 
+## Contents
+
+- [Composition requests and attachments](#composition-requests-and-attachments)
+- [MIME construction and headers](#mime-construction-and-headers)
+- [Draft lifecycle and sent-message handling](#draft-lifecycle-and-sent-message-handling)
+- [SMTP submission and size limits](#smtp-submission-and-size-limits)
+- [Results, validation and implementation boundaries](#results-validation-and-implementation-boundaries)
+
 ## Technical requirements
+
+### Composition requests and attachments
 
 #### RTCD001 — Composition and delivery operations
 
@@ -182,6 +192,8 @@ The following file-specific codes apply equally to attachments and inline resour
 }
 ```
 
+### MIME construction and headers
+
 #### RTCD009 — MIME structure construction
 
 Construct the MIME structure according to the actual message content, without unnecessary multipart nesting. Use `text/plain` for plain-text content, `text/html` for HTML content, `multipart/alternative` for both representations, `multipart/related` to group HTML with its embedded resources, and `multipart/mixed` to group the message body with independent attachments.
@@ -227,6 +239,8 @@ Generate message identifiers and dates in accordance with RFC 5322. The copy sto
 Construct reply headers in accordance with RFC 5322, section 3.6.4. Set `In-Reply-To` to the original message's valid `Message-ID`, when available. Construct `References` from the original message's `References` followed by its `Message-ID`, when available. If the original message has no `References`, use its `In-Reply-To` as the preceding reference only when it contains a single valid message identifier. Omit the corresponding header when no valid identifiers are available.
 
 Retrieve only the required original-message headers through targeted IMAP retrieval, validating the message identity and preserving its read state. Respect the forwarding and stored-draft conversation rules in `RFCD011`, `RFCD018`, and `RFCD020`.
+
+### Draft lifecycle and sent-message handling
 
 #### RTCD015 — Draft composition context storage
 
@@ -309,6 +323,8 @@ After confirmed SMTP acceptance, validate the original message's safe IMAP ident
 
 Preserve every unrelated flag and keyword. Report any applicable flag-update failure through the specific warning in the operation result under RTCA029, respecting `RFCD010`, `RFCD011`, `RFCD018`, and `RFCD020`. Original-message flag updates are independent of sent-copy storage and draft removal.
 
+### SMTP submission and size limits
+
 #### RTCD021 — SMTP connections
 
 Establish an on-demand SMTP connection for each `send_message` operation using the administrator-configured server, port, and encryption mode. Support implicit TLS and mandatory STARTTLS in accordance with RFC 8314. Validate the server's TLS certificate and never fall back to an unencrypted connection if TLS negotiation fails.
@@ -365,6 +381,8 @@ Both limits default to `"auto"`; explicit numeric overrides are expressed in byt
 Both settings use the TOML string `"auto"` for automatic sizing under `RTCA007`. Resolve automatic values at startup as concrete byte limits, respecting the available resource budget. The effective numeric values, not the literal `auto` string, are used for enforcement, the derived WebSocket transport limit under `RTCD029`, and the login `server_config`. The previously approved SMTP server limit remains independently applicable.
 
 Expose the effective administrative values as `max_attachment_size` and `max_message_size` within `server_config` in the successful HTTPS login response. These values are read-only service limits, not account or client preferences. The backend remains authoritative for validation and enforcement.
+
+### Results, validation and implementation boundaries
 
 #### RTCD026 — SMTP submission result response
 
