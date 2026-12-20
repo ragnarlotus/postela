@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/kiliant/go-imap/imapclient"
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
@@ -27,7 +26,7 @@ func TestFinalizeSessionsAndMonitors(t *testing.T) {
 			return nil,errors.New("unexpected recovery")
 		},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
 		func()bool{return false})
 	if err!=nil {t.Fatal(err)}
 	defer func(){cancel();s.supervisor.workers.Wait()}()

@@ -46,7 +46,8 @@ func TestSessionCapabilityChangeDelivery(t *testing.T) {
 			case <-ctx.Done():
 			}
 		},
-		func(_ context.Context, _ session.Session, attachment session.Connection, _ websocket.MessageType, _ []byte) {
+		func(_ context.Context, _ session.Session, attachment session.Connection, request protocol.ClientRequest) {
+			if request.Operation!="probe" || request.InvalidParams {t.Error("unexpected request dispatch")}
 			if service.connections.send(attachment, []byte("probe")) != outboundAccepted {
 				t.Error("probe response rejected")
 			}
@@ -112,7 +113,7 @@ func TestSessionCapabilityChangeDelivery(t *testing.T) {
 	}
 	probe := func(conn *websocket.Conn) {
 		t.Helper()
-		if err := conn.Write(ctx, websocket.MessageText, []byte("probe")); err != nil { t.Fatal(err) }
+		if err := conn.Write(ctx, websocket.MessageText, []byte(testProbeRequest)); err != nil { t.Fatal(err) }
 		_, data, err := conn.Read(ctx)
 		if err != nil || string(data) != "probe" {
 			t.Fatalf("unexpected event or missing response: %s %v", data, err)

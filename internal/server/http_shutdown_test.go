@@ -27,7 +27,7 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){incoming<-struct{}{}},
+		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){incoming<-struct{}{}},
 		func()bool{return true})
 	if err!=nil {t.Fatal(err)}
 	// This fixture deliberately registers a session without IMAP admission
@@ -43,7 +43,7 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	})
 	if err!=nil {t.Fatal(err)}
 	defer conn.CloseNow()
-	if err:=conn.Write(ctx,websocket.MessageText,[]byte("probe"));err!=nil {t.Fatal(err)}
+	if err:=conn.Write(ctx,websocket.MessageText,[]byte(testProbeRequest));err!=nil {t.Fatal(err)}
 	select{case <-incoming:case <-ctx.Done():t.Fatal(ctx.Err())}
 	stopped:=make(chan struct{})
 	draining:=make(chan struct{})
@@ -80,7 +80,7 @@ func TestHTTPShutdownSharesDeadline(t *testing.T) {
 	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){incoming<-struct{}{}},
+		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){incoming<-struct{}{}},
 		func()bool{return true})
 	if err!=nil {t.Fatal(err)}
 	// This fixture deliberately registers a session without IMAP admission
@@ -96,7 +96,7 @@ func TestHTTPShutdownSharesDeadline(t *testing.T) {
 	})
 	if err!=nil {t.Fatal(err)}
 	defer conn.CloseNow()
-	if err:=conn.Write(ctx,websocket.MessageText,[]byte("probe"));err!=nil {t.Fatal(err)}
+	if err:=conn.Write(ctx,websocket.MessageText,[]byte(testProbeRequest));err!=nil {t.Fatal(err)}
 	select{case <-incoming:case <-ctx.Done():t.Fatal(ctx.Err())}
 	// The operation uses the entire budget. The client never reads or
 	// acknowledges a close frame, so another close timeout would be wrong.

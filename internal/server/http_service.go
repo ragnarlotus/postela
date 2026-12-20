@@ -42,9 +42,9 @@ type httpService struct {
 func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *slog.Logger,
 	openMonitor func(context.Context,string,string)(*imapclient.Client,error),
 	onRestored func(session.Session,*imapclient.Client),
-	receive func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte),
+	receive func(context.Context,session.Session,session.Connection,protocol.ClientRequest),
 	ready func()bool) (*httpService,error) {
-	if ctx==nil || db==nil || logger==nil || ready==nil || onRestored==nil {
+	if ctx==nil || db==nil || logger==nil || ready==nil || onRestored==nil || receive==nil {
 		return nil,fmt.Errorf("invalid HTTP service dependencies")
 	}
 	if err:=ctx.Err();err!=nil {return nil,err}
@@ -65,7 +65,13 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 	if err!=nil {return nil,err}
 	protection,err:=newLoginProtection(cfg,proxies,logger)
 	if err!=nil {return nil,err}
-	connections,err:=newWebSocketConnections(registry,cfg.Queues.MaxPendingResponses,receive)
+	// Keep wire-message handling at the transport boundary; the service's
+	// operation receiver sees only identifiable, parsed requests.
+	var connections *websocketConnections
+	connections,err=newWebSocketConnections(registry,cfg.Queues.MaxPendingResponses,
+		func(ctx context.Context, identity session.Session, attachment session.Connection, _ websocket.MessageType, body []byte) {
+			connections.receiveClientMessage(ctx,identity,attachment,body,logger,receive)
+		})
 	if err!=nil {return nil,err}
 	lifecycle:=new(session.AccountLifecycle)
 	monitors:=new(monitoring.Accounts)

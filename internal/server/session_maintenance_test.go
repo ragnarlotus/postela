@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/coder/websocket"
 	"github.com/kiliant/go-imap/imapclient"
 	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
@@ -28,7 +27,7 @@ func TestSessionExpirationReleasesExpiredSessions(t *testing.T) {
 	s, err := newHTTPService(ctx, cfg, db, slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(ctx context.Context, _, _ string) (*imapclient.Client,error) { return loginTestMonitor(t,ctx) },
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
 		func()bool{return false})
 	if err != nil {t.Fatal(err)}
 	defer func() {
@@ -253,7 +252,7 @@ func TestInactiveClientPreferenceDailyWorker(t *testing.T) {
 			return nil, errors.New("unexpected IMAP access")
 		},
 		func(session.Session, *imapclient.Client) {},
-		func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+		func(context.Context, session.Session, session.Connection, protocol.ClientRequest) {},
 		func() bool { return false })
 	if err != nil { t.Fatal(err) }
 	defer s.cancelWorkers()
@@ -332,7 +331,7 @@ func TestRuntimeMaintenanceRejectsInvalidInactivityRetention(t *testing.T) {
 				return nil, errors.New("unexpected IMAP access")
 			},
 			func(session.Session, *imapclient.Client) {},
-			func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+			func(context.Context, session.Session, session.Connection, protocol.ClientRequest) {},
 			func() bool { return false })
 		if err != nil { t.Fatal(err) }
 		err = s.startRuntimeMaintenance(testRuntimeBackups(t, db), 24*time.Hour, func([]session.Session) {})
@@ -362,7 +361,7 @@ func TestRuntimeMaintenanceSchedulesAndJoinsSQLiteBackups(t *testing.T) {
 			return nil, errors.New("unexpected IMAP access")
 		},
 		func(session.Session, *imapclient.Client) {},
-		func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+		func(context.Context, session.Session, session.Connection, protocol.ClientRequest) {},
 		func() bool { return false })
 	if err != nil { t.Fatal(err) }
 	defer func() {

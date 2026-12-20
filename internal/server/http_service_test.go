@@ -24,6 +24,8 @@ import (
 	"github.com/ragnarlotus/postela/internal/storage"
 )
 
+const testProbeRequest = `{"type":"request","operation":"probe"}`
+
 func testHTTPServiceConfig() config.Config {
 	cfg:=testLoginConfig()
 	cfg.Sessions.MaxSessions=config.ResourceLimit{Value:4}
@@ -55,6 +57,7 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	logger:=slog.New(slog.NewJSONHandler(io.Discard,nil))
 	var opened atomic.Int32
 	var ready atomic.Bool
+	requests := make(chan protocol.ClientRequest,8)
 	var service *httpService
 	var err error
 	service,err=newHTTPService(ctx,cfg,db,logger,
@@ -63,7 +66,8 @@ func TestHTTPServiceAssembly(t *testing.T) {
 			return loginTestMonitorWithCapabilities(t,ctx,"IMAP4rev1","NOTIFY","CONDSTORE","ENABLE","SORT","SORT=DISPLAY","THREAD=REFS","MOVE")
 		},
 		func(session.Session,*imapclient.Client){},
-		func(_ context.Context,_ session.Session,a session.Connection,_ websocket.MessageType,_ []byte){
+		func(_ context.Context,_ session.Session,a session.Connection,request protocol.ClientRequest){
+			requests <- request
 			if service.connections.send(a,[]byte("probe"))!=outboundAccepted {t.Error("response rejected")}
 		},ready.Load)
 	if err!=nil {t.Fatal(err)}
@@ -126,11 +130,59 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	}
 	_,data,err:=conn.Read(ctx)
 	if err!=nil||!strings.Contains(string(data),`"code":"special-folder-unavailable"`) {t.Fatalf("missing initial warning: %s %v",data,err)}
-	if err:=conn.Write(ctx,websocket.MessageText,[]byte("probe"));err!=nil {t.Fatal(err)}
-	_,data,err=conn.Read(ctx)
-	if err!=nil||string(data)!="probe" {t.Fatalf("dispatch callback: %s %v",data,err)}
 	s,err:=service.registry.Lookup(login.Token,session.TransportBearer,protocol.Version)
 	if err!=nil {t.Fatal(err)}
+	write := func(body string) {
+		t.Helper()
+		if err:=conn.Write(ctx,websocket.MessageText,[]byte(body));err!=nil {t.Fatal(err)}
+	}
+	expectFailure := func(body,code string) {
+		t.Helper()
+		write(body)
+		_,data,err := conn.Read(ctx)
+		if err!=nil || string(data)!=`{"type":"error","code":"`+code+`"}` {
+			t.Fatalf("validation response: %s (%v); want %s",data,err,code)
+		}
+	}
+	probe := func(body string, invalidParams bool) {
+		t.Helper()
+		write(body)
+		_,data,err := conn.Read(ctx)
+		if err!=nil || string(data)!="probe" {
+			t.Fatalf("unexpected acknowledgement or dispatch response: %s %v",data,err)
+		}
+		select {
+		case request := <-requests:
+			if request.Operation!="probe" || request.InvalidParams!=invalidParams {
+				t.Fatalf("unexpected parsed request: %+v",request)
+			}
+		case <-ctx.Done():
+			t.Fatal("request did not reach dispatcher boundary")
+		}
+	}
+	expectFailure(`{"type":"request"`,"invalid-json")
+	expectFailure(`{"type":"response","operation":"probe"}`,"invalid-message-type")
+	expectFailure(`{"type":"request"}`,"missing-operation")
+	expectFailure(`{"type":"context","data":{"folder_tree":true}}`,"invalid-context")
+	if state,err:=service.registry.PresentationContext(s.ID);err!=nil || state!=(session.PresentationContext{}) {
+		t.Fatal("invalid context changed a new session",err)
+	}
+	write(`{"type":"context","data":{"folder_tree":true,"folder_list":false,"quota":true}}`)
+	// The next request's response must be first: context updates neither
+	// acknowledge success nor initiate an automatic data query.
+	probe(testProbeRequest,false)
+	flags := protocol.ContextFlags{FolderTree:true,Quota:true}
+	pending,err:=service.registry.MarkPendingContexts(s.ID,flags)
+	if err!=nil || pending.Flags!=flags || pending.Pending.FolderTree==0 || pending.Pending.Quota==0 {
+		t.Fatal("valid context was not applied",err)
+	}
+	expectFailure(`{"type":"context","data":{"folder_tree":false,"folder_list":false,"quota":"true"}}`,"invalid-context")
+	if state,err:=service.registry.PresentationContext(s.ID);err!=nil || state!=pending {
+		t.Fatal("invalid replacement partially changed context",err)
+	}
+	// The receiver preserves identifiable requests even with invalid params;
+	// recognition and request-bound errors belong to the dispatcher.
+	probe(`{"type":"request","operation":"probe","params":null}`,true)
 	_ = conn.CloseNow()
 	select {
 	case <-ended:
@@ -153,9 +205,15 @@ func TestHTTPServiceAssembly(t *testing.T) {
 		capabilities.MessagesList.Sort.Default == nil || *capabilities.MessagesList.Sort.Default != (protocol.SortPreference{By:"sender_email",Direction:"asc"}) {
 		t.Fatal("reconnection did not project the current cache and saved sort fallback")
 	}
-	if err := conn.Write(ctx,websocket.MessageText,[]byte("probe")); err != nil {t.Fatal(err)}
-	_,data,err=conn.Read(ctx)
-	if err!=nil||string(data)!="probe" {t.Fatalf("old warning replayed or dispatch failed: %s %v",data,err)}
+	probe(testProbeRequest,false)
+	if state,err:=service.registry.PresentationContext(s.ID);err!=nil || state!=pending {
+		t.Fatal("reconnection reset retained presentation context",err)
+	}
+	write(`{"type":"context","data":null}`)
+	probe(testProbeRequest,false)
+	if state,err:=service.registry.PresentationContext(s.ID);err!=nil || state!=(session.PresentationContext{}) {
+		t.Fatal("null context did not discard all pending updates",err)
+	}
 	overrides,err:=storage.GetUserPreferenceOverrides(ctx,db,s.AccountID)
 	if err!=nil || string(overrides["sort"])!=`{"by":"sender_name","direction":"asc"}` {
 		t.Fatalf("effective fallback changed saved preference: %v %v",overrides,err)
@@ -189,7 +247,7 @@ func TestHTTPServiceRejectsUnresolvedPolicy(t *testing.T) {
 		service,err:=newHTTPService(ctx,cfg,db,logger,
 			func(context.Context,string,string)(*imapclient.Client,error){t.Error("startup called IMAP");return nil,nil},
 			func(session.Session,*imapclient.Client){},
-			func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+			func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
 			func()bool{return false})
 		if err==nil||service!=nil {t.Fatal("unresolved configuration accepted")}
 	}
@@ -222,7 +280,7 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 			s,err:=newHTTPService(ctx,cfg,openLoginTestDB(t),slog.New(slog.NewJSONHandler(io.Discard,nil)),
 				func(context.Context,string,string)(*imapclient.Client,error){t.Error("unexpected IMAP access");return nil,errors.New("unexpected IMAP access")},
 				func(session.Session,*imapclient.Client){},
-				func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+				func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
 				ready.Load)
 			if err!=nil {t.Fatal(err)}
 			defer s.cancelWorkers()
@@ -300,7 +358,7 @@ func TestHTTPServiceBindFailure(t *testing.T) {
 	s,err:=newHTTPService(context.Background(),cfg,openLoginTestDB(t),slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected IMAP access")},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,websocket.MessageType,[]byte){},
+		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
 		func()bool{return false})
 	if err!=nil {t.Fatal(err)}
 	defer s.cancelWorkers()
@@ -322,7 +380,7 @@ func TestHTTPServiceRunTransportFailure(t *testing.T) {
 					return nil, errors.New("unexpected IMAP access")
 				},
 				func(session.Session, *imapclient.Client) {},
-				func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte) {},
+				func(context.Context, session.Session, session.Connection, protocol.ClientRequest) {},
 				func() bool { return true })
 			if err != nil { t.Fatal(err) }
 			defer s.cancelWorkers()
