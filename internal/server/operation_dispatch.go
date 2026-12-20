@@ -44,6 +44,9 @@ type mixedOperationHandler func(context.Context,runSideEffect) protocol.Result
 // Rejections return a documented error result and no handler.
 type operationDefinition struct {
 	class operationClass
+	// An IMAP operation reserves one on-demand connection slot before
+	// execution. Local operations and shared monitoring do not consume it.
+	usesIMAP bool
 	prepare func(session.Session,session.Connection,json.RawMessage) (operationHandler,*protocol.Result)
 	prepareMixed func(session.Session,session.Connection,json.RawMessage) (mixedOperationHandler,*protocol.Result)
 }
@@ -53,6 +56,7 @@ type operationDefinition struct {
 type operationWork struct {
 	name string
 	class operationClass
+	usesIMAP bool
 	identity session.Session
 	attachment session.Connection
 	run operationHandler
@@ -105,7 +109,7 @@ func (d *operationDispatcher) receive(ctx context.Context,identity session.Sessi
 		d.reject(attachment,protocol.ErrorResponse(request.Operation,"invalid-params"))
 		return
 	}
-	work:=operationWork{name:request.Operation,class:definition.class,identity:identity,attachment:attachment}
+	work:=operationWork{name:request.Operation,class:definition.class,usesIMAP:definition.usesIMAP,identity:identity,attachment:attachment}
 	var failure *protocol.Result
 	if definition.class==mixedReadWriteOperation {
 		work.runMixed,failure=definition.prepareMixed(identity,attachment,request.Params)

@@ -16,7 +16,7 @@ func newEffectTestExecutor(t *testing.T,capacity int64,wait time.Duration) *side
 	t.Helper()
 	connections := newOperationTestConnections(t)
 	executor,err := newSideEffectExecutor(t.Context(),connections,slog.New(slog.NewJSONHandler(io.Discard,nil)),
-		config.ResourceLimit{Value:capacity},wait)
+		config.ResourceLimit{Value:capacity},wait,newOperationTestSlots(t,1))
 	if err != nil { t.Fatal(err) }
 	connections.onDetached = executor.discardAttachment
 	return executor
@@ -158,11 +158,11 @@ func TestSideEffectExecutorDisconnectAndReattach(t *testing.T) {
 func TestSideEffectExecutorRejectsUnresolvedLimits(t *testing.T) {
 	e:=newEffectTestExecutor(t,1,time.Minute)
 	for _,limit := range []config.ResourceLimit{{Automatic:true},{Value:0},{Value:-1}} {
-		if executor,err:=newSideEffectExecutor(t.Context(),e.connections,e.logger,limit,time.Second);err==nil || executor!=nil {
+		if executor,err:=newSideEffectExecutor(t.Context(),e.connections,e.logger,limit,time.Second,newOperationTestSlots(t,1));err==nil || executor!=nil {
 			t.Fatalf("invalid capacity accepted: %+v",limit)
 		}
 	}
-	if executor,err:=newSideEffectExecutor(t.Context(),e.connections,e.logger,config.ResourceLimit{Value:1},0);err==nil || executor!=nil {
+	if executor,err:=newSideEffectExecutor(t.Context(),e.connections,e.logger,config.ResourceLimit{Value:1},0,newOperationTestSlots(t,1));err==nil || executor!=nil {
 		t.Fatal("invalid wait accepted")
 	}
 }

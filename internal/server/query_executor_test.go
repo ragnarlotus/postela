@@ -15,7 +15,7 @@ import (
 func newQueryTestExecutor(t *testing.T,capacity int64) *queryExecutor {
 	t.Helper()
 	connections := newOperationTestConnections(t)
-	e,err := newQueryExecutor(t.Context(),connections,slog.New(slog.NewJSONHandler(io.Discard,nil)),config.ResourceLimit{Value:capacity})
+	e,err := newQueryExecutor(t.Context(),connections,slog.New(slog.NewJSONHandler(io.Discard,nil)),config.ResourceLimit{Value:capacity},newOperationTestSlots(t,capacity))
 	if err != nil { t.Fatal(err) }
 	connections.onDetached = e.discardAttachment
 	return e
@@ -96,10 +96,10 @@ func TestQueryExecutorRetainsOnlyLatestPending(t *testing.T) {
 	if !e.submit(queryTestWork(current,"list",queryTestResult("latest"))) { t.Fatal("latest pending rejected") }
 	if !e.submit(queryTestWork(current,"quota",queryTestResult("independent"))) { t.Fatal("independent pending rejected") }
 	expectOperationTestSignal(t,canceled)
-	e.mu.Lock()
+	e.slots.mu.Lock()
 	state:=e.sessions[current.identity.ID]
 	running,pending:=state.running,len(state.pending)
-	e.mu.Unlock()
+	e.slots.mu.Unlock()
 	if running!=1 || pending!=2 { t.Fatalf("retained running=%d pending=%d; want one running and two distinct pending",running,pending) }
 	e.stopAdmission()
 	close(release)
@@ -175,7 +175,7 @@ func TestQueryExecutorSupersedesDuringResponseEncoding(t *testing.T) {
 func TestQueryExecutorRejectsUnresolvedLimits(t *testing.T) {
 	e:=newQueryTestExecutor(t,1)
 	for _,limit:=range []config.ResourceLimit{{Automatic:true},{Value:0},{Value:-1}} {
-		if executor,err:=newQueryExecutor(t.Context(),e.connections,e.logger,limit);err==nil || executor!=nil {
+		if executor,err:=newQueryExecutor(t.Context(),e.connections,e.logger,limit,newOperationTestSlots(t,1));err==nil || executor!=nil {
 			t.Fatalf("invalid capacity accepted: %+v",limit)
 		}
 	}

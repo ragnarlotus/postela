@@ -46,7 +46,7 @@ func TestOperationDispatcherValidationAndClassification(t *testing.T) {
 		return func(ctx context.Context,_ runSideEffect)protocol.Result{return handler(ctx)},nil
 	}
 	definitions:=map[string]operationDefinition{
-		"query":{class:replaceableQuery,prepare:prepare},
+		"query":{class:replaceableQuery,usesIMAP:true,prepare:prepare},
 		"mutation":{class:sideEffectingOperation,prepare:prepare},
 		"mixed":{class:mixedReadWriteOperation,prepareMixed:prepareMixed},
 	}
@@ -80,7 +80,7 @@ func TestOperationDispatcherValidationAndClassification(t *testing.T) {
 		dispatcher.receive(ctx,identity,attachment,protocol.ClientRequest{Operation:tc.name})
 		if len(submitted)!=before+1 {t.Fatal("valid request not submitted exactly once")}
 		got:=submitted[len(submitted)-1]
-		if got.name!=tc.name || got.class!=tc.class || got.identity!=identity || got.attachment!=attachment {
+		if got.name!=tc.name || got.class!=tc.class || got.identity!=identity || got.attachment!=attachment || got.usesIMAP!=(tc.name=="query") {
 			t.Fatal("incorrect execution handoff")
 		}
 		if tc.class==mixedReadWriteOperation {
