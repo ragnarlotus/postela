@@ -67,6 +67,8 @@ type registryEntry struct {
 	attaching   bool
 	generation  uint64
 	initialPreferences InitialPreferenceDiagnostics
+	presentation PresentationContext
+	contextRevision uint64
 	expirationTimer *time.Timer
 }
 
@@ -390,6 +392,7 @@ func (r *Registry) removeEntry(id ID, entry *registryEntry) {
 	r.cancelExpiration(entry)
 	entry.password = ""
 	entry.initialPreferences = InitialPreferenceDiagnostics{}
+	entry.presentation = PresentationContext{}
 	delete(r.entries, id)
 }
 
