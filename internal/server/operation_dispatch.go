@@ -1,0 +1,151 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"maps"
+
+	"github.com/coder/websocket"
+	"github.com/ragnarlotus/postela/internal/protocol"
+	"github.com/ragnarlotus/postela/internal/session"
+)
+
+// operationClass is the explicit RTCA030 execution classification of an
+// operation. The execution layer uses it for supersession and FIFO handling.
+type operationClass uint8
+
+const (
+	replaceableQuery operationClass = iota + 1
+	sideEffectingOperation
+	mixedReadWriteOperation
+)
+
+// operationHandler runs with the execution layer's lifetime context, not
+// the WebSocket reader's context. A mixed operation must preserve any
+// initiated side effect even when its display result becomes obsolete.
+type operationHandler func(context.Context) protocol.Result
+
+// operationDefinition binds a static operation name to its classification
+// and parameter preparation. prepare validates locally and binds the
+// validated input to a handler; it must not perform I/O or side effects.
+// Rejections return a documented error result and no handler.
+type operationDefinition struct {
+	class operationClass
+	prepare func(session.Session,session.Connection,json.RawMessage) (operationHandler,*protocol.Result)
+}
+
+// operationWork is the validated handoff to the per-session execution layer.
+// Neither this work nor its response may migrate to a later attachment.
+type operationWork struct {
+	name string
+	class operationClass
+	identity session.Session
+	attachment session.Connection
+	run operationHandler
+}
+
+// operationDispatcher owns request recognition and parameter validation. Its
+// definitions are fixed at assembly time; there is no runtime registration.
+// submit promptly hands valid work to the execution layer, which owns limits,
+// supersession, execution lifetime and delivery of its completed result.
+type operationDispatcher struct {
+	connections *websocketConnections
+	logger *slog.Logger
+	definitions map[string]operationDefinition
+	submit func(operationWork)
+}
+
+func newOperationDispatcher(connections *websocketConnections,logger *slog.Logger,
+	definitions map[string]operationDefinition,submit func(operationWork)) (*operationDispatcher,error) {
+	if connections==nil || connections.registry==nil || logger==nil || submit==nil {
+		return nil,fmt.Errorf("invalid operation dispatcher dependencies")
+	}
+	for name,definition := range definitions {
+		if name=="" || name=="unknown" || definition.prepare==nil ||
+			definition.class<replaceableQuery || definition.class>mixedReadWriteOperation {
+			return nil,fmt.Errorf("invalid operation definition %q",name)
+		}
+	}
+	return &operationDispatcher{
+		connections:connections,logger:logger,definitions:maps.Clone(definitions),submit:submit,
+	},nil
+}
+
+// receive is the typed callback supplied to the authenticated WebSocket
+// reader. Check recognition before envelope parameters: an unknown name
+// must always use the fixed "unknown" response operation, not client input.
+func (d *operationDispatcher) receive(ctx context.Context,identity session.Session,
+	attachment session.Connection,request protocol.ClientRequest) {
+	if ctx.Err()!=nil || identity.ID!=attachment.SessionID || !d.connections.registry.IsAttached(attachment) {
+		return
+	}
+	definition,known := d.definitions[request.Operation]
+	if !known {
+		d.reject(attachment,protocol.ErrorResponse("unknown","unknown-operation"))
+		return
+	}
+	if request.InvalidParams {
+		d.reject(attachment,protocol.ErrorResponse(request.Operation,"invalid-params"))
+		return
+	}
+	handler,failure := definition.prepare(identity,attachment,request.Params)
+	if ctx.Err()!=nil || !d.connections.registry.IsAttached(attachment) {
+		return
+	}
+	if failure!=nil {
+		// Treat inconsistent internal definitions as internal failures, not
+		// invented application validation codes.
+		if handler!=nil || failure.Type!="error" || len(failure.Code)==0 {
+			d.invalidPreparation(attachment,request.Operation)
+			return
+		}
+		for _,code := range failure.Code {
+			if code=="" {
+				d.invalidPreparation(attachment,request.Operation)
+				return
+			}
+		}
+		d.reject(attachment,protocol.NewResponse(request.Operation,*failure))
+		return
+	}
+	if handler==nil {
+		d.invalidPreparation(attachment,request.Operation)
+		return
+	}
+	d.submit(operationWork{name:request.Operation,class:definition.class,identity:identity,attachment:attachment,run:handler})
+}
+
+func (d *operationDispatcher) reject(attachment session.Connection,response protocol.Response) {
+	d.logger.Warn("WebSocket request rejected","subsystem","websocket","operation",response.Operation,"code",response.Result.Code)
+	d.connections.sendOperationResponse(attachment,response,d.logger)
+}
+
+func (d *operationDispatcher) invalidPreparation(attachment session.Connection,operation string) {
+	d.logger.Error("invalid operation preparation result","subsystem","websocket","operation",operation)
+	d.connections.failAttachment(attachment)
+}
+
+// sendOperationResponse is the common response handoff for dispatch errors
+// and future execution results. No response is written directly to a socket.
+func (m *websocketConnections) sendOperationResponse(attachment session.Connection,response protocol.Response,logger *slog.Logger) outboundEnqueueResult {
+	body,err:=json.Marshal(response)
+	if err!=nil {
+		logger.Error("WebSocket operation response encoding failed","subsystem","websocket","operation",response.Operation)
+		m.failAttachment(attachment)
+		return outboundUnavailable
+	}
+	return m.send(attachment,body)
+}
+
+// failAttachment closes only the exact affected transport on an unexpected
+// internal error. The authenticated session retains its reconnection eligibility.
+func (m *websocketConnections) failAttachment(attachment session.Connection) {
+	m.mu.Lock()
+	current,ok:=m.active[attachment.SessionID]
+	m.mu.Unlock()
+	if ok && current.attachment==attachment {
+		current.queue.requestClose(websocket.StatusInternalError)
+	}
+}

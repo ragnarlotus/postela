@@ -57,7 +57,8 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	logger:=slog.New(slog.NewJSONHandler(io.Discard,nil))
 	var opened atomic.Int32
 	var ready atomic.Bool
-	requests := make(chan protocol.ClientRequest,8)
+	workReady := make(chan operationWork,8)
+	var dispatcher *operationDispatcher
 	var service *httpService
 	var err error
 	service,err=newHTTPService(ctx,cfg,db,logger,
@@ -66,10 +67,26 @@ func TestHTTPServiceAssembly(t *testing.T) {
 			return loginTestMonitorWithCapabilities(t,ctx,"IMAP4rev1","NOTIFY","CONDSTORE","ENABLE","SORT","SORT=DISPLAY","THREAD=REFS","MOVE")
 		},
 		func(session.Session,*imapclient.Client){},
-		func(_ context.Context,_ session.Session,a session.Connection,request protocol.ClientRequest){
-			requests <- request
-			if service.connections.send(a,[]byte("probe"))!=outboundAccepted {t.Error("response rejected")}
+		func(ctx context.Context,identity session.Session,a session.Connection,request protocol.ClientRequest){
+			dispatcher.receive(ctx,identity,a,request)
 		},ready.Load)
+	if err!=nil {t.Fatal(err)}
+	// Assemble a static probe definition; only the test goroutine executes
+	// accepted work, simulating the future per-session executor.
+	dispatcher,err=newOperationDispatcher(service.connections,logger,map[string]operationDefinition{
+		"probe":{
+			class:replaceableQuery,
+			prepare:func(_ session.Session,_ session.Connection,params json.RawMessage)(operationHandler,*protocol.Result){
+				if params!=nil {
+					var object map[string]json.RawMessage
+					if json.Unmarshal(params,&object)!=nil || len(object)!=0 {
+						return nil,&protocol.Result{Type:"error",Code:protocol.ResultCodes{"invalid-params"}}
+					}
+				}
+				return func(context.Context) protocol.Result {return protocol.Result{Type:"success",Data:"probe"}},nil
+			},
+		},
+	},func(work operationWork){workReady<-work})
 	if err!=nil {t.Fatal(err)}
 	if service.login.imapTimeout!=time.Second {t.Fatal("login handler did not receive configured IMAP timeout")}
 	defer func(){cancel();service.supervisor.workers.Wait()}()
@@ -144,20 +161,36 @@ func TestHTTPServiceAssembly(t *testing.T) {
 			t.Fatalf("validation response: %s (%v); want %s",data,err,code)
 		}
 	}
-	probe := func(body string, invalidParams bool) {
+	probe := func(body string) {
 		t.Helper()
 		write(body)
-		_,data,err := conn.Read(ctx)
-		if err!=nil || string(data)!="probe" {
-			t.Fatalf("unexpected acknowledgement or dispatch response: %s %v",data,err)
-		}
 		select {
-		case request := <-requests:
-			if request.Operation!="probe" || request.InvalidParams!=invalidParams {
-				t.Fatalf("unexpected parsed request: %+v",request)
+		case work := <-workReady:
+			if work.name!="probe" || work.class!=replaceableQuery || work.identity!=s {
+				t.Fatalf("unexpected classified work: %+v",work)
+			}
+			result:=work.run(ctx)
+			if service.connections.sendOperationResponse(work.attachment,protocol.NewResponse(work.name,result),logger)!=outboundAccepted {
+				t.Fatal("probe result rejected")
 			}
 		case <-ctx.Done():
-			t.Fatal("request did not reach dispatcher boundary")
+			t.Fatal("request did not reach execution boundary")
+		}
+		_,data,err := conn.Read(ctx)
+		if err!=nil || string(data)!=`{"type":"response","operation":"probe","result":{"type":"success","data":"probe"}}` {
+			t.Fatalf("unexpected acknowledgement or dispatch response: %s %v",data,err)
+		}
+	}
+	expectRequestFailure := func(body,operation,code string) {
+		t.Helper()
+		write(body)
+		_,data,err:=conn.Read(ctx)
+		if err!=nil || string(data)!=`{"type":"response","operation":"`+operation+`","result":{"type":"error","code":"`+code+`"}}` {
+			t.Fatalf("request rejection: %s (%v); want %s",data,err,code)
+		}
+		select {
+		case work:=<-workReady:t.Fatalf("rejected request reached execution: %s",work.name)
+		default:
 		}
 	}
 	expectFailure(`{"type":"request"`,"invalid-json")
@@ -170,7 +203,7 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	write(`{"type":"context","data":{"folder_tree":true,"folder_list":false,"quota":true}}`)
 	// The next request's response must be first: context updates neither
 	// acknowledge success nor initiate an automatic data query.
-	probe(testProbeRequest,false)
+	probe(testProbeRequest)
 	flags := protocol.ContextFlags{FolderTree:true,Quota:true}
 	pending,err:=service.registry.MarkPendingContexts(s.ID,flags)
 	if err!=nil || pending.Flags!=flags || pending.Pending.FolderTree==0 || pending.Pending.Quota==0 {
@@ -180,9 +213,12 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	if state,err:=service.registry.PresentationContext(s.ID);err!=nil || state!=pending {
 		t.Fatal("invalid replacement partially changed context",err)
 	}
-	// The receiver preserves identifiable requests even with invalid params;
-	// recognition and request-bound errors belong to the dispatcher.
-	probe(`{"type":"request","operation":"probe","params":null}`,true)
+	// Identifiable requests receive request-bound failures. Unknown
+	// operation recognition precedes even malformed parameter envelopes.
+	expectRequestFailure(`{"type":"request","operation":"not-an-operation","params":null}`,"unknown","unknown-operation")
+	expectRequestFailure(`{"type":"request","operation":"probe","params":null}`,"probe","invalid-params")
+	expectRequestFailure(`{"type":"request","operation":"probe","params":{"unexpected":true}}`,"probe","invalid-params")
+	probe(`{"type":"request","operation":"probe","params":{}}`)
 	_ = conn.CloseNow()
 	select {
 	case <-ended:
@@ -205,12 +241,12 @@ func TestHTTPServiceAssembly(t *testing.T) {
 		capabilities.MessagesList.Sort.Default == nil || *capabilities.MessagesList.Sort.Default != (protocol.SortPreference{By:"sender_email",Direction:"asc"}) {
 		t.Fatal("reconnection did not project the current cache and saved sort fallback")
 	}
-	probe(testProbeRequest,false)
+	probe(testProbeRequest)
 	if state,err:=service.registry.PresentationContext(s.ID);err!=nil || state!=pending {
 		t.Fatal("reconnection reset retained presentation context",err)
 	}
 	write(`{"type":"context","data":null}`)
-	probe(testProbeRequest,false)
+	probe(testProbeRequest)
 	if state,err:=service.registry.PresentationContext(s.ID);err!=nil || state!=(session.PresentationContext{}) {
 		t.Fatal("null context did not discard all pending updates",err)
 	}
