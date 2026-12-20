@@ -38,7 +38,12 @@ func runWebSocketIO(conn *websocket.Conn, queue *outboundQueue,
 			case <-queue.stopped:
 				return
 			default:
-				receive(ctx, kind, data)
+				// Keep reading until terminal closure so WebSocket control
+				// frames still work, but dispatch no more application data
+				// once the queue has been sealed for graceful shutdown.
+				if queue.accepting() {
+					receive(ctx, kind, data)
+				}
 			}
 		}
 	}()
@@ -54,8 +59,14 @@ func runWebSocketIO(conn *websocket.Conn, queue *outboundQueue,
 			select {
 			case <-queue.stopped:
 				return
-			case message := <-queue.messages:
-				// Stop rather than drain after a terminal signal.
+			case message, ok := <-queue.messages:
+				if !ok {
+					// The sealed channel is empty and every earlier Write
+					// completed. Only now initiate the selected close.
+					queue.finishDrain()
+					return
+				}
+				// Stop rather than drain after an immediate terminal signal.
 				select {
 				case <-queue.stopped:
 					return

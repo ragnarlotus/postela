@@ -82,9 +82,28 @@ func TestWebSocketShutdownDeadlineDoesNotClaimCompletion(t *testing.T) {
 	q,err:=newOutboundQueue(config.ResourceLimit{Value:1})
 	if err!=nil {t.Fatal(err)}
 	if !m.register(&activeWebSocket{identity:s,attachment:attachment,queue:q}){t.Fatal("attachment not registered")}
-	ctx,cancel:=context.WithCancel(context.Background())
+	parent,stop:=context.WithTimeout(t.Context(),5*time.Second)
+	defer stop()
+	ctx,cancel:=context.WithCancel(parent)
+	defer cancel()
+	done:=make(chan error,1)
+	go func(){done<-m.shutdown(ctx)}()
+	// No writer is installed in this fixture. Wait until shutdown seals
+	// the queue, then expire the budget while terminal closure is pending.
+	select {
+	case _,ok:=<-q.messages:
+		if ok {t.Fatal("unexpected message in empty queue")}
+	case <-parent.Done():t.Fatal("shutdown never sealed queue")
+	}
+	select {
+	case <-q.stopped:t.Fatal("graceful drain stopped before writer completion")
+	default:
+	}
 	cancel()
-	if err:=m.shutdown(ctx);!errors.Is(err,context.Canceled){t.Fatal("unfinished shutdown reported as complete")}
+	select {
+	case err:=<-done:if !errors.Is(err,context.Canceled){t.Fatal("unfinished shutdown reported as complete")}
+	case <-parent.Done():t.Fatal("shutdown ignored cancelled deadline")
+	}
 	if q.closeStatus()!=4003 {t.Fatal("shutdown signal missing")}
 	if m.send(attachment,[]byte("late"))!=outboundUnavailable {t.Fatal("closing queue accepted data")}
 	if m.closeSession(s.ID,4002) || q.closeStatus()!=4003 {t.Fatal("terminal reason changed")}

@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+
+	"github.com/coder/websocket"
 )
 
 // websocketTransport retains the actual HTTP/1.x hijacked transport only
@@ -79,6 +81,11 @@ func (m *websocketConnections) checkDrainedLocked() {
 func (m *websocketConnections) forceTransportClose() {
 	m.mu.Lock()
 	m.forcingClose=true
+	// A stalled graceful writer must not keep accepting or draining work
+	// after the shared deadline. Preserve any earlier terminal reason.
+	for _, current := range m.active {
+		current.queue.requestClose(websocket.StatusCode(4003))
+	}
 	conns:=make([]net.Conn,0,len(m.transports))
 	for _,conn:=range m.transports {
 		if conn!=nil {conns=append(conns,conn)}

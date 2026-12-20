@@ -85,3 +85,93 @@ func TestOutboundQueueRejectsUnresolvedCapacity(t *testing.T) {
 		}
 	}
 }
+
+func TestOutboundQueueGracefulDrain(t *testing.T) {
+	q, err := newOutboundQueue(config.ResourceLimit{Value: 2})
+	if err != nil { t.Fatal(err) }
+	if q.enqueue([]byte("first")) != outboundAccepted || q.enqueue([]byte("second")) != outboundAccepted {
+		t.Fatal("queue setup failed")
+	}
+	if !q.requestDrain(4003) || q.accepting() || q.requestDrain(4003) {
+		t.Fatal("graceful drain did not permanently seal admission")
+	}
+	if q.enqueue([]byte("late")) != outboundUnavailable {
+		t.Fatal("sealed queue accepted new data or reported saturation")
+	}
+	select {
+	case <-q.stopped: t.Fatal("writer stopped before draining accepted messages")
+	default:
+	}
+	for _, want := range []string{"first", "second"} {
+		message, ok := <-q.messages
+		if !ok || string(message) != want {
+			t.Fatalf("drained message: %q, want %q", message, want)
+		}
+	}
+	if _, ok := <-q.messages; ok {
+		t.Fatal("more data after sealed queue was exhausted")
+	}
+	q.finishDrain()
+	select {
+	case <-q.stopped:
+	default: t.Fatal("completed drain did not signal terminal closure")
+	}
+	if q.closeStatus() != 4003 || q.requestClose(4002) {
+		t.Fatal("completed drain lost its terminal reason")
+	}
+}
+
+func TestOutboundQueueImmediateClosePreemptsGracefulDrain(t *testing.T) {
+	for _, before := range []bool{false,true} {
+		q, err := newOutboundQueue(config.ResourceLimit{Value: 1})
+		if err != nil { t.Fatal(err) }
+		if before {
+			if !q.requestClose(4002) || q.requestDrain(4003) {
+				t.Fatal("graceful closure replaced an earlier terminal reason")
+			}
+		} else {
+			if !q.requestDrain(4003) || !q.requestClose(4002) {
+				t.Fatal("revocation did not interrupt graceful drain")
+			}
+		}
+		q.finishDrain()
+		if q.closeStatus() != 4002 || q.accepting() {
+			t.Fatal("revocation reason was not preserved")
+		}
+	}
+}
+
+func TestOutboundQueueConcurrentProducersAndDrain(t *testing.T) {
+	const producers = 32
+	q, err := newOutboundQueue(config.ResourceLimit{Value: producers})
+	if err != nil { t.Fatal(err) }
+	var workers sync.WaitGroup
+	results := make(chan outboundEnqueueResult, producers)
+	start := make(chan struct{})
+	for i:=0;i<producers;i++ {
+		workers.Add(1)
+		go func(){
+			defer workers.Done()
+			<-start
+			results<-q.enqueue([]byte("message"))
+		}()
+	}
+	close(start)
+	if !q.requestDrain(4003) { t.Fatal("could not seal the queue") }
+	workers.Wait()
+	close(results)
+	accepted := 0
+	for result := range results {
+		switch result {
+		case outboundAccepted: accepted++
+		case outboundUnavailable:
+		default: t.Fatal("sealing an adequately sized queue caused saturation")
+		}
+	}
+	drained := 0
+	for range q.messages { drained++ }
+	if drained != accepted {
+		t.Fatalf("sealed queue retained %d of %d accepted messages",drained,accepted)
+	}
+	q.finishDrain()
+}

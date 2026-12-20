@@ -38,9 +38,10 @@ func (s *httpService) shutdownHTTP(ctx context.Context, server *http.Server, sto
 	operationErr:=drainOperations(ctx)
 	loginErr:=<-loginDone
 
-	// Do not give each phase its own full timeout. In particular, if the
-	// operation budget is exhausted the WebSocket index forces transports
-	// closed instead of waiting for another library handshake timeout.
+	// Seal queue admission after operation response handoff and allow each
+	// writer to finish its accepted messages before attempting closure. All
+	// phases share the same deadline; an exhausted budget forces transports
+	// closed rather than waiting for another library handshake timeout.
 	websocketErr:=s.connections.shutdown(ctx)
 	httpErr:=<-httpDone
 	return errors.Join(operationErr,loginErr,websocketErr,httpErr)

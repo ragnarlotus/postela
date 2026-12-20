@@ -68,13 +68,13 @@ The initial release follows the approved development sequence below. Phases may 
 - Opaque in-memory session registry, credential and protocol binding, admission limits, exact-generation attachment lifecycle, calculated retention and event-driven expiry.
 - Per-account lifecycle coordination; independent login IP limits, trusted-proxy resolution, origin and HTTPS enforcement, credential transport and CORS.
 - Integrated HTTPS login handler with independent IMAP authentication, preference resolution, monitor admission and token delivery.
-- HTTP routes, liveness and readiness, validated HTTP/TLS transport preparation, listener binding, service-lifetime runner and coordinated shutdown, with owned operation admission and drain.
+- HTTP routes, liveness and readiness, validated HTTP/TLS transport preparation, listener binding, service-lifetime runner and coordinated shutdown, with owned operation admission and drain followed by outbound WebSocket delivery before close.
 - Runtime maintenance and finalization of sessions and monitors.
 
 **Remaining**
 
 - Wire the assembled service, resource resolution, readiness and intentional shutdown into the executable.
-- Finish explicit logout and delivery of queued responses before a graceful WebSocket close.
+- Implement explicit logout, including its response-before-close sequence.
 - Validate the complete service in a real deployment; the current executable is still initialization-only.
 
 ### 05 — WebSocket and operation execution
@@ -136,7 +136,7 @@ Perform relevant unit and integration tests throughout development, not only in 
 
 ## Immediate next work
 
-1. Complete graceful WebSocket response delivery during shutdown; start implementing the approved production operation definitions using managed IMAP reservations where required.
+1. Implement explicit logout and start implementing the approved production operation definitions using managed IMAP reservations where required.
 2. Integrate capability observations from independent operation connections and define operation-specific deadlines.
 3. Continue the agreed functional sequence and integrate notification-driven state updates.
 
