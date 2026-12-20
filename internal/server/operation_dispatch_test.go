@@ -40,10 +40,15 @@ func TestOperationDispatcherValidationAndClassification(t *testing.T) {
 			return protocol.Result{Type:"success"}
 		},nil
 	}
+	prepareMixed:=func(s session.Session,a session.Connection,params json.RawMessage)(mixedOperationHandler,*protocol.Result){
+		handler,failure:=prepare(s,a,params)
+		if failure!=nil {return nil,failure}
+		return func(ctx context.Context,_ runSideEffect)protocol.Result{return handler(ctx)},nil
+	}
 	definitions:=map[string]operationDefinition{
 		"query":{class:replaceableQuery,prepare:prepare},
 		"mutation":{class:sideEffectingOperation,prepare:prepare},
-		"mixed":{class:mixedReadWriteOperation,prepare:prepare},
+		"mixed":{class:mixedReadWriteOperation,prepareMixed:prepareMixed},
 	}
 	var submitted []operationWork
 	dispatcher,err:=newOperationDispatcher(connections,logger,definitions,func(work operationWork){submitted=append(submitted,work)})
@@ -75,9 +80,12 @@ func TestOperationDispatcherValidationAndClassification(t *testing.T) {
 		dispatcher.receive(ctx,identity,attachment,protocol.ClientRequest{Operation:tc.name})
 		if len(submitted)!=before+1 {t.Fatal("valid request not submitted exactly once")}
 		got:=submitted[len(submitted)-1]
-		if got.name!=tc.name || got.class!=tc.class || got.identity!=identity || got.attachment!=attachment || got.run==nil {
+		if got.name!=tc.name || got.class!=tc.class || got.identity!=identity || got.attachment!=attachment {
 			t.Fatal("incorrect execution handoff")
 		}
+		if tc.class==mixedReadWriteOperation {
+			if got.runMixed==nil || got.run!=nil {t.Fatal("mixed operation lacked explicit phase handler")}
+		} else if got.run==nil || got.runMixed!=nil {t.Fatal("simple operation received mixed handler")}
 	}
 	if prepared!=4 || len(submitted)!=3 || executed!=0 {t.Fatal("dispatch performed execution or lost valid work")}
 	select {
@@ -85,7 +93,11 @@ func TestOperationDispatcherValidationAndClassification(t *testing.T) {
 	default:
 	}
 	for _,work:=range submitted {
-		if result:=work.run(ctx);result.Type!="success" {t.Fatal("prepared handler did not run")}
+		var result protocol.Result
+		if work.class==mixedReadWriteOperation {
+			result=work.runMixed(ctx,func(func(context.Context))bool{return false})
+		} else {result=work.run(ctx)}
+		if result.Type!="success" {t.Fatal("prepared handler did not run")}
 	}
 	if executed!=3 {t.Fatal("handler execution was not deferred to the caller")}
 	if !registry.Detach(attachment,time.Minute) {t.Fatal("detach failed")}
@@ -116,11 +128,16 @@ func TestOperationDispatcherRejectsInvalidDefinitions(t *testing.T) {
 	if err!=nil {t.Fatal(err)}
 	logger:=slog.New(slog.NewJSONHandler(io.Discard,nil))
 	prepare:=func(session.Session,session.Connection,json.RawMessage)(operationHandler,*protocol.Result){return nil,nil}
+	prepareMixed:=func(session.Session,session.Connection,json.RawMessage)(mixedOperationHandler,*protocol.Result){return nil,nil}
 	for _,definitions:=range []map[string]operationDefinition{
 		{"":{class:replaceableQuery,prepare:prepare}},
 		{"unknown":{class:replaceableQuery,prepare:prepare}},
 		{"query":{prepare:prepare}},
 		{"query":{class:replaceableQuery}},
+		{"mixed":{class:mixedReadWriteOperation,prepare:prepare}},
+		{"mixed":{class:mixedReadWriteOperation,prepare:prepare,prepareMixed:prepareMixed}},
+		{"query":{class:replaceableQuery,prepareMixed:prepareMixed}},
+		{"mutation":{class:sideEffectingOperation,prepare:prepare,prepareMixed:prepareMixed}},
 	}{
 		if d,err:=newOperationDispatcher(connections,logger,definitions,func(operationWork){});err==nil || d!=nil {
 			t.Fatal("invalid operation registry accepted")

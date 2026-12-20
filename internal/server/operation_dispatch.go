@@ -22,10 +22,21 @@ const (
 	mixedReadWriteOperation
 )
 
-// operationHandler runs with the execution layer's lifetime context, not
-// the WebSocket reader's context. A mixed operation must preserve any
-// initiated side effect even when its display result becomes obsolete.
+// operationHandler runs with the execution layer's chosen lifetime
+// context, not the WebSocket reader's context.
 type operationHandler func(context.Context) protocol.Result
+
+// runSideEffect executes one logical side effect synchronously, if it is
+// still authorized to start. Its service-lifetime context is unaffected by
+// display supersession or transport loss. The bool reports whether the
+// effect was admitted, not whether it succeeded.
+type runSideEffect func(func(context.Context)) bool
+
+// mixedOperationHandler uses the cancelable display context for reads and
+// calls runSideEffect for every state-changing phase, including its required
+// synchronization and failure handling. Do not retain the callback or
+// execute an effect asynchronously outside the handler.
+type mixedOperationHandler func(context.Context,runSideEffect) protocol.Result
 
 // operationDefinition binds a static operation name to its classification
 // and parameter preparation. prepare validates locally and binds the
@@ -34,6 +45,7 @@ type operationHandler func(context.Context) protocol.Result
 type operationDefinition struct {
 	class operationClass
 	prepare func(session.Session,session.Connection,json.RawMessage) (operationHandler,*protocol.Result)
+	prepareMixed func(session.Session,session.Connection,json.RawMessage) (mixedOperationHandler,*protocol.Result)
 }
 
 // operationWork is the validated handoff to the per-session execution layer.
@@ -44,6 +56,7 @@ type operationWork struct {
 	identity session.Session
 	attachment session.Connection
 	run operationHandler
+	runMixed mixedOperationHandler
 }
 
 // operationDispatcher owns request recognition and parameter validation. Its
@@ -63,8 +76,10 @@ func newOperationDispatcher(connections *websocketConnections,logger *slog.Logge
 		return nil,fmt.Errorf("invalid operation dispatcher dependencies")
 	}
 	for name,definition := range definitions {
-		if name=="" || name=="unknown" || definition.prepare==nil ||
-			definition.class<replaceableQuery || definition.class>mixedReadWriteOperation {
+		if name=="" || name=="unknown" ||
+			definition.class<replaceableQuery || definition.class>mixedReadWriteOperation ||
+			(definition.class==mixedReadWriteOperation && (definition.prepareMixed==nil || definition.prepare!=nil)) ||
+			(definition.class!=mixedReadWriteOperation && (definition.prepare==nil || definition.prepareMixed!=nil)) {
 			return nil,fmt.Errorf("invalid operation definition %q",name)
 		}
 	}
@@ -90,14 +105,20 @@ func (d *operationDispatcher) receive(ctx context.Context,identity session.Sessi
 		d.reject(attachment,protocol.ErrorResponse(request.Operation,"invalid-params"))
 		return
 	}
-	handler,failure := definition.prepare(identity,attachment,request.Params)
+	work:=operationWork{name:request.Operation,class:definition.class,identity:identity,attachment:attachment}
+	var failure *protocol.Result
+	if definition.class==mixedReadWriteOperation {
+		work.runMixed,failure=definition.prepareMixed(identity,attachment,request.Params)
+	} else {
+		work.run,failure=definition.prepare(identity,attachment,request.Params)
+	}
 	if ctx.Err()!=nil || !d.connections.registry.IsAttached(attachment) {
 		return
 	}
 	if failure!=nil {
 		// Treat inconsistent internal definitions as internal failures, not
 		// invented application validation codes.
-		if handler!=nil || failure.Type!="error" || len(failure.Code)==0 {
+		if work.run!=nil || work.runMixed!=nil || failure.Type!="error" || len(failure.Code)==0 {
 			d.invalidPreparation(attachment,request.Operation)
 			return
 		}
@@ -110,11 +131,11 @@ func (d *operationDispatcher) receive(ctx context.Context,identity session.Sessi
 		d.reject(attachment,protocol.NewResponse(request.Operation,*failure))
 		return
 	}
-	if handler==nil {
+	if work.run==nil && work.runMixed==nil {
 		d.invalidPreparation(attachment,request.Operation)
 		return
 	}
-	d.submit(operationWork{name:request.Operation,class:definition.class,identity:identity,attachment:attachment,run:handler})
+	d.submit(work)
 }
 
 func (d *operationDispatcher) reject(attachment session.Connection,response protocol.Response) {

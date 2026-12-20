@@ -13,11 +13,10 @@ import (
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
-// queryExecutor retains at most one relevant query per operation name in
-// each authenticated session. Superseded running work still occupies an
-// execution slot until it returns, even if its handler ignores cancellation.
-// The caller supplies resolved scheduling slots; the shared on-demand IMAP
-// connection limit and mixed-operation execution policy are separate.
+// queryExecutor retains at most one relevant display/query result per
+// operation name in each authenticated session. Superseded running work
+// still occupies a slot until it returns, including any started mixed
+// operation effect. The shared on-demand IMAP limit is separate.
 type queryExecutor struct {
 	ctx context.Context
 	connections *websocketConnections
@@ -59,8 +58,10 @@ func newQueryExecutor(ctx context.Context,connections *websocketConnections,logg
 // its successor can use any otherwise free execution slot. Pending queries
 // do not create goroutines waiting for resources.
 func (e *queryExecutor) submit(work operationWork) bool {
-	if work.class != replaceableQuery || work.run == nil || work.identity.ID != work.attachment.SessionID {
-		e.logger.Error("invalid replaceable query work","subsystem","operations","operation",work.name)
+	validRead := work.class == replaceableQuery && work.run != nil && work.runMixed == nil
+	validMixed := work.class == mixedReadWriteOperation && work.runMixed != nil && work.run == nil
+	if (!validRead && !validMixed) || work.identity.ID != work.attachment.SessionID {
+		e.logger.Error("invalid query work","subsystem","operations","operation",work.name)
 		e.connections.failAttachment(work.attachment)
 		return false
 	}
@@ -116,7 +117,14 @@ func (e *queryExecutor) execute(ctx context.Context,id session.ID,state *querySe
 	var encodingErr error
 	completed := false
 	if ctx.Err() == nil && e.connections.acceptsOperation(work.attachment) {
-		result := work.run(ctx)
+		var result protocol.Result
+		if work.class == mixedReadWriteOperation {
+			result = work.runMixed(ctx,func(effect func(context.Context)) bool {
+				return e.runEffect(ctx,state,item,effect)
+			})
+		} else {
+			result = work.run(ctx)
+		}
 		if ctx.Err() == nil {
 			// Potentially large response encoding does not hold a scheduler
 			// lock. Relevance must be checked again after encoding.
@@ -140,10 +148,27 @@ func (e *queryExecutor) execute(ctx context.Context,id session.ID,state *querySe
 	e.startLocked(id,state)
 }
 
-// discardAttachment cancels only the departing generation's read-only
-// queries. Obsolete running queries have already had cancellation requested;
-// they continue to occupy their slots until they return. A later attachment
-// can neither receive old results nor be canceled by the old callback.
+// runEffect is the mixed handler's explicit side-effect admission boundary.
+// A supersession or disconnect that wins this check prevents a new effect
+// from starting. Once admitted, the effect runs synchronously with the
+// service context, including any synchronization or safe outcome handling.
+// No handler or IMAP command runs while the scheduler lock is held.
+func (e *queryExecutor) runEffect(ctx context.Context,state *querySession,item *queryExecution,effect func(context.Context)) bool {
+	if effect == nil { return false }
+	e.mu.Lock()
+	allowed := state.latest[item.work.name] == item && ctx.Err() == nil &&
+		e.connections.acceptsOperation(item.work.attachment)
+	e.mu.Unlock()
+	if !allowed { return false }
+	effect(e.ctx)
+	return true
+}
+
+// discardAttachment cancels only the departing generation's display work.
+// Obsolete running queries have already had cancellation requested; an
+// admitted mixed side effect has its independent service context and still
+// occupies its slot until completion. A later attachment cannot receive old
+// results or be canceled by the old callback.
 func (e *queryExecutor) discardAttachment(attachment session.Connection) {
 	e.mu.Lock()
 	defer e.mu.Unlock()

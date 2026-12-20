@@ -59,7 +59,7 @@ func newSideEffectExecutor(ctx context.Context, connections *websocketConnection
 // independent of the pending limit. Validate the attachment again at actual
 // execution admission, not merely when the dispatcher prepared its handler.
 func (e *sideEffectExecutor) submit(work operationWork) bool {
-	if work.class != sideEffectingOperation || work.run == nil || work.identity.ID != work.attachment.SessionID {
+	if work.class != sideEffectingOperation || work.run == nil || work.runMixed != nil || work.identity.ID != work.attachment.SessionID {
 		e.logger.Error("invalid side-effect work","subsystem","operations","operation",work.name)
 		e.connections.failAttachment(work.attachment)
 		return false

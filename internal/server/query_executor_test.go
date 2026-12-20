@@ -180,3 +180,95 @@ func TestQueryExecutorRejectsUnresolvedLimits(t *testing.T) {
 		}
 	}
 }
+
+func mixedTestWork(current *activeWebSocket,name string,run mixedOperationHandler) operationWork {
+	return operationWork{name:name,class:mixedReadWriteOperation,identity:current.identity,attachment:current.attachment,runMixed:run}
+}
+
+func TestMixedOperationDoesNotStartObsoleteEffect(t *testing.T) {
+	e:=newQueryTestExecutor(t,1)
+	_,token:=registerOperationTestSession(t,e.connections)
+	current:=attachOperationTestSession(t,e.connections,token)
+	started,release,obsoleteEffect:=make(chan struct{}),make(chan struct{}),make(chan struct{})
+	admitted:=make(chan bool,1)
+	if !e.submit(mixedTestWork(current,"mixed",func(display context.Context,effect runSideEffect)protocol.Result{
+		close(started)
+		<-display.Done()
+		select { case <-release: case <-e.ctx.Done(): }
+		admitted<-effect(func(context.Context){close(obsoleteEffect)})
+		return protocol.Result{Type:"success",Data:"obsolete"}
+	})) {t.Fatal("initial mixed query rejected")}
+	expectOperationTestSignal(t,started)
+	discarded:=make(chan struct{})
+	if !e.submit(mixedTestWork(current,"mixed",func(context.Context,runSideEffect)protocol.Result{
+		close(discarded)
+		return protocol.Result{Type:"success",Data:"discarded pending"}
+	})) {t.Fatal("pending mixed query rejected")}
+	latestEffect:=make(chan struct{})
+	if !e.submit(mixedTestWork(current,"mixed",func(_ context.Context,effect runSideEffect)protocol.Result{
+		if !effect(func(context.Context){close(latestEffect)}) {return protocol.Result{Type:"error"}}
+		return protocol.Result{Type:"success",Data:"latest"}
+	})) {t.Fatal("replacement mixed query rejected")}
+	close(release)
+	drainQueryTestExecutor(t,e)
+	select {case got:=<-admitted: if got {t.Fatal("obsolete read admitted a new side effect")};default:t.Fatal("old handler did not finish")}
+	select {case <-obsoleteEffect:t.Fatal("obsolete side effect executed");default:}
+	select {case <-discarded:t.Fatal("superseded pending mixed work executed");default:}
+	expectOperationTestSignal(t,latestEffect)
+	expectOperationTestResponse(t,current,`{"type":"response","operation":"mixed","result":{"type":"success","data":"latest"}}`)
+	select {case body:=<-current.queue.messages:t.Fatalf("obsolete mixed result: %s",body);default:}
+}
+
+func TestMixedOperationPreservesAdmittedEffect(t *testing.T) {
+	for _,disconnect:=range []bool{false,true} {
+		name:="supersession"
+		if disconnect {name="disconnect"}
+		t.Run(name,func(t *testing.T){
+			e:=newQueryTestExecutor(t,2)
+			_,token:=registerOperationTestSession(t,e.connections)
+			old:=attachOperationTestSession(t,e.connections,token)
+			started,displayCanceled,release:=make(chan struct{}),make(chan struct{}),make(chan struct{})
+			synchronized:=make(chan bool,1)
+			secondAdmitted:=make(chan bool,1)
+			if !e.submit(mixedTestWork(old,"mixed",func(display context.Context,effect runSideEffect)protocol.Result{
+				if !effect(func(effectCtx context.Context){
+					close(started)
+					<-display.Done()
+					close(displayCanceled)
+					// An admitted effect must finish with its own lifetime,
+					// including required synchronization/error handling.
+					select {
+					case <-release: synchronized<-effectCtx.Err()==nil
+					case <-effectCtx.Done(): synchronized<-false
+					}
+				}) {return protocol.Result{Type:"error"}}
+				secondAdmitted<-effect(func(context.Context){})
+				return protocol.Result{Type:"success",Data:"old display"}
+			})) {t.Fatal("initial mixed query rejected")}
+			expectOperationTestSignal(t,started)
+			current:=old
+			if disconnect {
+				e.connections.unregister(old.attachment)
+				if !e.connections.registry.Detach(old.attachment,time.Minute) {t.Fatal("detach failed")}
+				current=attachOperationTestSession(t,e.connections,token)
+			}
+			if !e.submit(mixedTestWork(current,"mixed",func(context.Context,runSideEffect)protocol.Result{
+				return protocol.Result{Type:"success",Data:"new display"}
+			})) {t.Fatal("replacement mixed query rejected")}
+			expectOperationTestSignal(t,displayCanceled)
+			expectOperationTestResponse(t,current,`{"type":"response","operation":"mixed","result":{"type":"success","data":"new display"}}`)
+			e.stopAdmission()
+			ctx,cancel:=context.WithCancel(t.Context())
+			cancel()
+			if err:=e.drain(ctx);!errors.Is(err,context.Canceled) {t.Fatalf("drain ignored admitted effect: %v",err)}
+			close(release)
+			drainQueryTestExecutor(t,e)
+			select {case ok:=<-synchronized:if !ok {t.Fatal("display cancellation interrupted admitted effect")};default:t.Fatal("effect did not synchronize")}
+			select {case allowed:=<-secondAdmitted:if allowed {t.Fatal("obsolete work initiated another effect")};default:t.Fatal("handler did not finish")}
+			select {case body:=<-old.queue.messages:t.Fatalf("obsolete display response: %s",body);default:}
+			if disconnect {
+				select {case body:=<-current.queue.messages:t.Fatalf("old response replayed: %s",body);default:}
+			}
+		})
+	}
+}
