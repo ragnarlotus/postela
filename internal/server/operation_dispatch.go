@@ -131,8 +131,16 @@ func (d *operationDispatcher) invalidPreparation(attachment session.Connection,o
 // and future execution results. No response is written directly to a socket.
 func (m *websocketConnections) sendOperationResponse(attachment session.Connection,response protocol.Response,logger *slog.Logger) outboundEnqueueResult {
 	body,err:=json.Marshal(response)
+	return m.sendEncodedOperationResponse(attachment,response.Operation,body,err,logger)
+}
+
+// Query executors can encode outside their admission lock, then check whether
+// the result is still relevant before handing off the bytes or reporting an
+// encoding failure. Superseded results must not affect the transport.
+func (m *websocketConnections) sendEncodedOperationResponse(attachment session.Connection,operation string,
+	body []byte,err error,logger *slog.Logger) outboundEnqueueResult {
 	if err!=nil {
-		logger.Error("WebSocket operation response encoding failed","subsystem","websocket","operation",response.Operation)
+		logger.Error("WebSocket operation response encoding failed","subsystem","websocket","operation",operation)
 		m.failAttachment(attachment)
 		return outboundUnavailable
 	}
