@@ -29,6 +29,7 @@ type websocketConnections struct {
 	receive func(context.Context, session.Session, session.Connection, websocket.MessageType, []byte)
 	// Configured during HTTP service assembly before starting admission.
 	resolveCapabilities func(session.Session) (protocol.SessionCapabilities, error)
+	onDetached func(session.Connection)
 }
 
 type activeWebSocket struct {
@@ -72,10 +73,37 @@ func (m *websocketConnections) register(current *activeWebSocket) bool {
 
 func (m *websocketConnections) unregister(attachment session.Connection) {
 	m.mu.Lock()
+	current, ok := m.active[attachment.SessionID]
+	if !ok || current.attachment != attachment {
+		m.mu.Unlock()
+		return
+	}
+	delete(m.active,attachment.SessionID)
+	m.checkDrainedLocked()
+	m.mu.Unlock()
+
+	// The operation layer has its own lock. Never call it while holding
+	// the transport index lock, or while holding the registry lock.
+	if m.onDetached != nil {
+		m.onDetached(attachment)
+	}
+}
+
+// acceptsOperation checks the exact active transport, including terminal
+// queue signals and registry revocation. A removed transport cannot start
+// queued work even before the registry's detach callback runs.
+func (m *websocketConnections) acceptsOperation(attachment session.Connection) bool {
+	m.mu.Lock()
 	defer m.mu.Unlock()
-	if current, ok := m.active[attachment.SessionID]; ok && current.attachment == attachment {
-		delete(m.active,attachment.SessionID)
-		m.checkDrainedLocked()
+	current, ok := m.active[attachment.SessionID]
+	if !ok || current.attachment != attachment || !m.registry.IsAttached(attachment) {
+		return false
+	}
+	select {
+	case <-current.queue.stopped:
+		return false
+	default:
+		return true
 	}
 }
 
