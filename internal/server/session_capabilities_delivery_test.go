@@ -46,11 +46,10 @@ func TestSessionCapabilityChangeDelivery(t *testing.T) {
 			case <-ctx.Done():
 			}
 		},
-		func(_ context.Context, _ session.Session, attachment session.Connection, request protocol.ClientRequest) {
-			if request.Operation!="probe" || request.InvalidParams {t.Error("unexpected request dispatch")}
-			if service.connections.send(attachment, []byte("probe")) != outboundAccepted {
-				t.Error("probe response rejected")
-			}
+		testLocalQueryLimit, map[string]operationDefinition{
+			"probe": {class: replaceableQuery, prepare: func(session.Session, session.Connection, json.RawMessage) (operationHandler, *protocol.Result) {
+				return func(context.Context) protocol.Result { return protocol.Result{Type: "success", Data: "probe"} }, nil
+			}},
 		}, func() bool { return true })
 	if err != nil { t.Fatal(err) }
 	defer func() { cancel(); service.supervisor.workers.Wait() }()
@@ -115,7 +114,7 @@ func TestSessionCapabilityChangeDelivery(t *testing.T) {
 		t.Helper()
 		if err := conn.Write(ctx, websocket.MessageText, []byte(testProbeRequest)); err != nil { t.Fatal(err) }
 		_, data, err := conn.Read(ctx)
-		if err != nil || string(data) != "probe" {
+		if err != nil || string(data) != `{"type":"response","operation":"probe","result":{"type":"success","data":"probe"}}` {
 			t.Fatalf("unexpected event or missing response: %s %v", data, err)
 		}
 	}

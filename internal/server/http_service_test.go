@@ -26,11 +26,16 @@ import (
 
 const testProbeRequest = `{"type":"request","operation":"probe"}`
 
+var testLocalQueryLimit = config.ResourceLimit{Value: 2}
+
 func testHTTPServiceConfig() config.Config {
 	cfg:=testLoginConfig()
 	cfg.Sessions.MaxSessions=config.ResourceLimit{Value:4}
 	cfg.Sessions.MaxSessionsPerAccount=2
 	cfg.Queues.MaxPendingResponses=config.ResourceLimit{Value:4}
+	cfg.Queues.MaxPendingOperations=config.ResourceLimit{Value:4}
+	cfg.IMAP.MaxConnectionsPerSession=config.ResourceLimit{Value:2}
+	cfg.Queues.MaxWaitSeconds=15
 	cfg.Authentication.MaxFailedAttemptsPerIP=3
 	cfg.Authentication.AttemptWindowSeconds=600
 	cfg.Authentication.BlockDurationSeconds=60
@@ -57,36 +62,31 @@ func TestHTTPServiceAssembly(t *testing.T) {
 	logger:=slog.New(slog.NewJSONHandler(io.Discard,nil))
 	var opened atomic.Int32
 	var ready atomic.Bool
-	workReady := make(chan operationWork,8)
-	var dispatcher *operationDispatcher
-	var service *httpService
-	var err error
-	service,err=newHTTPService(ctx,cfg,db,logger,
-		func(ctx context.Context,_ string,_ string)(*imapclient.Client,error){
-			opened.Add(1)
-			return loginTestMonitorWithCapabilities(t,ctx,"IMAP4rev1","NOTIFY","CONDSTORE","ENABLE","SORT","SORT=DISPLAY","THREAD=REFS","MOVE")
-		},
-		func(session.Session,*imapclient.Client){},
-		func(ctx context.Context,identity session.Session,a session.Connection,request protocol.ClientRequest){
-			dispatcher.receive(ctx,identity,a,request)
-		},ready.Load)
-	if err!=nil {t.Fatal(err)}
-	// Assemble a static probe definition; only the test goroutine executes
-	// accepted work, simulating the future per-session executor.
-	dispatcher,err=newOperationDispatcher(service.connections,logger,map[string]operationDefinition{
+	executed := make(chan session.Session,8)
+	definitions:=map[string]operationDefinition{
 		"probe":{
 			class:replaceableQuery,
-			prepare:func(_ session.Session,_ session.Connection,params json.RawMessage)(operationHandler,*protocol.Result){
+			prepare:func(identity session.Session,_ session.Connection,params json.RawMessage)(operationHandler,*protocol.Result){
 				if params!=nil {
 					var object map[string]json.RawMessage
 					if json.Unmarshal(params,&object)!=nil || len(object)!=0 {
 						return nil,&protocol.Result{Type:"error",Code:protocol.ResultCodes{"invalid-params"}}
 					}
 				}
-				return func(context.Context) protocol.Result {return protocol.Result{Type:"success",Data:"probe"}},nil
+				return func(context.Context) protocol.Result {
+					executed<-identity
+					return protocol.Result{Type:"success",Data:"probe"}
+				},nil
 			},
 		},
-	},func(work operationWork){workReady<-work})
+	}
+	service,err:=newHTTPService(ctx,cfg,db,logger,
+		func(ctx context.Context,_ string,_ string)(*imapclient.Client,error){
+			opened.Add(1)
+			return loginTestMonitorWithCapabilities(t,ctx,"IMAP4rev1","NOTIFY","CONDSTORE","ENABLE","SORT","SORT=DISPLAY","THREAD=REFS","MOVE")
+		},
+		func(session.Session,*imapclient.Client){},
+		testLocalQueryLimit,definitions,ready.Load)
 	if err!=nil {t.Fatal(err)}
 	if service.login.imapTimeout!=time.Second {t.Fatal("login handler did not receive configured IMAP timeout")}
 	defer func(){cancel();service.supervisor.workers.Wait()}()
@@ -165,14 +165,8 @@ func TestHTTPServiceAssembly(t *testing.T) {
 		t.Helper()
 		write(body)
 		select {
-		case work := <-workReady:
-			if work.name!="probe" || work.class!=replaceableQuery || work.identity!=s {
-				t.Fatalf("unexpected classified work: %+v",work)
-			}
-			result:=work.run(ctx)
-			if service.connections.sendOperationResponse(work.attachment,protocol.NewResponse(work.name,result),logger)!=outboundAccepted {
-				t.Fatal("probe result rejected")
-			}
+		case identity := <-executed:
+			if identity!=s { t.Fatal("probe executed for the wrong session") }
 		case <-ctx.Done():
 			t.Fatal("request did not reach execution boundary")
 		}
@@ -189,7 +183,7 @@ func TestHTTPServiceAssembly(t *testing.T) {
 			t.Fatalf("request rejection: %s (%v); want %s",data,err,code)
 		}
 		select {
-		case work:=<-workReady:t.Fatalf("rejected request reached execution: %s",work.name)
+		case <-executed:t.Fatal("rejected request reached execution")
 		default:
 		}
 	}
@@ -270,6 +264,10 @@ func TestHTTPServiceRejectsUnresolvedPolicy(t *testing.T) {
 	for _,change:=range []func(*config.Config){
 		func(c *config.Config){c.Sessions.MaxSessions=config.ResourceLimit{Automatic:true}},
 		func(c *config.Config){c.Queues.MaxPendingResponses=config.ResourceLimit{Automatic:true}},
+		func(c *config.Config){c.Queues.MaxPendingOperations=config.ResourceLimit{Automatic:true}},
+		func(c *config.Config){c.IMAP.MaxConnectionsPerSession=config.ResourceLimit{Automatic:true}},
+		func(c *config.Config){c.Queues.MaxWaitSeconds=0},
+		func(c *config.Config){c.Queues.MaxWaitSeconds=9223372037},
 		func(c *config.Config){c.IMAP.ReconnectIntervalMS=nil},
 		func(c *config.Config){c.IMAP.ReconnectTimeoutMS=nil},
 		func(c *config.Config){c.WebSocket.ConnectTimeoutMS=nil},
@@ -283,7 +281,7 @@ func TestHTTPServiceRejectsUnresolvedPolicy(t *testing.T) {
 		service,err:=newHTTPService(ctx,cfg,db,logger,
 			func(context.Context,string,string)(*imapclient.Client,error){t.Error("startup called IMAP");return nil,nil},
 			func(session.Session,*imapclient.Client){},
-			func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
+			testLocalQueryLimit, nil,
 			func()bool{return false})
 		if err==nil||service!=nil {t.Fatal("unresolved configuration accepted")}
 	}
@@ -316,7 +314,7 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 			s,err:=newHTTPService(ctx,cfg,openLoginTestDB(t),slog.New(slog.NewJSONHandler(io.Discard,nil)),
 				func(context.Context,string,string)(*imapclient.Client,error){t.Error("unexpected IMAP access");return nil,errors.New("unexpected IMAP access")},
 				func(session.Session,*imapclient.Client){},
-				func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
+				testLocalQueryLimit, nil,
 				ready.Load)
 			if err!=nil {t.Fatal(err)}
 			defer s.cancelWorkers()
@@ -333,19 +331,9 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 			stop, requestStop := context.WithCancel(context.Background())
 			done := make(chan struct{})
 			var runErr error
-			stopped := false
-			drained := false
 			go func() {
 				defer close(done)
-				runErr = s.runHTTPTransport(stop, server, listener, backups,
-					func([]session.Session) {},
-					func() { stopped = true },
-					func(context.Context) error {
-						if !stopped { return errors.New("operation admission not stopped") }
-						if s.workerCtx.Err() != nil { return errors.New("workers cancelled before operation drain") }
-						drained = true
-						return nil
-					})
+				runErr = s.runHTTPTransport(stop, server, listener, backups, func([]session.Session) {})
 			}()
 			t.Cleanup(func() {
 				requestStop()
@@ -372,7 +360,8 @@ func TestHTTPServiceBindTransport(t *testing.T) {
 			select {
 			case <-done:
 				if runErr != nil { t.Fatal(runErr) }
-				if !stopped || !drained { t.Fatal("operation shutdown callbacks not completed") }
+				if !s.queries.stopped || !s.effects.stopped { t.Fatal("operation admission not stopped") }
+				if err:=s.drainOperations(ctx);err!=nil {t.Fatal("operation drain did not complete:",err)}
 				if s.workerCtx.Err() == nil { t.Fatal("workers still running") }
 				if s.maintenanceDone == nil { t.Fatal("maintenance did not start") }
 				select {
@@ -394,7 +383,7 @@ func TestHTTPServiceBindFailure(t *testing.T) {
 	s,err:=newHTTPService(context.Background(),cfg,openLoginTestDB(t),slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected IMAP access")},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
+		testLocalQueryLimit, nil,
 		func()bool{return false})
 	if err!=nil {t.Fatal(err)}
 	defer s.cancelWorkers()
@@ -416,7 +405,7 @@ func TestHTTPServiceRunTransportFailure(t *testing.T) {
 					return nil, errors.New("unexpected IMAP access")
 				},
 				func(session.Session, *imapclient.Client) {},
-				func(context.Context, session.Session, session.Connection, protocol.ClientRequest) {},
+				testLocalQueryLimit, nil,
 				func() bool { return true })
 			if err != nil { t.Fatal(err) }
 			defer s.cancelWorkers()
@@ -436,18 +425,15 @@ func TestHTTPServiceRunTransportFailure(t *testing.T) {
 			case "listener":
 				if err := listener.Close(); err != nil { t.Fatal(err) }
 			}
-			stopped, drained := false, false
-			err = s.runHTTPTransport(ctx, server, listener, backups, onExpired,
-				func() { stopped = true },
-				func(context.Context) error { drained = true; return nil })
+			err = s.runHTTPTransport(ctx, server, listener, backups, onExpired)
 			if err == nil { t.Fatal("transport failure reported as success") }
 			if failure != "listener" {
-				if stopped || drained || s.maintenanceDone != nil {
+				if s.queries.stopped || s.effects.stopped || s.maintenanceDone != nil {
 					t.Fatal("started runtime after failed maintenance initialization")
 				}
 			} else {
 				if !errors.Is(err, net.ErrClosed) { t.Fatalf("listener failure not preserved: %v", err) }
-				if !stopped || !drained || s.workerCtx.Err() == nil {
+				if !s.queries.stopped || !s.effects.stopped || s.workerCtx.Err() == nil {
 					t.Fatal("listener failure did not shut down the service")
 				}
 				select {

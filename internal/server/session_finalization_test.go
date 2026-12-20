@@ -26,7 +26,7 @@ func TestFinalizeSessionsAndMonitors(t *testing.T) {
 			return nil,errors.New("unexpected recovery")
 		},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
+		testLocalQueryLimit, nil,
 		func()bool{return false})
 	if err!=nil {t.Fatal(err)}
 	defer func(){cancel();s.supervisor.workers.Wait()}()

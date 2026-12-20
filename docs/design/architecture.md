@@ -207,7 +207,7 @@ The library's Close handshake has fixed internal five-second write and receive t
 
 ### Session and monitoring ownership
 
-The HTTP service owns the registry, account lifecycle coordinator, monitor supervisor and active transport index. Construction requires resolved runtime policy and callbacks and performs no network I/O.
+The HTTP service owns the registry, account lifecycle coordinator, monitor supervisor, active transport index, shared IMAP reservations, both operation executors and the static dispatcher. Construction requires resolved runtime policy, a separate resolved local-query execution bound, static operation definitions and monitoring callbacks; it performs no network I/O. The transport dispatches parsed requests into the owning executor by classification. Detaching an exact attachment notifies both executors. The transport runner stops both operation admissions together and drains them under the service shutdown deadline before closing WebSockets and cancelling workers.
 
 - The registry stores token digests and in-memory credentials; transport and protocol binding, admission limits and attachment generation are immutable for the session.
 - Use exact resolved account email as the key for lifecycle coordination, independent of the protocol-specific IMAP/SMTP username. Serialize final admission and monitoring ownership transitions under account lifecycle leases, without holding the registry state lock during database I/O. Do not wait under a lease for recovery or draining work that needs the same lease.
