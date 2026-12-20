@@ -63,10 +63,12 @@ func connect(ctx context.Context, server config.ResolvedMailServer, options imap
 	// A PREAUTH greeting must never bypass independent authentication.
 	if client.State() != imapclient.StateNotAuthenticated {
 		_ = client.Close()
+		<-client.Done()
 		return nil, fmt.Errorf("%w: expected an unauthenticated IMAP session", ErrConnectionFailed)
 	}
 	if err := ctx.Err(); err != nil {
 		_ = client.Close()
+		<-client.Done()
 		return nil, fmt.Errorf("%w: %w", ErrConnectionFailed, err)
 	}
 	return client, nil

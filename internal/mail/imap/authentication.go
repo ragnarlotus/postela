@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	wireimap "github.com/kiliant/go-imap"
 	"github.com/kiliant/go-imap/imapclient"
@@ -27,13 +28,17 @@ func authenticate(ctx context.Context, server config.ResolvedMailServer, passwor
 	}
 	// The command prelude may perform synchronous writes. Close the
 	// transport on cancellation as well as relying on command Wait.
-	stop := context.AfterFunc(ctx, func() { _ = client.Close() })
-	defer stop()
+	closeClient := sync.OnceFunc(func() {
+		_ = client.Close()
+		<-client.Done()
+	})
+	stop := context.AfterFunc(ctx, closeClient)
 
 	success := false
 	defer func() {
+		stop()
 		if !success {
-			_ = client.Close()
+			closeClient()
 		}
 	}()
 
