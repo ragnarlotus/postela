@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"sync"
 
 	"github.com/ragnarlotus/postela/internal/config"
 	"github.com/ragnarlotus/postela/internal/protocol"
@@ -16,14 +15,16 @@ import (
 // queryExecutor retains at most one relevant display/query result per
 // operation name in each authenticated session. Superseded running work
 // still occupies a slot until it returns, including any started mixed
-// operation effect. The shared on-demand IMAP limit is separate.
+// operation effect. Declared IMAP queries additionally reserve a shared
+// on-demand connection slot before promotion. Independent local query
+// work has its own existing execution bound and does not occupy IMAP slots.
 type queryExecutor struct {
 	ctx context.Context
 	connections *websocketConnections
 	logger *slog.Logger
-	capacity int
+	localCapacity int
 
-	mu sync.Mutex
+	slots *imapOperationSlots
 	sessions map[session.ID]*querySession
 	stopped bool
 	drained chan struct{}
@@ -33,6 +34,7 @@ type querySession struct {
 	latest map[string]*queryExecution
 	pending []*queryExecution
 	running int
+	localRunning int
 }
 
 type queryExecution struct {
@@ -42,15 +44,20 @@ type queryExecution struct {
 }
 
 func newQueryExecutor(ctx context.Context,connections *websocketConnections,logger *slog.Logger,
-	limit config.ResourceLimit) (*queryExecutor,error) {
-	if ctx == nil || connections == nil || logger == nil || limit.Automatic ||
+	limit config.ResourceLimit,slots *imapOperationSlots) (*queryExecutor,error) {
+	if ctx == nil || connections == nil || logger == nil || slots == nil || limit.Automatic ||
 		limit.Value <= 0 || uint64(limit.Value) > uint64(^uint(0)>>1) {
 		return nil,fmt.Errorf("invalid query executor dependencies or limits")
 	}
-	return &queryExecutor{
-		ctx:ctx,connections:connections,logger:logger,capacity:int(limit.Value),
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	if slots.queries!=nil {return nil,fmt.Errorf("query executor already configured")}
+	e:=&queryExecutor{
+		ctx:ctx,connections:connections,logger:logger,localCapacity:int(limit.Value),slots:slots,
 		sessions:make(map[session.ID]*querySession),drained:make(chan struct{}),
-	},nil
+	}
+	slots.queries=e
+	return e,nil
 }
 
 // submit replaces only earlier accepted queries of the same name and
@@ -65,8 +72,8 @@ func (e *queryExecutor) submit(work operationWork) bool {
 		e.connections.failAttachment(work.attachment)
 		return false
 	}
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.slots.mu.Lock()
+	defer e.slots.mu.Unlock()
 	if e.stopped || e.ctx.Err() != nil || !e.connections.acceptsOperation(work.attachment) {
 		return false
 	}
@@ -93,13 +100,26 @@ func (e *queryExecutor) submit(work operationWork) bool {
 // startLocked promotes retained queries only when an execution slot is
 // available. It never waits on the handler or transport.
 func (e *queryExecutor) startLocked(id session.ID,state *querySession) {
-	for state.running < e.capacity && len(state.pending) > 0 {
-		item := state.pending[0]
-		state.pending = slices.Delete(state.pending,0,1)
+	for index:=0;index<len(state.pending); {
+		item := state.pending[index]
 		if e.ctx.Err() != nil || !e.connections.acceptsOperation(item.work.attachment) {
+			state.pending = slices.Delete(state.pending,index,index+1)
 			delete(state.latest,item.work.name)
 			continue
 		}
+		if item.work.usesIMAP {
+			if !e.slots.tryAcquireLocked(id) {
+				index++
+				continue
+			}
+		} else {
+			if state.localRunning>=e.localCapacity {
+				index++
+				continue
+			}
+			state.localRunning++
+		}
+		state.pending = slices.Delete(state.pending,index,index+1)
 		ctx,cancel := context.WithCancel(e.ctx)
 		item.cancel = cancel
 		state.running++
@@ -133,8 +153,8 @@ func (e *queryExecutor) execute(ctx context.Context,id session.ID,state *querySe
 		}
 	}
 
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.slots.mu.Lock()
+	defer e.slots.mu.Unlock()
 	if state.latest[work.name] == item {
 		// Check and enqueue under the same lock as supersession. Once the
 		// response enters the outbound queue it is no longer unfinished work.
@@ -145,7 +165,12 @@ func (e *queryExecutor) execute(ctx context.Context,id session.ID,state *querySe
 	}
 	item.cancel()
 	state.running--
-	e.startLocked(id,state)
+	if work.usesIMAP {
+		e.slots.releaseLocked(id)
+	} else {
+		state.localRunning--
+		e.startLocked(id,state)
+	}
 }
 
 // runEffect is the mixed handler's explicit side-effect admission boundary.
@@ -155,10 +180,10 @@ func (e *queryExecutor) execute(ctx context.Context,id session.ID,state *querySe
 // No handler or IMAP command runs while the scheduler lock is held.
 func (e *queryExecutor) runEffect(ctx context.Context,state *querySession,item *queryExecution,effect func(context.Context)) bool {
 	if effect == nil { return false }
-	e.mu.Lock()
+	e.slots.mu.Lock()
 	allowed := state.latest[item.work.name] == item && ctx.Err() == nil &&
 		e.connections.acceptsOperation(item.work.attachment)
-	e.mu.Unlock()
+	e.slots.mu.Unlock()
 	if !allowed { return false }
 	effect(e.ctx)
 	return true
@@ -170,8 +195,8 @@ func (e *queryExecutor) runEffect(ctx context.Context,state *querySession,item *
 // occupies its slot until completion. A later attachment cannot receive old
 // results or be canceled by the old callback.
 func (e *queryExecutor) discardAttachment(attachment session.Connection) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.slots.mu.Lock()
+	defer e.slots.mu.Unlock()
 	state := e.sessions[attachment.SessionID]
 	if state == nil { return }
 	for name,item := range state.latest {
@@ -193,8 +218,8 @@ func (e *queryExecutor) checkDrainedLocked() {
 }
 
 func (e *queryExecutor) stopAdmission() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.slots.mu.Lock()
+	defer e.slots.mu.Unlock()
 	e.stopped = true
 	e.checkDrainedLocked()
 }

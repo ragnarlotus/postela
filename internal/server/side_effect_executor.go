@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/ragnarlotus/postela/internal/config"
@@ -14,16 +13,17 @@ import (
 )
 
 // sideEffectExecutor serializes accepted side effects per authenticated
-// session. Different sessions can execute concurrently; the shared lock
-// protects only admission, ownership and queue transitions, not handlers.
+// session. Different sessions can execute concurrently. A work item is
+// pending until it owns both the FIFO execution slot and any required IMAP
+// reservation; the configured capacity and wait budget cover that interval.
 type sideEffectExecutor struct {
 	ctx context.Context
 	connections *websocketConnections
 	logger *slog.Logger
 	capacity int
 	wait time.Duration
+	slots *imapOperationSlots
 
-	mu sync.Mutex
 	sessions map[session.ID]*sideEffectSession
 	stopped bool
 	outstanding int
@@ -42,136 +42,154 @@ type queuedEffect struct {
 }
 
 // The assembly owner supplies a resolved positive capacity, the configured
-// wait duration, and a service lifetime context independent of WebSockets.
+// wait duration, a shared IMAP gate and a service lifetime context independent
+// of WebSockets.
 func newSideEffectExecutor(ctx context.Context, connections *websocketConnections, logger *slog.Logger,
-	limit config.ResourceLimit, wait time.Duration) (*sideEffectExecutor,error) {
-	if ctx == nil || connections == nil || logger == nil || limit.Automatic ||
+	limit config.ResourceLimit, wait time.Duration,slots *imapOperationSlots) (*sideEffectExecutor,error) {
+	if ctx == nil || connections == nil || logger == nil || slots == nil || limit.Automatic ||
 		limit.Value <= 0 || uint64(limit.Value) > uint64(^uint(0)>>1) || wait <= 0 {
 		return nil,fmt.Errorf("invalid side-effect executor dependencies or limits")
 	}
-	return &sideEffectExecutor{
-		ctx:ctx,connections:connections,logger:logger,capacity:int(limit.Value),wait:wait,
+	slots.mu.Lock()
+	defer slots.mu.Unlock()
+	if slots.effects!=nil {return nil,fmt.Errorf("side-effect executor already configured")}
+	e:=&sideEffectExecutor{
+		ctx:ctx,connections:connections,logger:logger,capacity:int(limit.Value),wait:wait,slots:slots,
 		sessions:make(map[session.ID]*sideEffectSession),drained:make(chan struct{}),
-	},nil
+	}
+	slots.effects=e
+	return e,nil
 }
 
-// submit never waits for a preceding handler. The worker's current slot is
-// independent of the pending limit. Validate the attachment again at actual
-// execution admission, not merely when the dispatcher prepared its handler.
+// submit never waits for a preceding handler or an IMAP resource. The
+// pending capacity excludes work already granted execution, not work
+// waiting for a shared connection slot.
 func (e *sideEffectExecutor) submit(work operationWork) bool {
 	if work.class != sideEffectingOperation || work.run == nil || work.runMixed != nil || work.identity.ID != work.attachment.SessionID {
 		e.logger.Error("invalid side-effect work","subsystem","operations","operation",work.name)
 		e.connections.failAttachment(work.attachment)
 		return false
 	}
-
-	e.mu.Lock()
+	e.slots.mu.Lock()
 	if e.stopped || e.ctx.Err() != nil || !e.connections.acceptsOperation(work.attachment) {
-		e.mu.Unlock()
+		e.slots.mu.Unlock()
 		return false
 	}
-	item := &queuedEffect{work:work,deadline:time.Now().Add(e.wait)}
 	id := work.identity.ID
 	state := e.sessions[id]
 	if state == nil {
-		state = &sideEffectSession{current:item}
+		state = &sideEffectSession{}
 		e.sessions[id] = state
-		e.outstanding++
-		e.mu.Unlock()
-		go e.execute(id,state)
-		return true
 	}
 	if len(state.pending) >= e.capacity {
-		e.mu.Unlock()
+		e.slots.mu.Unlock()
 		e.reject(work,"operation-queue-full")
 		return false
 	}
+	item := &queuedEffect{work:work,deadline:time.Now().Add(e.wait)}
 	state.pending = append(state.pending,item)
 	e.outstanding++
-	// Expiration is independent of the preceding operation's duration.
 	item.timer = time.AfterFunc(time.Until(item.deadline),func(){e.expire(id,state,item)})
-	e.mu.Unlock()
+	e.startLocked(id,state)
+	e.slots.mu.Unlock()
 	return true
 }
 
-// execute owns exactly one current slot per session and advances it in FIFO
-// order. Pending timers cannot remove a promoted item; the deadline is
-// checked again before invoking the handler. A started side effect is not
-// canceled when its WebSocket disconnects or when the wait deadline passes.
-func (e *sideEffectExecutor) execute(id session.ID,state *sideEffectSession) {
-	for {
-		e.mu.Lock()
-		item := state.current
-		// The successful active/deadline check is the execution admission
-		// boundary. A subsequent disconnect never cancels admitted work.
-		active := e.ctx.Err() == nil && e.connections.acceptsOperation(item.work.attachment)
-		expired := !time.Now().Before(item.deadline)
-		e.mu.Unlock()
-
-		if active {
-			if expired {
-				e.reject(item.work,"operation-queue-timeout")
-			} else {
-				result := item.work.run(e.ctx)
-				e.connections.sendOperationResponse(item.work.attachment,
-					protocol.NewResponse(item.work.name,result),e.logger)
-			}
-		}
-
-		e.mu.Lock()
-		e.completedLocked()
-		if len(state.pending) == 0 {
-			delete(e.sessions,id)
-			e.mu.Unlock()
+// startLocked examines the head of the FIFO only. A blocked IMAP effect
+// cannot be overtaken by a later effect even if the later one is local.
+// Expiration and disconnect discard pending work without executing it.
+func (e *sideEffectExecutor) startLocked(id session.ID,state *sideEffectSession) {
+	if state.current!=nil {return}
+	for len(state.pending)>0 {
+		item:=state.pending[0]
+		active:=e.ctx.Err()==nil && e.connections.acceptsOperation(item.work.attachment)
+		expired:=!time.Now().Before(item.deadline)
+		if active && !expired && item.work.usesIMAP && !e.slots.tryAcquireLocked(id) {
 			return
 		}
-		state.current = state.pending[0]
-		state.pending = slices.Delete(state.pending,0,1)
-		state.current.timer.Stop()
-		state.current.timer = nil
-		e.mu.Unlock()
+		state.pending=slices.Delete(state.pending,0,1)
+		item.timer.Stop()
+		item.timer=nil
+		if !active {
+			e.completedLocked()
+			continue
+		}
+		if expired {
+			// Deliver the small timeout response outside the admission lock.
+			go e.finishExpired(item)
+			continue
+		}
+		state.current=item
+		go e.execute(id,state,item)
+		return
 	}
+	delete(e.sessions,id)
+}
+
+func (e *sideEffectExecutor) execute(id session.ID,state *sideEffectSession,item *queuedEffect) {
+	// Promotion reserves resources; recheck the attachment and absolute wait
+	// deadline immediately before the handler, including goroutine scheduling.
+	if e.ctx.Err()==nil && e.connections.acceptsOperation(item.work.attachment) {
+		if !time.Now().Before(item.deadline) {
+			e.reject(item.work,"operation-queue-timeout")
+		} else {
+			result:=item.work.run(e.ctx)
+			e.connections.sendOperationResponse(item.work.attachment,protocol.NewResponse(item.work.name,result),e.logger)
+		}
+	}
+	e.slots.mu.Lock()
+	defer e.slots.mu.Unlock()
+	state.current=nil
+	if item.work.usesIMAP {
+		e.slots.releaseLocked(id)
+	} else {
+		e.startLocked(id,state)
+	}
+	e.completedLocked()
 }
 
 // expire removes only an item that is still pending. If promotion or
 // disconnection already removed it, the timer callback does nothing.
-// The outstanding count includes the error response handoff.
 func (e *sideEffectExecutor) expire(id session.ID,state *sideEffectSession,item *queuedEffect) {
-	e.mu.Lock()
-	if e.sessions[id] != state {
-		e.mu.Unlock()
+	e.slots.mu.Lock()
+	if e.sessions[id]!=state {
+		e.slots.mu.Unlock()
 		return
 	}
-	index := slices.Index(state.pending,item)
-	if index < 0 {
-		e.mu.Unlock()
+	index:=slices.Index(state.pending,item)
+	if index<0 {
+		e.slots.mu.Unlock()
 		return
 	}
-	state.pending = slices.Delete(state.pending,index,index+1)
-	e.mu.Unlock()
+	state.pending=slices.Delete(state.pending,index,index+1)
+	e.startLocked(id,state)
+	e.slots.mu.Unlock()
+	e.finishExpired(item)
+}
 
+func (e *sideEffectExecutor) finishExpired(item *queuedEffect) {
 	if e.connections.acceptsOperation(item.work.attachment) {
 		e.reject(item.work,"operation-queue-timeout")
 	}
-	e.mu.Lock()
+	e.slots.mu.Lock()
 	e.completedLocked()
-	e.mu.Unlock()
+	e.slots.mu.Unlock()
 }
 
-// discardAttachment is the transport's exact-generation detach callback.
-// It removes pending work immediately without touching the current handler.
-// If the current slot has not started yet, execute's active check drops it.
+// discardAttachment removes pending work immediately without touching
+// the current handler. Admission is bound to the exact transport generation.
 func (e *sideEffectExecutor) discardAttachment(attachment session.Connection) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	state := e.sessions[attachment.SessionID]
-	if state == nil { return }
-	state.pending = slices.DeleteFunc(state.pending,func(item *queuedEffect) bool {
-		if item.work.attachment != attachment { return false }
+	e.slots.mu.Lock()
+	defer e.slots.mu.Unlock()
+	state:=e.sessions[attachment.SessionID]
+	if state==nil {return}
+	state.pending=slices.DeleteFunc(state.pending,func(item *queuedEffect)bool{
+		if item.work.attachment!=attachment {return false}
 		item.timer.Stop()
 		e.completedLocked()
 		return true
 	})
+	e.startLocked(attachment.SessionID,state)
 }
 
 func (e *sideEffectExecutor) reject(work operationWork,code string) {
@@ -188,29 +206,29 @@ func (e *sideEffectExecutor) completedLocked() {
 }
 
 func (e *sideEffectExecutor) checkDrainedLocked() {
-	if e.stopped && e.outstanding == 0 {
+	if e.stopped && e.outstanding==0 {
 		select {
 		case <-e.drained:
-		default: close(e.drained)
+		default:close(e.drained)
 		}
 	}
 }
 
 func (e *sideEffectExecutor) stopAdmission() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.stopped = true
+	e.slots.mu.Lock()
+	defer e.slots.mu.Unlock()
+	e.stopped=true
 	e.checkDrainedLocked()
 }
 
 func (e *sideEffectExecutor) drain(ctx context.Context) error {
-	if ctx == nil { return fmt.Errorf("operation drain requires a context") }
+	if ctx==nil {return fmt.Errorf("operation drain requires a context")}
 	select {
-	case <-e.drained: return nil
+	case <-e.drained:return nil
 	default:
 	}
 	select {
-	case <-e.drained: return nil
-	case <-ctx.Done(): return ctx.Err()
+	case <-e.drained:return nil
+	case <-ctx.Done():return ctx.Err()
 	}
 }

@@ -60,3 +60,10 @@ func expectOperationTestSignal(t *testing.T,signal <-chan struct{}) {
 	}
 }
 
+
+func newOperationTestSlots(t *testing.T,capacity int64) *imapOperationSlots {
+	t.Helper()
+	slots,err:=newIMAPOperationSlots(config.ResourceLimit{Value:capacity})
+	if err!=nil {t.Fatal(err)}
+	return slots
+}
