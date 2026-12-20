@@ -14,6 +14,13 @@ The backend is implemented in Go. It exposes an interface usable by **clients bu
 
 **Postela does not store email messages.** Messages remain on the IMAP server and are retrieved on demand. Application-specific configuration and user data are covered by other requirements groups.
 
+
+## Contents
+
+- [IMAP monitoring](#imap-monitoring)
+- [Data updates and client communication](#data-updates-and-client-communication)
+- [Disconnections and recovery](#disconnections-and-recovery)
+
 ## Technical requirements
 
 ### IMAP monitoring

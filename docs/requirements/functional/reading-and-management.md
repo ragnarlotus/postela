@@ -14,6 +14,20 @@ The **administrator** configures the Postela backend and its policies; the **use
 
 Messages and attachments remain on the IMAP server. Postela must **not persist message bodies, attachments, or a local mail search index**. The precise IMAP commands, concurrency, pagination algorithms, and ordered-UID caching are defined separately in Technical Reading and Management (`RTRM`).
 
+
+## Contents
+
+- [Folder discovery, quota, and subscriptions](#folder-discovery-quota-and-subscriptions)
+- [Folder management](#folder-management)
+- [Message listing, filtering, and sorting](#message-listing-filtering-and-sorting)
+- [Individual messages, conversations, and source content](#individual-messages-conversations-and-source-content)
+- [Attachments and embedded resources](#attachments-and-embedded-resources)
+- [Message flags and bulk changes](#message-flags-and-bulk-changes)
+- [Moving, deleting, and classifying messages](#moving-deleting-and-classifying-messages)
+- [Message search](#message-search)
+- [Deferred features](#deferred-features)
+- [Conversation-aware listings, preferences, and actions](#conversation-aware-listings-preferences-and-actions)
+
 ## Functional requirements
 
 ### Folder discovery, quota, and subscriptions
