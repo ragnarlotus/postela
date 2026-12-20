@@ -25,13 +25,18 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	cfg.Server.ShutdownTimeoutSeconds=3
 	db:=openLoginTestDB(t)
 	incoming:=make(chan struct{},1)
+	release:=make(chan struct{})
+	defer func(){select{case <-release:default:close(release)}}()
 	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
 		testLocalQueryLimit, map[string]operationDefinition{
-			"probe": {class:replaceableQuery,prepare:func(session.Session,session.Connection,json.RawMessage)(operationHandler,*protocol.Result){
-				return func(context.Context)protocol.Result{
+			"probe": {class:sideEffectingOperation,prepare:func(session.Session,session.Connection,json.RawMessage)(operationHandler,*protocol.Result){
+				return func(operationCtx context.Context)protocol.Result{
 					incoming<-struct{}{}
+					// Complete only after HTTP shutdown has closed operation
+					// admission. The response must still reach the client.
+					select {case <-release:case <-operationCtx.Done():return protocol.Result{Type:"error"}}
 					return protocol.Result{Type:"success"}
 				},nil
 			}},
@@ -53,18 +58,16 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	defer conn.CloseNow()
 	if err:=conn.Write(ctx,websocket.MessageText,[]byte(testProbeRequest));err!=nil {t.Fatal(err)}
 	select{case <-incoming:case <-ctx.Done():t.Fatal(ctx.Err())}
-	if _, data, err:=conn.Read(ctx);err!=nil || string(data)!=`{"type":"response","operation":"probe","result":{"type":"success"}}` {
-		t.Fatalf("operation response: %s (%v)",data,err)
-	}
 	stopped:=make(chan struct{})
 	draining:=make(chan struct{})
-	release:=make(chan struct{})
-	defer func(){select{case <-release:default:close(release)}}()
 	done:=make(chan error,1)
 	go func(){
-		done<-s.shutdownHTTP(ctx,server.Config,func(){close(stopped)},func(shutdownCtx context.Context)error{
+		done<-s.shutdownHTTP(ctx,server.Config,func(){
+			s.stopOperationAdmission()
+			close(stopped)
+		},func(shutdownCtx context.Context)error{
 			close(draining)
-			select{case <-release:return nil;case <-shutdownCtx.Done():return shutdownCtx.Err()}
+			return s.drainOperations(shutdownCtx)
 		})
 	}()
 	select{case <-stopped:case <-ctx.Done():t.Fatal(ctx.Err())}
@@ -75,6 +78,9 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	s.connections.mu.Unlock()
 	if closing {t.Fatal("WebSocket closed before operation drain")}
 	close(release)
+	if _, data, err:=conn.Read(ctx);err!=nil || string(data)!=`{"type":"response","operation":"probe","result":{"type":"success"}}` {
+		t.Fatalf("operation response lost during shutdown: %s (%v)",data,err)
+	}
 	_,_,err=conn.Read(ctx)
 	if websocket.CloseStatus(err)!=4003 {t.Fatalf("expected 4003: %v",err)}
 	select{case err:=<-done:if err!=nil {t.Fatal(err)};case <-ctx.Done():t.Fatal(ctx.Err())}

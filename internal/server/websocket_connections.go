@@ -89,8 +89,8 @@ func (m *websocketConnections) unregister(attachment session.Connection) {
 	}
 }
 
-// acceptsOperation checks the exact active transport, including terminal
-// queue signals and registry revocation. A removed transport cannot start
+// acceptsOperation checks the exact active transport, including sealed or
+// terminal queues and registry revocation. A removed transport cannot start
 // queued work even before the registry's detach callback runs.
 func (m *websocketConnections) acceptsOperation(attachment session.Connection) bool {
 	m.mu.Lock()
@@ -99,17 +99,13 @@ func (m *websocketConnections) acceptsOperation(attachment session.Connection) b
 	if !ok || current.attachment != attachment || !m.registry.IsAttached(attachment) {
 		return false
 	}
-	select {
-	case <-current.queue.stopped:
-		return false
-	default:
-		return true
-	}
+	return current.queue.accepting()
 }
 
-// shutdown closes admission to the transport index, signals all established
-// sockets, and waits for their runners to exit. The caller must stop HTTP
-// admission and drain accepted operations before this finalization step.
+// shutdown closes admission to the transport index, seals each established
+// socket's queue, and waits for its writer to send all accepted messages
+// before attempting 4003. The caller must stop HTTP admission and drain
+// accepted operations before this finalization step.
 // At the deadline, close tracked underlying transports rather than relying
 // on CloseNow to interrupt an ongoing library close handshake. A deadline
 // error still does not imply that every handler has finished.
@@ -119,7 +115,7 @@ func (m *websocketConnections) shutdown(ctx context.Context) error {
 	if !m.shuttingDown {
 		m.shuttingDown = true
 		for _, current := range m.active {
-			current.queue.requestClose(websocket.StatusCode(4003))
+			current.queue.requestDrain(websocket.StatusCode(4003))
 		}
 		m.checkDrainedLocked()
 	}
@@ -208,10 +204,8 @@ func (m *websocketConnections) publishCapabilities(current *activeWebSocket, ini
 	if m.resolveCapabilities == nil || (!initial && current.lastCapabilities == nil) {
 		return true
 	}
-	select {
-	case <-current.queue.stopped:
+	if !current.queue.accepting() {
 		return false
-	default:
 	}
 	if !m.registry.IsAttached(current.attachment) {
 		if initial { current.queue.requestClose(websocket.StatusCode(4001)) }

@@ -132,3 +132,43 @@ func TestWebSocketIOSaturationSends1011(t *testing.T) {
 	if err!=nil {t.Fatal("saturation prevented reconnection",err)}
 	registry.CancelAttachment(attachment)
 }
+
+func TestWebSocketIOGracefulDrainSendsAcceptedMessagesBeforeClose(t *testing.T) {
+	finished := make(chan error,1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+		conn,err:=websocket.Accept(w,r,nil)
+		if err!=nil {finished<-err;return}
+		defer conn.CloseNow()
+		q,err:=newOutboundQueue(config.ResourceLimit{Value:2})
+		if err!=nil {finished<-err;return}
+		// Seal two queued messages before the writer starts. This ensures
+		// the test cannot pass just because the writer happened to be fast.
+		if q.enqueue([]byte("response one"))!=outboundAccepted ||
+			q.enqueue([]byte("response two"))!=outboundAccepted || !q.requestDrain(4003) {
+			finished<-fmt.Errorf("graceful drain fixture failed")
+			return
+		}
+		runWebSocketIO(conn,q,func(context.Context,websocket.MessageType,[]byte){
+			t.Error("dispatched application data after queue was sealed")
+		})
+		finished<-nil
+	}))
+	defer server.Close()
+	ctx,cancel:=context.WithTimeout(t.Context(),10*time.Second)
+	defer cancel()
+	conn,_,err:=websocket.Dial(ctx,"ws"+strings.TrimPrefix(server.URL,"http"),nil)
+	if err!=nil {t.Fatal(err)}
+	defer conn.CloseNow()
+	for _, want:=range []string{"response one","response two"} {
+		kind,data,err:=conn.Read(ctx)
+		if err!=nil || kind!=websocket.MessageText || string(data)!=want {
+			t.Fatalf("before close: %v %q %v; want %q",kind,data,err,want)
+		}
+	}
+	_,_,err=conn.Read(ctx)
+	if websocket.CloseStatus(err)!=4003 {t.Fatalf("expected shutdown close after messages: %v",err)}
+	select {
+	case err:=<-finished:if err!=nil {t.Fatal(err)}
+	case <-ctx.Done():t.Fatal(ctx.Err())
+	}
+}
