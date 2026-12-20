@@ -138,13 +138,15 @@ func (e *queryExecutor) execute(ctx context.Context,id session.ID,state *querySe
 	completed := false
 	if ctx.Err() == nil && e.connections.acceptsOperation(work.attachment) {
 		var result protocol.Result
+		executionCtx,finishIMAP := work.executionContext(ctx,e.connections.registry)
 		if work.class == mixedReadWriteOperation {
-			result = work.runMixed(ctx,func(effect func(context.Context)) bool {
-				return e.runEffect(ctx,state,item,effect)
+			result = work.runMixed(executionCtx,func(effect func(context.Context)) bool {
+				return e.runEffect(executionCtx,state,item,effect)
 			})
 		} else {
-			result = work.run(ctx)
+			result = work.run(executionCtx)
 		}
+		finishIMAP()
 		if ctx.Err() == nil {
 			// Potentially large response encoding does not hold a scheduler
 			// lock. Relevance must be checked again after encoding.
@@ -185,7 +187,7 @@ func (e *queryExecutor) runEffect(ctx context.Context,state *querySession,item *
 		e.connections.acceptsOperation(item.work.attachment)
 	e.slots.mu.Unlock()
 	if !allowed { return false }
-	effect(e.ctx)
+	effect(imapEffectContext(ctx,e.ctx))
 	return true
 }
 

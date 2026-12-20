@@ -57,8 +57,9 @@ The initial release follows the approved development sequence below. Phases may 
 - Administrator-controlled account/server resolution and encrypted IMAP connection primitives.
 - Independent password authentication, prerequisite capability checks and mailbox inventory retrieval.
 - Dedicated persistent monitoring connection, using the pinned Postela fork of the IMAP library, mandatory CONDSTORE and NOTIFY subscription.
+- Managed on-demand authenticated connection lifecycle, including execution deadlines supplied by handlers, cancellation-driven transport closure and joining the reader before returning.
 
-**Remaining:** authenticated on-demand operation connection ownership, command deadlines, guaranteed connection closure and capability observations; live interoperability and target-platform keepalive validation.
+**Remaining:** connect concrete mail handlers and establish their operation-specific deadlines; publish authenticated operation capability observations; live interoperability and target-platform keepalive validation.
 
 ### 04 — Session management and HTTPS server
 
@@ -82,13 +83,12 @@ The initial release follows the approved development sequence below. Phases may 
 
 - Authenticated upgrade, derived incoming-message size limit, bounded exact-attachment outbound queues, reader/writer, connection index and controlled close handling.
 - Incoming request/context decoding, result envelopes, initial and changed capability delivery, preference warnings and retained presentation context.
-- Static operation dispatcher, side-effect FIFO, replaceable query cancellation, mixed-operation effect protection and shared per-session IMAP slot admission.
+- Static operation dispatcher, side-effect FIFO, replaceable query cancellation, mixed-operation effect protection, shared per-session IMAP slot admission and bounded connection ownership tied to an admitted reservation.
 - Capacity errors, queue deadlines, stale-generation suppression, disconnect handling and explicit stop/drain interfaces.
 
 **Remaining**
 
 - Compose the execution layers and dispatcher in the HTTP service and register concrete production operations.
-- Implement managed on-demand IMAP connection lifecycle under shared reservations (phase 03).
 - Retain active listing/search parameters and integrate pending context recalculation and delivery.
 
 ### 06 — Monitoring and synchronization
@@ -135,8 +135,8 @@ Perform relevant unit and integration tests throughout development, not only in 
 
 ## Immediate next work
 
-1. Implement authenticated on-demand IMAP connection ownership, bounded commands and reliable closure under the shared slot coordinator.
-2. Compose the dispatcher, executors and service lifecycle; start implementing the approved production operation definitions.
+1. Compose the dispatcher, executors and service lifecycle; start implementing the approved production operation definitions using managed IMAP reservations where required.
+2. Integrate capability observations from independent operation connections and define operation-specific deadlines.
 3. Continue the agreed functional sequence and integrate notification-driven state updates.
 
 The [requirements](../requirements/README.md) govern each stage. The [architecture](architecture.md) describes the design. Resource-sizing formulas, remaining timeout/keepalive defaults and unresolved library choices must be settled using appropriate implementation and testing evidence; do not silently change approved contracts.

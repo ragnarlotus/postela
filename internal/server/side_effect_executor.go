@@ -133,7 +133,9 @@ func (e *sideEffectExecutor) execute(id session.ID,state *sideEffectSession,item
 		if !time.Now().Before(item.deadline) {
 			e.reject(item.work,"operation-queue-timeout")
 		} else {
-			result:=item.work.run(e.ctx)
+			executionCtx,finishIMAP:=item.work.executionContext(e.ctx,e.connections.registry)
+			result:=item.work.run(executionCtx)
+			finishIMAP()
 			e.connections.sendOperationResponse(item.work.attachment,protocol.NewResponse(item.work.name,result),e.logger)
 		}
 	}

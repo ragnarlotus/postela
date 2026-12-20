@@ -10,8 +10,8 @@ import (
 
 // imapOperationSlots coordinates operation admission before dialing an
 // on-demand IMAP connection. Each declared IMAP operation reserves one
-// slot for its lifetime; its handler must use at most one such connection
-// at a time and close it before returning. Persistent monitoring, login
+// slot for its lifetime. withOperationIMAP binds the connection to that
+// reservation and joins cleanup before it can be released. Persistent monitoring, login
 // and local operations are independent of this limit.
 //
 // Both schedulers share this short-lived admission lock so availability
