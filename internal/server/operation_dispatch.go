@@ -72,15 +72,16 @@ type operationDispatcher struct {
 	logger *slog.Logger
 	definitions map[string]operationDefinition
 	submit func(operationWork)
+	logout func(session.Connection)
 }
 
 func newOperationDispatcher(connections *websocketConnections,logger *slog.Logger,
-	definitions map[string]operationDefinition,submit func(operationWork)) (*operationDispatcher,error) {
+	definitions map[string]operationDefinition,submit func(operationWork),logout func(session.Connection)) (*operationDispatcher,error) {
 	if connections==nil || connections.registry==nil || logger==nil || submit==nil {
 		return nil,fmt.Errorf("invalid operation dispatcher dependencies")
 	}
 	for name,definition := range definitions {
-		if name=="" || name=="unknown" ||
+		if name=="" || name=="unknown" || name=="logout" ||
 			definition.class<replaceableQuery || definition.class>mixedReadWriteOperation ||
 			(definition.class==mixedReadWriteOperation && (definition.prepareMixed==nil || definition.prepare!=nil)) ||
 			(definition.class!=mixedReadWriteOperation && (definition.prepare==nil || definition.prepareMixed!=nil)) {
@@ -88,7 +89,7 @@ func newOperationDispatcher(connections *websocketConnections,logger *slog.Logge
 		}
 	}
 	return &operationDispatcher{
-		connections:connections,logger:logger,definitions:maps.Clone(definitions),submit:submit,
+		connections:connections,logger:logger,definitions:maps.Clone(definitions),submit:submit,logout:logout,
 	},nil
 }
 
@@ -98,6 +99,12 @@ func newOperationDispatcher(connections *websocketConnections,logger *slog.Logge
 func (d *operationDispatcher) receive(ctx context.Context,identity session.Session,
 	attachment session.Connection,request protocol.ClientRequest) {
 	if ctx.Err()!=nil || identity.ID!=attachment.SessionID || !d.connections.registry.IsAttached(attachment) {
+		return
+	}
+	// Logout is an immediate session-lifecycle transition, not a queued
+	// mail modification. Its dedicated path is fixed at service assembly.
+	if request.Operation=="logout" && d.logout!=nil {
+		d.receiveLogout(attachment,request)
 		return
 	}
 	definition,known := d.definitions[request.Operation]
@@ -155,6 +162,9 @@ func (d *operationDispatcher) invalidPreparation(attachment session.Connection,o
 // sendOperationResponse is the common response handoff for dispatch errors
 // and future execution results. No response is written directly to a socket.
 func (m *websocketConnections) sendOperationResponse(attachment session.Connection,response protocol.Response,logger *slog.Logger) outboundEnqueueResult {
+	if !m.acceptsOperation(attachment) {
+		return outboundUnavailable
+	}
 	body,err:=json.Marshal(response)
 	return m.sendEncodedOperationResponse(attachment,response.Operation,body,err,logger)
 }
@@ -176,9 +186,11 @@ func (m *websocketConnections) sendEncodedOperationResponse(attachment session.C
 // internal error. The authenticated session retains its reconnection eligibility.
 func (m *websocketConnections) failAttachment(attachment session.Connection) {
 	m.mu.Lock()
+	defer m.mu.Unlock()
 	current,ok:=m.active[attachment.SessionID]
-	m.mu.Unlock()
-	if ok && current.attachment==attachment {
+	// Do not let a late failure of obsolete work interrupt the terminal
+	// logout acknowledgement reserved for this exact attachment.
+	if ok && current.attachment==attachment && current.queue.accepting() {
 		current.queue.requestClose(websocket.StatusInternalError)
 	}
 }

@@ -175,3 +175,36 @@ func TestOutboundQueueConcurrentProducersAndDrain(t *testing.T) {
 	}
 	q.finishDrain()
 }
+
+func TestFinalResponseUsesExistingCapacityAndSealsQueue(t *testing.T) {
+	for _, full:=range []bool{false,true} {
+		capacity:=int64(2)
+		if full {capacity=1}
+		q,err:=newOutboundQueue(config.ResourceLimit{Value:capacity})
+		if err!=nil {t.Fatal(err)}
+		if q.enqueue([]byte("previous"))!=outboundAccepted || !q.beginFinalResponse() ||
+			q.accepting() || q.beginFinalResponse() {
+			t.Fatal("terminal response reservation failed")
+		}
+		if q.enqueue([]byte("late"))!=outboundUnavailable {
+			t.Fatal("ordinary producer accepted during terminal reconciliation")
+		}
+		result:=q.enqueueFinalResponse([]byte("logout"),4001)
+		if full {
+			if result!=outboundSaturated || q.closeStatus()!=websocket.StatusInternalError {
+				t.Fatal("terminal response bypassed the existing saturation policy")
+			}
+			continue
+		}
+		if result!=outboundAccepted || q.enqueue([]byte("after"))!=outboundUnavailable {
+			t.Fatal("terminal response did not seal the queue")
+		}
+		for _,want:=range []string{"previous","logout"} {
+			body,ok:=<-q.messages
+			if !ok || string(body)!=want {t.Fatalf("drained %q, want %q",body,want)}
+		}
+		if _,ok:=<-q.messages;ok {t.Fatal("data followed final response")}
+		q.finishDrain()
+		if q.closeStatus()!=4001 {t.Fatal("terminal response selected wrong close reason")}
+	}
+}

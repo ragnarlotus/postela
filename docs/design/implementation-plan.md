@@ -69,12 +69,12 @@ The initial release follows the approved development sequence below. Phases may 
 - Per-account lifecycle coordination; independent login IP limits, trusted-proxy resolution, origin and HTTPS enforcement, credential transport and CORS.
 - Integrated HTTPS login handler with independent IMAP authentication, preference resolution, monitor admission and token delivery.
 - HTTP routes, liveness and readiness, validated HTTP/TLS transport preparation, listener binding, service-lifetime runner and coordinated shutdown, with owned operation admission and drain followed by outbound WebSocket delivery before close.
+- Explicit WebSocket logout with immediate exact-session token revocation, queued-work discard, monitor ownership reconciliation and response-before-close.
 - Runtime maintenance and finalization of sessions and monitors.
 
 **Remaining**
 
 - Wire the assembled service, resource resolution, readiness and intentional shutdown into the executable.
-- Implement explicit logout, including its response-before-close sequence.
 - Validate the complete service in a real deployment; the current executable is still initialization-only.
 
 ### 05 — WebSocket and operation execution
@@ -136,7 +136,7 @@ Perform relevant unit and integration tests throughout development, not only in 
 
 ## Immediate next work
 
-1. Implement explicit logout and start implementing the approved production operation definitions using managed IMAP reservations where required.
+1. Start implementing the approved production mail and preference operation definitions using managed IMAP reservations where required.
 2. Integrate capability observations from independent operation connections and define operation-specific deadlines.
 3. Continue the agreed functional sequence and integrate notification-driven state updates.
 
