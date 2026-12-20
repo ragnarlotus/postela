@@ -27,7 +27,7 @@ func TestServiceShutdownFinalizesOnlyAfterDrain(t *testing.T) {
 			s,err:=newHTTPService(parent,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 				func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected recovery")},
 				func(session.Session,*imapclient.Client){},
-				func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
+				testLocalQueryLimit, nil,
 				func()bool{return true})
 			if err!=nil {t.Fatal(err)}
 			defer func(){s.cancelWorkers();s.supervisor.workers.Wait()}()

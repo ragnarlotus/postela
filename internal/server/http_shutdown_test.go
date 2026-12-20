@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -27,7 +28,14 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){incoming<-struct{}{}},
+		testLocalQueryLimit, map[string]operationDefinition{
+			"probe": {class:replaceableQuery,prepare:func(session.Session,session.Connection,json.RawMessage)(operationHandler,*protocol.Result){
+				return func(context.Context)protocol.Result{
+					incoming<-struct{}{}
+					return protocol.Result{Type:"success"}
+				},nil
+			}},
+		},
 		func()bool{return true})
 	if err!=nil {t.Fatal(err)}
 	// This fixture deliberately registers a session without IMAP admission
@@ -45,6 +53,9 @@ func TestHTTPShutdownCoordinatesOperationAndTransportDrain(t *testing.T) {
 	defer conn.CloseNow()
 	if err:=conn.Write(ctx,websocket.MessageText,[]byte(testProbeRequest));err!=nil {t.Fatal(err)}
 	select{case <-incoming:case <-ctx.Done():t.Fatal(ctx.Err())}
+	if _, data, err:=conn.Read(ctx);err!=nil || string(data)!=`{"type":"response","operation":"probe","result":{"type":"success"}}` {
+		t.Fatalf("operation response: %s (%v)",data,err)
+	}
 	stopped:=make(chan struct{})
 	draining:=make(chan struct{})
 	release:=make(chan struct{})
@@ -80,7 +91,14 @@ func TestHTTPShutdownSharesDeadline(t *testing.T) {
 	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){incoming<-struct{}{}},
+		testLocalQueryLimit, map[string]operationDefinition{
+			"probe": {class:replaceableQuery,prepare:func(session.Session,session.Connection,json.RawMessage)(operationHandler,*protocol.Result){
+				return func(context.Context)protocol.Result{
+					incoming<-struct{}{}
+					return protocol.Result{Type:"success"}
+				},nil
+			}},
+		},
 		func()bool{return true})
 	if err!=nil {t.Fatal(err)}
 	// This fixture deliberately registers a session without IMAP admission
@@ -98,6 +116,9 @@ func TestHTTPShutdownSharesDeadline(t *testing.T) {
 	defer conn.CloseNow()
 	if err:=conn.Write(ctx,websocket.MessageText,[]byte(testProbeRequest));err!=nil {t.Fatal(err)}
 	select{case <-incoming:case <-ctx.Done():t.Fatal(ctx.Err())}
+	if _, data, err:=conn.Read(ctx);err!=nil || string(data)!=`{"type":"response","operation":"probe","result":{"type":"success"}}` {
+		t.Fatalf("operation response: %s (%v)",data,err)
+	}
 	// The operation uses the entire budget. The client never reads or
 	// acknowledges a close frame, so another close timeout would be wrong.
 	deadline,end:=context.WithTimeout(ctx,time.Duration(cfg.Server.ShutdownTimeoutSeconds)*time.Second)

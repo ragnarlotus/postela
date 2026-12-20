@@ -13,7 +13,6 @@ import (
 
 	"github.com/kiliant/go-imap/imapclient"
 	"github.com/ragnarlotus/postela/internal/config"
-	"github.com/ragnarlotus/postela/internal/protocol"
 	"github.com/ragnarlotus/postela/internal/session"
 )
 
@@ -57,7 +56,7 @@ func TestHTTPServiceStopsAdmissionAndCancelsLoginAtDeadline(t *testing.T) {
 	s,err:=newHTTPService(ctx,cfg,db,slog.New(slog.NewJSONHandler(io.Discard,nil)),
 		func(context.Context,string,string)(*imapclient.Client,error){t.Error("unexpected monitoring admission");return nil,errors.New("unexpected monitor")},
 		func(session.Session,*imapclient.Client){},
-		func(context.Context,session.Session,session.Connection,protocol.ClientRequest){},
+		testLocalQueryLimit, nil,
 		func()bool{return true})
 	if err!=nil {t.Fatal(err)}
 	defer func(){cancel();s.supervisor.workers.Wait()}()

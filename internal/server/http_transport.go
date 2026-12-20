@@ -89,12 +89,12 @@ func (s *httpService) bindHTTPTransport() (*http.Server, net.Listener, error) {
 // under the existing coordinated shutdown deadline. Pass the same backup
 // manager initialized for the database and completed startup migrations.
 func (s *httpService) runHTTPTransport(stop context.Context, server *http.Server, listener net.Listener,
-	backups *storage.Backups, onExpired func([]session.Session), stopOperations func(), drainOperations func(context.Context) error) error {
+	backups *storage.Backups, onExpired func([]session.Session)) error {
 	if listener == nil {
 		return fmt.Errorf("HTTP transport requires a listener")
 	}
 	defer listener.Close()
-	if stop == nil || server == nil || stopOperations == nil || drainOperations == nil {
+	if stop == nil || server == nil {
 		return fmt.Errorf("invalid HTTP runtime dependencies")
 	}
 	if err := stop.Err(); err != nil {
@@ -122,9 +122,9 @@ func (s *httpService) runHTTPTransport(stop context.Context, server *http.Server
 		// An unsolicited listener failure is not an intentional shutdown.
 		// Still drain the already accepted work and finalize owned resources.
 		return errors.Join(fmt.Errorf("HTTP transport stopped unexpectedly: %w", err),
-			s.shutdown(server, stopOperations, drainOperations))
+			s.shutdown(server, s.stopOperationAdmission, s.drainOperations))
 	case <-stop.Done():
-		if err := s.shutdown(server, stopOperations, drainOperations); err != nil {
+		if err := s.shutdown(server, s.stopOperationAdmission, s.drainOperations); err != nil {
 			return err
 		}
 		if err := <-served; !errors.Is(err, http.ErrServerClosed) {

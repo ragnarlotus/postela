@@ -68,13 +68,13 @@ The initial release follows the approved development sequence below. Phases may 
 - Opaque in-memory session registry, credential and protocol binding, admission limits, exact-generation attachment lifecycle, calculated retention and event-driven expiry.
 - Per-account lifecycle coordination; independent login IP limits, trusted-proxy resolution, origin and HTTPS enforcement, credential transport and CORS.
 - Integrated HTTPS login handler with independent IMAP authentication, preference resolution, monitor admission and token delivery.
-- HTTP routes, liveness and readiness, validated HTTP/TLS transport preparation, listener binding, service-lifetime runner and coordinated shutdown.
+- HTTP routes, liveness and readiness, validated HTTP/TLS transport preparation, listener binding, service-lifetime runner and coordinated shutdown, with owned operation admission and drain.
 - Runtime maintenance and finalization of sessions and monitors.
 
 **Remaining**
 
 - Wire the assembled service, resource resolution, readiness and intentional shutdown into the executable.
-- Finish explicit logout and operation shutdown/response-before-close integration.
+- Finish explicit logout and delivery of queued responses before a graceful WebSocket close.
 - Validate the complete service in a real deployment; the current executable is still initialization-only.
 
 ### 05 — WebSocket and operation execution
@@ -85,10 +85,11 @@ The initial release follows the approved development sequence below. Phases may 
 - Incoming request/context decoding, result envelopes, initial and changed capability delivery, preference warnings and retained presentation context.
 - Static operation dispatcher, side-effect FIFO, replaceable query cancellation, mixed-operation effect protection, shared per-session IMAP slot admission and bounded connection ownership tied to an admitted reservation.
 - Capacity errors, queue deadlines, stale-generation suppression, disconnect handling and explicit stop/drain interfaces.
+- HTTP service assembly owns and connects the dispatcher, both executors and the shared IMAP reservation coordinator; transport detach and coordinated shutdown are connected to the operation layer.
 
 **Remaining**
 
-- Compose the execution layers and dispatcher in the HTTP service and register concrete production operations.
+- Register concrete production operations and supply the resolved local query bound through runtime sizing policy.
 - Retain active listing/search parameters and integrate pending context recalculation and delivery.
 
 ### 06 — Monitoring and synchronization
@@ -135,7 +136,7 @@ Perform relevant unit and integration tests throughout development, not only in 
 
 ## Immediate next work
 
-1. Compose the dispatcher, executors and service lifecycle; start implementing the approved production operation definitions using managed IMAP reservations where required.
+1. Complete graceful WebSocket response delivery during shutdown; start implementing the approved production operation definitions using managed IMAP reservations where required.
 2. Integrate capability observations from independent operation connections and define operation-specific deadlines.
 3. Continue the agreed functional sequence and integrate notification-driven state updates.
 
