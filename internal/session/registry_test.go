@@ -696,3 +696,34 @@ func TestRegistryInvalidateAllReleasesEntryState(t *testing.T) {
 	if r.Detach(connection,time.Hour){t.Fatal("revoked connection revived session")}
 	if len(r.InvalidateAll())!=0 {t.Fatal("duplicate revocation")}
 }
+
+func TestInvalidateAttachmentOnlyRevokesCurrentGeneration(t *testing.T) {
+	r := testRegistry(t, 3)
+	first, token, err := registerTestSession(r, testIdentity(1), "first-password", 3, time.Minute)
+	if err != nil { t.Fatal(err) }
+	second, otherToken, err := registerTestSession(r, testIdentity(1), "other-password", 3, time.Minute)
+	if err != nil { t.Fatal(err) }
+	_, old, err := attachTestConnection(r, token, TransportCookie, 1)
+	if err != nil { t.Fatal(err) }
+	if !r.Detach(old,time.Minute) { t.Fatal("detach failed") }
+	_, current, err := attachTestConnection(r, token, TransportCookie, 1)
+	if err != nil { t.Fatal(err) }
+	if _, ok := r.InvalidateAttachment(old); ok || !r.IsAttached(current) {
+		t.Fatal("stale attachment revoked a later connection")
+	}
+	if got, ok := r.InvalidateAttachment(current); !ok || got != first {
+		t.Fatal("exact attachment not revoked")
+	}
+	if _, err := r.Lookup(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("revoked token accepted")
+	}
+	if _, err := r.Password(first.ID); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("revoked password accessible")
+	}
+	if _, _, err := r.ReserveAttachment(token, TransportCookie, 1); !errors.Is(err, ErrInvalidSession) {
+		t.Fatal("revoked token could reconnect")
+	}
+	if got, err := r.Lookup(otherToken, TransportCookie, 1); err != nil || got != second {
+		t.Fatal("logout revoked another session for the same account")
+	}
+}

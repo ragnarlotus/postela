@@ -105,6 +105,8 @@ func newHTTPService(ctx context.Context, cfg config.Config, db *sql.DB, logger *
 			logger.Error("invalid operation execution classification","subsystem","operations","operation",work.name)
 			connections.failAttachment(work.attachment)
 		}
+	},func(attachment session.Connection){
+		effects.submitLogout(attachment,lifecycle,monitors)
 	})
 	if err!=nil {return nil,err}
 	connections.onDetached=func(attachment session.Connection){

@@ -285,6 +285,8 @@ Explicit logout must immediately invalidate **only the session being logged out*
 
 The operation takes no parameters and applies only to the session bound to the connection. Invalidate the session and its token immediately, release its resources in accordance with the shared-account ownership rules, and close its WebSocket. No separate HTTPS logout endpoint is required. If the WebSocket cannot be recovered, local logout and independent backend session expiration remain governed by `RTSN016` and `RTCA020`.
 
+**Execution classification:** Logout is immediate session termination, not a queued mail side effect under RTCA033. Revoke the exact authenticated session without waiting for queued operations or an IMAP operation reservation. Discard its unstarted work and cancel obsolete display work. Already initiated side effects may finish or reach their timeouts; do not interrupt or replay them because of logout. Other sessions are unaffected.
+
 **Successful logout response:** Use the standard response envelope in `RTCA027` with an explicit positive confirmation:
 
 ```json

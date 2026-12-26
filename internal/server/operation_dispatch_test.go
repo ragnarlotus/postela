@@ -51,7 +51,7 @@ func TestOperationDispatcherValidationAndClassification(t *testing.T) {
 		"mixed":{class:mixedReadWriteOperation,prepareMixed:prepareMixed},
 	}
 	var submitted []operationWork
-	dispatcher,err:=newOperationDispatcher(connections,logger,definitions,func(work operationWork){submitted=append(submitted,work)})
+	dispatcher,err:=newOperationDispatcher(connections,logger,definitions,func(work operationWork){submitted=append(submitted,work)},nil)
 	if err!=nil {t.Fatal(err)}
 	// Assembly-time definitions are copied; later changes to the caller's
 	// map cannot introduce or replace accepted operations.
@@ -132,6 +132,7 @@ func TestOperationDispatcherRejectsInvalidDefinitions(t *testing.T) {
 	for _,definitions:=range []map[string]operationDefinition{
 		{"":{class:replaceableQuery,prepare:prepare}},
 		{"unknown":{class:replaceableQuery,prepare:prepare}},
+		{"logout":{class:sideEffectingOperation,prepare:prepare}},
 		{"query":{prepare:prepare}},
 		{"query":{class:replaceableQuery}},
 		{"mixed":{class:mixedReadWriteOperation,prepare:prepare}},
@@ -139,7 +140,7 @@ func TestOperationDispatcherRejectsInvalidDefinitions(t *testing.T) {
 		{"query":{class:replaceableQuery,prepareMixed:prepareMixed}},
 		{"mutation":{class:sideEffectingOperation,prepare:prepare,prepareMixed:prepareMixed}},
 	}{
-		if d,err:=newOperationDispatcher(connections,logger,definitions,func(operationWork){});err==nil || d!=nil {
+		if d,err:=newOperationDispatcher(connections,logger,definitions,func(operationWork){},nil);err==nil || d!=nil {
 			t.Fatal("invalid operation registry accepted")
 		}
 	}

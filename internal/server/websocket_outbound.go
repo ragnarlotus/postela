@@ -17,6 +17,7 @@ type outboundQueue struct {
 	messages chan []byte
 	stopped chan struct{}
 	closed bool
+	finalizing bool
 	drainCode websocket.StatusCode
 	closeCode websocket.StatusCode
 }
@@ -51,7 +52,7 @@ func newOutboundQueue(limit config.ResourceLimit) (*outboundQueue, error) {
 func (q *outboundQueue) enqueue(message []byte) outboundEnqueueResult {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.closed || q.drainCode != 0 {
+	if q.closed || q.finalizing || q.drainCode != 0 {
 		return outboundUnavailable
 	}
 	select {
@@ -68,7 +69,41 @@ func (q *outboundQueue) enqueue(message []byte) outboundEnqueueResult {
 func (q *outboundQueue) accepting() bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return !q.closed && q.drainCode == 0
+	return !q.closed && !q.finalizing && q.drainCode == 0
+}
+
+// beginFinalResponse stops ordinary producers and application dispatch while
+// a terminal session operation reconciles its resources. The writer may
+// still finish already accepted messages; the final response is not yet due.
+func (q *outboundQueue) beginFinalResponse() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed || q.finalizing || q.drainCode != 0 {
+		return false
+	}
+	q.finalizing = true
+	return true
+}
+
+// enqueueFinalResponse atomically appends the terminal operation response
+// and seals the queue, so no later application message can follow it.
+// The existing capacity and saturation policy still apply: no extra slot,
+// blocking producer or false success on an unavailable transport.
+func (q *outboundQueue) enqueueFinalResponse(message []byte, code websocket.StatusCode) outboundEnqueueResult {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.closed || !q.finalizing || q.drainCode != 0 || code == 0 {
+		return outboundUnavailable
+	}
+	select {
+	case q.messages <- message:
+		q.drainCode = code
+		close(q.messages)
+		return outboundAccepted
+	default:
+		q.stopLocked(websocket.StatusInternalError)
+		return outboundSaturated
+	}
 }
 
 // requestDrain seals admission without interrupting the writer. Closing

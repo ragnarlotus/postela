@@ -322,6 +322,22 @@ func (r *Registry) Invalidate(id ID) (Session, bool) {
 	return entry.session, true
 }
 
+// InvalidateAttachment revokes an explicit logout immediately, conditional
+// on the exact authenticated WebSocket generation that requested it. A
+// stale reader cannot revoke a replacement attachment. The service must
+// reconcile monitoring ownership under the account lifecycle lease before
+// confirming logout; no network or storage work runs under the registry lock.
+func (r *Registry) InvalidateAttachment(connection Connection) (Session, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry := r.entries[connection.SessionID]
+	if entry == nil || !entry.connected || entry.generation != connection.Generation {
+		return Session{}, false
+	}
+	r.removeEntry(connection.SessionID, entry)
+	return entry.session, true
+}
+
 // StartExpiration installs the service's expiration callback before admission.
 // The callback must coordinate the account lifecycle and call Expire with
 // the supplied deadline. It runs outside the registry lock.
